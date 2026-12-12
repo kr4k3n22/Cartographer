@@ -1,0 +1,156 @@
+# CARTOGRAPH core stack. See docs/deployment.md for profiles, persistence and troubleshooting.
+# Only the web service publishes a port. Everything else sits on an internal network with no
+# route to the outside world.
+
+name: cartograph
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "5" }
+
+x-backend-env: &backend-env
+  CARTOGRAPH_ENVIRONMENT: ${CARTOGRAPH_ENVIRONMENT:-production}
+  CARTOGRAPH_DATABASE_URL: postgresql://cartograph:${CARTOGRAPH_DB_PASSWORD:?set CARTOGRAPH_DB_PASSWORD in .env}@cartograph-postgres:5432/cartograph
+  CARTOGRAPH_QUEUE_URL: redis://:${CARTOGRAPH_QUEUE_PASSWORD:?set CARTOGRAPH_QUEUE_PASSWORD in .env}@cartograph-redis:6379/0
+
+services:
+  cartograph-postgres:
+    <<: *hardening
+    image: postgres:17.12-alpine3.25
+    # The image's entrypoint drops from root to the postgres user after fixing volume ownership.
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    environment:
+      POSTGRES_USER: cartograph
+      POSTGRES_DB: cartograph
+      POSTGRES_PASSWORD: ${CARTOGRAPH_DB_PASSWORD:?set CARTOGRAPH_DB_PASSWORD in .env}
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --data-checksums"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    tmpfs:
+      - /var/run/postgresql:uid=70,gid=70
+      - /tmp
+    networks: [backend]
+    shm_size: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cartograph -d cartograph"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    deploy:
+      resources:
+        limits: { memory: 2g, pids: 512 }
+
+  # Valkey (BSD-3-Clause) is used in place of Redis 8, which is RSALv2/SSPLv1/AGPLv3.
+  # The service keeps the name from the spec; see docs/decisions/0002-queue-and-job-runner.md.
+  cartograph-redis:
+    <<: *hardening
+    image: valkey/valkey:9.2.2-alpine3.25
+    user: "999:1000"
+    environment:
+      VALKEY_PASSWORD: ${CARTOGRAPH_QUEUE_PASSWORD:?set CARTOGRAPH_QUEUE_PASSWORD in .env}
+    entrypoint: ["sh", "-c"]
+    command:
+      - exec valkey-server --requirepass "$$VALKEY_PASSWORD" --appendonly yes --dir /data --protected-mode yes
+    volumes:
+      - queue-data:/data
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$VALKEY_PASSWORD\" valkey-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    deploy:
+      resources:
+        limits: { memory: 512m, pids: 512 }
+
+  # One-shot: applies database migrations, then exits. API and worker wait for it.
+  cartograph-migrate:
+    <<: *hardening
+    image: cartograph-backend:${CARTOGRAPH_VERSION:-dev}
+    build: { context: ./apps/api }
+    restart: "no"
+    command: ["alembic", "upgrade", "head"]
+    environment: *backend-env
+    tmpfs: [/tmp]
+    networks: [backend]
+    depends_on:
+      cartograph-postgres: { condition: service_healthy }
+
+  cartograph-api:
+    <<: *hardening
+    image: cartograph-backend:${CARTOGRAPH_VERSION:-dev}
+    build: { context: ./apps/api }
+    environment: *backend-env
+    tmpfs: [/tmp]
+    networks: [backend]
+    depends_on:
+      cartograph-migrate: { condition: service_completed_successfully }
+      cartograph-redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3).status == 200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    deploy:
+      resources:
+        limits: { memory: 1g, pids: 512 }
+
+  cartograph-worker:
+    <<: *hardening
+    image: cartograph-backend:${CARTOGRAPH_VERSION:-dev}
+    build: { context: ./apps/api }
+    command: ["celery", "-A", "cartograph.worker.app:celery_app", "worker", "--loglevel=INFO", "--concurrency=2", "--without-heartbeat", "--without-mingle", "--without-gossip"]
+    environment: *backend-env
+    tmpfs: [/tmp]
+    networks: [backend]
+    depends_on:
+      cartograph-migrate: { condition: service_completed_successfully }
+      cartograph-redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-m", "cartograph.worker.healthcheck"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+    deploy:
+      resources:
+        limits: { memory: 2g, pids: 512 }
+
+  cartograph-web:
+    <<: *hardening
+    image: cartograph-web:${CARTOGRAPH_VERSION:-dev}
+    build: { context: ./apps/web }
+    environment:
+      CARTOGRAPH_API_INTERNAL_URL: http://cartograph-api:8000
+    tmpfs:
+      - /tmp
+      - /app/.next/cache:uid=10001,gid=10001
+    ports:
+      - "${CARTOGRAPH_BIND_ADDRESS:-127.0.0.1}:${CARTOGRAPH_HTTP_PORT:-8080}:3000"
+    networks: [backend, frontend]
+    depends_on:
+      cartograph-api: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    deploy:
+      resources:
+        limits: { memory: 1g, pids: 512 }
+
+networks:
+  backend:
+    internal: true
+  frontend: {}
+
+volumes:
+  postgres-data:
+  queue-data:
