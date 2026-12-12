@@ -74,7 +74,7 @@ services:
     image: cartograph-backend:${CARTOGRAPH_VERSION:-dev}
     build: { context: ./apps/api }
     restart: "no"
-    command: ["alembic", "upgrade", "head"]
+    command: ["sh", "-c", "alembic upgrade head && python -m cartograph.cli bootstrap"]
     environment: *backend-env
     tmpfs: [/tmp]
     networks: [backend]

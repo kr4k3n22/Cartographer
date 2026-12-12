@@ -48,6 +48,6 @@ wait_healthy
 echo "ok: data persists across restart"
 
 [ "$(compose exec -T cartograph-postgres psql -U cartograph -d cartograph -qtAc \
-  "SELECT version_num FROM alembic_version")" = "0001_baseline" ] || fail "migrations not applied"
+  "SELECT version_num FROM alembic_version")" = "0002_m1_core" ] || fail "migrations not applied"
 echo "ok: migrations at head"
 echo "smoke test passed"

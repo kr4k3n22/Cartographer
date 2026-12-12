@@ -15,6 +15,18 @@ concurrency:
 jobs:
   backend:
     runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17.12-alpine3.25
+        env:
+          POSTGRES_USER: cartograph
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: cartograph
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U cartograph" --health-interval 5s --health-retries 20
+    env:
+      CARTOGRAPH_TEST_DATABASE_URL: postgresql://cartograph:ci-only@127.0.0.1:5432/postgres
     defaults:
       run:
         working-directory: apps/api

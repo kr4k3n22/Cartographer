@@ -2,9 +2,10 @@
 
 from alembic import context
 
-from cartograph.core.db import get_engine
+from cartograph.core.db import get_owner_engine as get_engine
+from cartograph.core.models import Base
 
-target_metadata = None  # Models arrive in M1.
+target_metadata = Base.metadata
 
 
 def run_migrations_online() -> None:
