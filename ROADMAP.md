@@ -1,0 +1,16 @@
+# Roadmap
+
+The full roadmap with scope and exit criteria for each milestone is kept as a shared document;
+this file tracks progress.
+
+| Milestone | Scope | Exit gate | State |
+| --- | --- | --- | --- |
+| M0 Foundations | Repo, CI, Compose core stack, ADRs, threat model, ERD | Stack starts healthy with no egress; design docs approved | In progress |
+| M1 Manual mapping core | Auth, workspaces, assets, relationships, editable map, search, CSV, audit | Map survives restart; isolation tests pass | Not started |
+| M2 Evidence framework and file imports | Evidence store, jobs, parser framework, CSV and Nmap XML | Idempotent re-import; attribute provenance | Not started |
+| M3 Packet capture reconstruction | Zeek and TShark containers, sessions, packet references | Demo steps 3 to 5 | Not started |
+| M4 Historical imports and correlation | SPL/Zeek libraries, mapping profiles, entity resolution | Demo steps 6 and 10 | Not started |
+| M5 Authorized active discovery | Opt-in scanner (locally built Nmap image), scope enforcement | Out-of-scope targets refused | Not started |
+| M6 Evidence-grounded AI | Local gateway, explanations, citation validation | Demo step 9; core works with AI off | Not started |
+| M7 Investigations core | Findings, hypotheses, ATT&CK, timeline, reports | Demo steps 11 and 12 | Not started |
+| M8 Release hardening, 1.0 | Offline bundle, backup and restore, security tests, benchmarks | All 13 demo steps offline | Not started |

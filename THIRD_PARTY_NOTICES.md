@@ -1,0 +1,31 @@
+# Third-party notices
+
+CARTOGRAPH is licensed under Apache-2.0. It depends on the software below. A complete,
+machine-readable list of every package and version is produced by CI as CycloneDX SBOMs
+(`sbom-backend` and `sbom-web` build artifacts).
+
+## Container images run as separate programs (not linked)
+
+| Component | License | Notes |
+| --- | --- | --- |
+| PostgreSQL 17 (`postgres` image) | PostgreSQL License | Unmodified upstream image |
+| Valkey 9 (`valkey/valkey` image) | BSD-3-Clause | Unmodified upstream image |
+| Python 3.13 base image | PSF-2.0 (Python), plus Debian packages under their own licenses | |
+| Node.js 22 base image | MIT (Node.js), plus Alpine packages under their own licenses | |
+
+## Linked libraries with notable terms
+
+| Package | License | How it is used |
+| --- | --- | --- |
+| psycopg, psycopg-binary | LGPL-3.0 | Unmodified PostgreSQL driver, loaded as a separate Python package that users can replace |
+| @img/sharp-libvips-* | LGPL-3.0-or-later | Optional native image library installed by Next.js, unmodified |
+| certifi, fqdn, pathspec | MPL-2.0 | Unmodified |
+
+All other linked dependencies are under MIT, BSD, ISC, Apache-2.0 or similar permissive licenses,
+as enforced by `scripts/check_licenses.py`.
+
+## Planned components (later milestones)
+
+Zeek (BSD-3-Clause), TShark/Wireshark (GPL-2.0, separate container, source offer in the offline
+bundle), Suricata (GPL-2.0, separate container), MITRE ATT&CK data (MITRE terms of use; copyright
+notice reproduced with the dataset), Nmap (NPSL 0.95, never redistributed by this project).

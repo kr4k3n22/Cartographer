@@ -1,0 +1,9 @@
+/* System font stack only: the platform must not load fonts from the network. */
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 14px;
+}
+body { margin: 0; padding: 24px; }
+table { border-collapse: collapse; }
+th, td { text-align: left; padding: 4px 12px 4px 0; }
