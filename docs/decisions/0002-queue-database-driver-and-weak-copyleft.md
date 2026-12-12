@@ -1,6 +1,6 @@
 # ADR 0002: Job queue, database driver and weak-copyleft libraries
 
-- Status: proposed (2026-12-12); the weak-copyleft rule needs owner approval
+- Status: accepted (2026-12-12; weak-copyleft rule approved by the project owner)
 
 ## Queue server: Valkey instead of Redis
 
@@ -26,7 +26,7 @@ in M0:
 - MPL-2.0 packages (`certifi`, `fqdn`, `pathspec`, build-time `lightningcss`): file-level copyleft,
   used unmodified.
 
-Proposed rule: LGPL and MPL-2.0 libraries are allowed when used unmodified and loaded as separate,
+Rule: LGPL and MPL-2.0 libraries are allowed when used unmodified and loaded as separate,
 replaceable packages, each listed in `scripts/check_licenses.py` with a reason. GPL and AGPL code is
 never linked. This keeps CARTOGRAPH's own code Apache-2.0; the obligation is to ship the
 libraries' license texts and not modify them without publishing the changes.
