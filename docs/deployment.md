@@ -109,6 +109,27 @@ evidence records point at files by hash.
 - Use a TLS reverse proxy in front of the web container before forwarders send over the network,
   since the token travels with every batch.
 
+## ASN and country data (optional)
+
+- Cartographer ships no IP-to-ASN or country database and never downloads one. To add network
+  and country facets to baselines, copy a database into the reference folder on the host
+  (`CARTOGRAPHER_REFERENCE_PATH`, default `./reference` next to `docker-compose.yml`). The folder
+  is mounted read-only; files must be readable by all users (`chmod 644`).
+- Supported: MaxMind DB (`.mmdb`, for example GeoLite2-ASN or DB-IP Lite MMDB), IPtoASN
+  (`ip2asn-v4.tsv`, `ip2asn-combined.tsv`, optionally `.gz`) and DB-IP Lite CSV (country: 3
+  columns; ASN: 4 columns, optionally `.gz`). You are responsible for the file's licence: DB-IP
+  Lite requires attribution, GeoLite2 requires a MaxMind account and its EULA.
+- A system administrator opens "ASN and country data" in the top bar and presses Load. The
+  worker copies the networks into the database (a full GeoLite2-City file is several million
+  rows and takes minutes). Loading, switching and deleting are audited.
+- Build baselines after loading: baselines built with no data leave networks and countries out.
+
+## TLS fingerprints (optional)
+
+- Zeek ssl.log records are read for `ja3`, `ja3s` and `ja4` fields when the sensor runs packages
+  that add them (the JA3 package from Salesforce, and FoxIO's JA4 package with only JA4 used).
+  Other JA4+ fields are ignored. The bundled packet analyzer does not add them.
+
 ## Entity resolution
 
 - Merges and splits are stored in the database with everything needed to undo them, so a

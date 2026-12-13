@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  referenceProvides,
   baseName,
   CONN_STATE,
   deviationText,
@@ -227,5 +228,13 @@ describe("baseline wording", () => {
     expect(deviationText({ facet: "hour", subject: "10.0.0.1", value: "51" })).toBe(
       "10.0.0.1 was active at Wed 03:00 UTC",
     );
+  });
+});
+
+describe("reference data", () => {
+  it("names what a loaded set provides", () => {
+    expect(referenceProvides({ provides_asn: true, provides_country: true })).toBe("ASN and country");
+    expect(referenceProvides({ provides_asn: false, provides_country: true })).toBe("country");
+    expect(referenceProvides({ provides_asn: false, provides_country: false })).toBe("nothing usable");
   });
 });

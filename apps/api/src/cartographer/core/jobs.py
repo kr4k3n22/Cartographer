@@ -31,3 +31,15 @@ def enqueue_baseline(baseline_id: uuid.UUID, user_id: uuid.UUID) -> bool:
         log.warning("Could not enqueue baseline %s", baseline_id, exc_info=True)
         return False
     return True
+
+
+def enqueue_ip_reference(set_id: uuid.UUID, user_id: uuid.UUID) -> bool:
+    """Send an ASN/country database to the worker to load. False if the queue is unreachable."""
+    try:
+        celery_app.send_task(
+            "cartographer.load_ip_reference", args=[str(set_id), str(user_id)], retry=False
+        )
+    except Exception:
+        log.warning("Could not enqueue reference set %s", set_id, exc_info=True)
+        return False
+    return True

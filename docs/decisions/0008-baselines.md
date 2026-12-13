@@ -75,11 +75,31 @@ Deviations are listed up to 5,000 per facet per request.
 - Computing is done with SQL aggregates over indexed columns. Very large workspaces may take
   minutes; the job runs in the worker and the page polls its status.
 
-## Waiting on licensing decisions
+## ASN, country and TLS fingerprints (decided 2026-12-13)
 
-- **External ASN and country baselines** need an IP-to-ASN/country database. Options put to the
-  project owner: operator-loaded database (DB-IP Lite, CC BY 4.0; IPtoASN, PDDL; or their own
-  GeoLite2), bundled IPtoASN, or leaving it out.
-- **TLS fingerprints**: JA3 and JA4 (TLS client, BSD-3) are candidates. The other JA4+ methods
-  (JA4S, JA4H, JA4X and so on) are under the FoxIO License 1.1, which limits commercial use. The
-  facet will be added once that choice is made.
+The project owner chose:
+
+- **ASN and country: the operator loads the database.** Cartographer ships no IP database and
+  never downloads one. The operator puts a file in the reference folder (Compose mounts
+  `CARTOGRAPHER_REFERENCE_PATH`, default `./reference`, read-only into the API and worker) and a
+  system administrator loads it on the "ASN and country data" page. Supported: MaxMind DB files
+  (GeoLite2-ASN/Country/City, DB-IP Lite MMDB), the IPtoASN TSV (PDDL) and DB-IP Lite CSV
+  (CC BY 4.0, attribution required). The worker copies the networks into
+  `ip_reference_networks` (CIDR with a GiST index) so lookups run inside baseline queries, as the
+  analyst, under row-level security: every signed-in user can read reference data, and only
+  system administrators can change it, enforced by database policy. MMDB files are read with the
+  `maxminddb` library (Apache-2.0).
+  - Facets `asn_out` (address to "AS<number>") and `country_out` (address to country code) cover
+    destinations outside internal address space only. A loaded set replaces any active set whose
+    data it fully covers; administrators can switch sets on and off.
+  - A baseline built with no data loaded leaves these facets out rather than recording them as
+    empty, and comparisons skip facets the baseline does not have (this also stops new facets
+    from flooding comparisons against older baselines). Each baseline records which sets it used;
+    a comparison after the data changed is flagged.
+  - Deviations state that the value is who the address space is registered to, not who used it
+    or where the host is.
+- **TLS fingerprints: JA3 and JA4 only.** The Zeek parser keeps `ja3`, `ja3s` (Salesforce JA3,
+  BSD-3) and `ja4` (FoxIO JA4, BSD-3) from ssl.log when a sensor-side package adds them, after a
+  strict format check. JA4S, JA4H, JA4X and the other JA4+ methods (FoxIO License 1.1) are never
+  read. Facets: `tls_ja3` and `tls_ja4` per client address, `tls_ja3s` per server address. The
+  bundled packet analyzer does not compute fingerprints yet; captures analysed there carry none.

@@ -966,6 +966,7 @@ export interface Baseline {
     peer_groups?: string[];
     truncated_facets?: string[];
     training_days?: number;
+    ip_reference?: { id: string; filename: string; loaded_at: string }[];
   };
   created_at: string;
   created_by: string;
@@ -1010,6 +1011,8 @@ export interface DeviationPage {
   suppressed: number;
   by_facet: Record<string, number>;
   truncated_facets: string[];
+  skipped_facets: string[];
+  reference_changed: boolean;
 }
 
 export interface BaselineComparison {
@@ -1043,6 +1046,11 @@ export const FACET_TEXT: Record<string, [string, string]> = {
   dns: ["address", "looked up"],
   tls_sni: ["address", "opened TLS to server name"],
   tls_version: ["address", "used TLS version"],
+  tls_ja3: ["address", "sent TLS client fingerprint (JA3)"],
+  tls_ja4: ["address", "sent TLS client fingerprint (JA4)"],
+  tls_ja3s: ["address", "answered TLS with server fingerprint (JA3S)"],
+  asn_out: ["address", "talked to network"],
+  country_out: ["address", "talked to address space registered in"],
   kerberos: ["account", "requested Kerberos tickets for"],
   account_host: ["account", "ran processes on"],
   process_port: ["computer", "had a process connect out"],
@@ -1065,4 +1073,40 @@ export function deviationText(d: Pick<Deviation, "facet" | "subject" | "value">)
   if (d.facet === "new_host") return `${d.subject} ${verb}`;
   const value = d.facet === "hour" ? hourOfWeek(d.value) : d.value;
   return `${d.subject} ${verb} ${value}`;
+}
+
+export interface ReferenceFile {
+  name: string;
+  size: number;
+  file_format: string | null;
+  format_label: string;
+}
+
+export interface IpReferenceSet {
+  id: string;
+  filename: string;
+  file_format: string;
+  sha256: string;
+  size: number;
+  attribution: string;
+  status: "queued" | "loading" | "ready" | "failed";
+  error: string;
+  provides_asn: boolean;
+  provides_country: boolean;
+  networks: number;
+  active: boolean;
+  loaded_at: string;
+  loaded_by: string;
+}
+
+export interface IpReferenceOverview {
+  folder: string;
+  files: ReferenceFile[];
+  sets: IpReferenceSet[];
+}
+
+/** "ASN and country", "ASN", "country" or "nothing usable" for a loaded set. */
+export function referenceProvides(s: Pick<IpReferenceSet, "provides_asn" | "provides_country">): string {
+  const parts = [s.provides_asn && "ASN", s.provides_country && "country"].filter(Boolean);
+  return parts.length ? parts.join(" and ") : "nothing usable";
 }

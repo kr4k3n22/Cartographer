@@ -8,7 +8,12 @@ set -euo pipefail
 project="${CARTOGRAPHER_SMOKE_PROJECT:-cartographer-smoke}"
 compose() { docker compose -p "$project" "$@"; }
 jar="$(mktemp)"
-trap 'compose down -v >/dev/null 2>&1 || true; rm -f "$jar"' EXIT
+# A throwaway reference folder holding the test MMDB (documentation address ranges only).
+refdir="$(mktemp -d)"
+cp apps/api/tests/fixtures/reference_test.mmdb "$refdir/"
+chmod 755 "$refdir" && chmod 644 "$refdir/reference_test.mmdb"
+export CARTOGRAPHER_REFERENCE_PATH="$refdir"
+trap 'compose down -v >/dev/null 2>&1 || true; rm -f "$jar"; rm -rf "$refdir"' EXIT
 port="${CARTOGRAPHER_HTTP_PORT:-8080}"
 base="http://127.0.0.1:${port}"
 
@@ -148,6 +153,18 @@ assert d["total"] > 0 and all(x["reason"] for x in d["items"]), d
 ' || fail "baseline deviations"
 echo "ok: baseline computed by the worker and the next day compared with it"
 
+# Reference data: the administrator loads the MMDB from the read-only folder through the worker.
+ref="$(api POST /admin/ip-reference '{"filename":"reference_test.mmdb","attribution":"smoke"}')"
+ref_id="$(printf '%s' "$ref" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')" || fail "load reference: $ref"
+for _ in $(seq 1 30); do
+  st="$(api GET /admin/ip-reference | python3 -c "import json,sys; print(next(s['status'] for s in json.load(sys.stdin)['sets'] if s['id']=='$ref_id'))")"
+  [ "$st" = "ready" ] && break
+  [ "$st" = "failed" ] && fail "reference load failed: $(api GET /admin/ip-reference)"
+  sleep 1
+done
+[ "$st" = "ready" ] || fail "reference load did not finish"
+echo "ok: ASN and country data loaded from the read-only reference folder"
+
 # Device notes: a note is written, edited with its history kept, and recorded in the audit log.
 asset_id="$(api GET "/workspaces/$ws/assets?q=smoke-host" | python3 -c 'import json,sys; print(json.load(sys.stdin)["items"][0]["id"])')" \
   || fail "find smoke-host"
@@ -230,6 +247,6 @@ api GET "/workspaces/$ws/evidence/$ev/content" | cmp -s - apps/api/tests/fixture
 echo "ok: data, session and audit trail persist across restart"
 
 [ "$(compose exec -T cartographer-postgres psql -U cartographer -d cartographer -qtAc \
-  "SELECT version_num FROM alembic_version")" = "0009_baselines" ] || fail "migrations not applied"
+  "SELECT version_num FROM alembic_version")" = "0010_ip_reference" ] || fail "migrations not applied"
 echo "ok: migrations at head"
 echo "smoke test passed"

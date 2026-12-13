@@ -32,6 +32,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Session, aliased
 
+from cartographer.core import ip_reference
 from cartographer.core.models import (
     Asset,
     AssetIdentifier,
@@ -55,13 +56,23 @@ FACETS: dict[str, tuple[str, str]] = {
     "dns": ("address", "looked up"),
     "tls_sni": ("address", "opened TLS to server name"),
     "tls_version": ("address", "used TLS version"),
+    "tls_ja3": ("address", "sent TLS client fingerprint (JA3)"),
+    "tls_ja4": ("address", "sent TLS client fingerprint (JA4)"),
+    "tls_ja3s": ("address", "answered TLS with server fingerprint (JA3S)"),
+    "asn_out": ("address", "talked to network"),
+    "country_out": ("address", "talked to address space registered in"),
     "kerberos": ("account", "requested Kerberos tickets for"),
     "account_host": ("account", "ran processes on"),
     "process_port": ("computer", "had a process connect out"),
     "port_out_group": ("peer group", "used outbound port"),
     "service_in_group": ("peer group", "answered on port"),
 }
-HOST_FACETS = ("peer_out", "port_out", "service_in", "hour", "dns", "tls_sni", "tls_version")
+HOST_FACETS = (
+    "peer_out", "port_out", "service_in", "hour", "dns", "tls_sni", "tls_version",
+    "tls_ja3", "tls_ja4", "tls_ja3s", "asn_out", "country_out",
+)  # fmt: skip
+# Facets that need an operator-loaded ASN or country database (core/ip_reference.py).
+REFERENCE_FACETS = {"asn_out": "asn", "country_out": "country"}
 GROUP_OF = {"port_out": "port_out_group", "service_in": "service_in_group"}
 
 MAX_ENTRIES_PER_FACET = 200_000
@@ -82,6 +93,11 @@ BASE_LEVEL = {
     "dns": "low",
     "tls_sni": "low",
     "tls_version": "medium",
+    "tls_ja3": "medium",
+    "tls_ja4": "medium",
+    "tls_ja3s": "medium",
+    "asn_out": "low",
+    "country_out": "medium",
     "kerberos": "medium",
     "account_host": "medium",
     "process_port": "medium",
@@ -218,6 +234,37 @@ def _facet_query(facet: str, ws: uuid.UUID, window: Window) -> Select[Any] | Non
         return event("tls", ProtocolEvent.orig_h, func.lower(detail["server_name"].astext))
     if facet == "tls_version":
         return event("tls", ProtocolEvent.orig_h, detail["version"].astext)
+    if facet in ("tls_ja3", "tls_ja4"):
+        return event("tls", ProtocolEvent.orig_h, detail[facet.removeprefix("tls_")].astext)
+    if facet == "tls_ja3s":
+        return event("tls", ProtocolEvent.resp_h, detail["ja3s"].astext)
+    if facet in REFERENCE_FACETS:
+        inner = (
+            select(
+                Conversation.orig_h.label("subject"),
+                ip_reference.lookup_sql(Conversation.resp_h, REFERENCE_FACETS[facet]).label(
+                    "value"
+                ),
+                Conversation.record_count,
+                Conversation.ts,
+                func.coalesce(Conversation.last_ts, Conversation.ts).label("last_ts"),
+                Conversation.evidence_id,
+            )
+            .where(conv_ok, ip_reference.is_external_sql(Conversation.resp_h))
+            .subquery()
+        )
+        return (
+            select(
+                inner.c.subject,
+                inner.c.value,
+                func.sum(inner.c.record_count).label("n"),
+                func.min(inner.c.ts).label("first"),
+                func.max(inner.c.last_ts).label("last"),
+                func.array_agg(func.distinct(inner.c.evidence_id)).label("evidence"),
+            )
+            .where(inner.c.value.is_not(None), inner.c.value != "")
+            .group_by(inner.c.subject, inner.c.value)
+        )
     if facet == "kerberos":
         return event(
             "kerberos",
@@ -313,9 +360,16 @@ def _fill(db: Session, base: Baseline) -> dict[str, Any]:
     truncated: list[str] = []
     subjects: set[str] = set()
     host_values: dict[str, dict[str, set[str]]] = {f: defaultdict(set) for f in GROUP_OF}
+    references = ip_reference.active_sets(db)
+    provides = {
+        "asn": any(r.provides_asn for r in references),
+        "country": any(r.provides_country for r in references),
+    }
     for facet in FACETS:
         if facet in GROUP_OF.values():
             continue
+        if facet in REFERENCE_FACETS and not provides[REFERENCE_FACETS[facet]]:
+            continue  # no database loaded: the facet is left out, not recorded as empty
         rows, cut = _rows(db, facet, ws, window, MAX_ENTRIES_PER_FACET)
         if cut:
             truncated.append(facet)
@@ -371,6 +425,10 @@ def _fill(db: Session, base: Baseline) -> dict[str, Any]:
         "addresses": len(subjects),
         "peer_groups": sorted(set(groups.values())),
         "truncated_facets": truncated,
+        "ip_reference": [
+            {"id": str(r.id), "filename": r.filename, "loaded_at": r.loaded_at.isoformat()}
+            for r in references
+        ],
         "training_days": round((base.train_end - base.train_start).total_seconds() / 86400, 2),
     }
 
@@ -444,7 +502,12 @@ def deviations(
     out: list[Deviation] = []
     truncated: list[str] = []
     new_hosts: dict[str, Deviation] = {}
+    computed = set((base.stats or {}).get("entries", {}))
     for facet in [f for f in FACETS if f not in GROUP_OF.values()]:
+        if facet not in computed:
+            # Not part of this baseline (no reference data then, or an older baseline): every
+            # value would look new, so the facet is skipped.
+            continue
         conversation_facet = facet in ("peer_out", "port_out", "service_in", "hour")
         if facet not in wanted and not (conversation_facet and "new_host" in wanted):
             continue
@@ -543,11 +606,30 @@ def deviations(
                 )
             )
     out = list(new_hosts.values()) + out
+    names = ip_reference.as_names(db, {d.value for d in out if d.facet == "asn_out"})
+    for dev in out:
+        if dev.facet in REFERENCE_FACETS:
+            org = names.get(dev.value, "")
+            dev.extra["registered_to"] = org
+            dev.reason += (
+                f" {dev.value}{f' ({org})' if org else ''} comes from the loaded reference data:"
+                " who the address space is registered to, not who used it."
+                if dev.facet == "asn_out"
+                else " The country is where the address space is registered, from the loaded"
+                " reference data, not where the host is."
+            )
+    used = {r["id"] for r in (base.stats or {}).get("ip_reference", [])}
+    now_active = {str(r.id) for r in ip_reference.active_sets(db)}
     rules = _suppressions(db, ws, datetime.now(UTC))
     for dev in out:
         dev.suppressed_by = _suppressed_by(dev, rules)
     out.sort(key=lambda d: (-LEVEL[d.level], d.first_seen or datetime.max.replace(tzinfo=UTC)))
-    return out, {"truncated_facets": truncated}
+    meta: dict[str, Any] = {"truncated_facets": truncated}
+    meta["reference_changed"] = bool(computed & set(REFERENCE_FACETS)) and used != now_active
+    meta["skipped_facets"] = sorted(
+        f for f in FACETS if f not in GROUP_OF.values() and f not in computed
+    )
+    return out, meta
 
 
 # --- comparing two baselines -----------------------------------------------------------------

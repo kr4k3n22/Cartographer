@@ -15,6 +15,7 @@ dependencies = [
     "redis",
     "argon2-cffi>=25.1.0",
     "defusedxml>=0.7.1",
+    "maxminddb==3.3.0",
 ]
 
 [dependency-groups]

@@ -1058,6 +1058,10 @@ class DeviationPage(Model):
     suppressed: int
     by_facet: dict[str, int]
     truncated_facets: list[str]
+    # Facets this baseline does not have (no reference data loaded then, or an older baseline).
+    skipped_facets: list[str] = []
+    # The ASN or country database changed since the baseline was computed.
+    reference_changed: bool = False
 
 
 class BaselineComparison(Model):
@@ -1087,3 +1091,42 @@ class SuppressionOut(Model):
     created_by: uuid.UUID
     created_by_name: str = ""
     expires_at: datetime | None
+
+
+class ReferenceFileOut(Model):
+    name: str
+    size: int
+    file_format: str | None
+    format_label: str
+
+
+class IpReferenceSetOut(Model):
+    id: uuid.UUID
+    filename: str
+    file_format: str
+    sha256: str
+    size: int
+    attribution: str
+    status: str
+    error: str
+    provides_asn: bool
+    provides_country: bool
+    networks: int
+    active: bool
+    loaded_at: datetime
+    loaded_by: uuid.UUID
+
+
+class IpReferenceOverview(Model):
+    folder: str
+    files: list[ReferenceFileOut]
+    sets: list[IpReferenceSetOut]
+
+
+class IpReferenceLoad(Model):
+    filename: str = Field(min_length=1, max_length=255)
+    attribution: str = Field(default="", max_length=2000)
+
+
+class IpReferenceUpdate(Model):
+    active: bool
