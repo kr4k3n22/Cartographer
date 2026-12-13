@@ -3,6 +3,30 @@
 ## Unreleased
 
 ### Added
+- Baseline engine:
+  - Baselines learned from a training window: who each address talked to, outbound ports,
+    services it answered on, hour-of-week activity, DNS names, TLS server names and versions,
+    Kerberos services per account, computers per account, and processes that connected out per
+    computer. Peer-group profiles come from the asset types in the inventory.
+  - Computed by the worker as the requesting analyst and kept unchanged as a snapshot. Two
+    snapshots can be compared.
+  - Deviations: what a later window contains that the baseline does not, with counts, times and
+    evidence links. Each is labelled as inferred, with the rule that listed it and an attention
+    level; a port another member of the same peer group used in training is noted and ranked lower.
+  - Analysts can mark a difference as expected with a reason and an optional expiry; rules are
+    audited and can be shown or removed.
+  - Baselines tab, and ADR 0008.
+- Analyst notes on devices:
+  - Any analyst can add notes to an asset from its panel. Each note shows who wrote it and when,
+    and is labelled as an analyst assertion so it is never mistaken for observed or inferred data.
+  - Editing keeps the earlier text as a numbered revision with who wrote it and who replaced it.
+    Notes can be pinned to the top of the list.
+  - Authors can edit and delete their own notes; lead analysts and workspace administrators can
+    edit and delete any note; reviewers can read them.
+  - Every create, edit, pin and delete writes an audit event with the text before and after.
+    Deleting an asset records each of its notes in the audit trail first.
+  - Notes move to the kept asset when duplicates are merged, and move back on undo.
+  - `GET /workspaces/{id}/notes` searches note text across a workspace.
 - Live ingestion from Zeek and Sysmon forwarders:
   - Live sources per workspace, each with its own token (stored as a hash, shown once,
     replaceable and revocable) and its own service account that cannot sign in.

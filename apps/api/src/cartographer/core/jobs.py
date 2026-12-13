@@ -19,3 +19,15 @@ def enqueue_ingest(job_id: uuid.UUID, user_id: uuid.UUID) -> bool:
         log.warning("Could not enqueue import job %s", job_id, exc_info=True)
         return False
     return True
+
+
+def enqueue_baseline(baseline_id: uuid.UUID, user_id: uuid.UUID) -> bool:
+    """Send a baseline to the worker. False if the queue is unreachable; it stays queued."""
+    try:
+        celery_app.send_task(
+            "cartographer.compute_baseline", args=[str(baseline_id), str(user_id)], retry=False
+        )
+    except Exception:
+        log.warning("Could not enqueue baseline %s", baseline_id, exc_info=True)
+        return False
+    return True

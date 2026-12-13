@@ -32,6 +32,7 @@ from cartographer.core.identifiers import IdentifierError, normalize
 from cartographer.core.models import (
     Asset,
     AssetIdentifier,
+    AssetNote,
     AssetSegment,
     Relationship,
     Segment,
@@ -302,6 +303,9 @@ def delete_asset(asset_id: uuid.UUID, access: CanEdit, db: Db) -> None:
         asset.id,
         prior=_detail(db, asset).model_dump(mode="json"),
     )
+    # Notes go with the asset; keep each one's text and author in the audit trail.
+    for note in db.scalars(select(AssetNote).where(AssetNote.asset_id == asset.id)):
+        _log(db, access, "asset_note.deleted", "asset_note", note.id, prior=audit.snapshot(note))
     db.delete(asset)
     db.commit()
 

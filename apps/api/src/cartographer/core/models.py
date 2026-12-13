@@ -884,6 +884,134 @@ class ResolutionDecision(Base):
     )
 
 
+class AssetNote(Base):
+    """An analyst's note on an asset. Notes are analyst assertions: plain text, attributed to
+    their author, never treated as observed or inferred values."""
+
+    __tablename__ = "asset_notes"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    asset_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("assets.id", ondelete="CASCADE"), nullable=False
+    )
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    pinned: Mapped[bool] = mapped_column(server_default=text("false"), nullable=False)
+    created_at: Mapped[datetime] = _created()
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    version: Mapped[int] = mapped_column(server_default=text("1"), nullable=False)
+    __table_args__ = (
+        CheckConstraint("length(body) BETWEEN 1 AND 20000", name="ck_note_body"),
+        Index("ix_note_asset", "asset_id", "created_at"),
+    )
+
+
+class AssetNoteRevision(Base):
+    """The text a note had before an edit, with who wrote that text and when."""
+
+    __tablename__ = "asset_note_revisions"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    note_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("asset_notes.id", ondelete="CASCADE"), nullable=False
+    )
+    version: Mapped[int] = mapped_column(nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    written_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    written_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    replaced_at: Mapped[datetime] = _created()
+    replaced_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    __table_args__ = (UniqueConstraint("note_id", "version", name="uq_note_revision"),)
+
+
+class BaselineStatus(enum.StrEnum):
+    QUEUED = "queued"
+    RUNNING = "running"
+    READY = "ready"
+    FAILED = "failed"
+
+
+class Baseline(Base):
+    """A snapshot of what normal looked like in a training window. Computed once by the worker
+    from stored traffic and endpoint records, then never changed."""
+
+    __tablename__ = "baselines"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    train_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    train_end: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    status: Mapped[BaselineStatus] = mapped_column(
+        _enum(BaselineStatus, "baseline_status"),
+        server_default=BaselineStatus.QUEUED.value,
+        nullable=False,
+    )
+    error: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    stats: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}", nullable=False)
+    created_at: Mapped[datetime] = _created()
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    computed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (
+        CheckConstraint("train_start < train_end", name="ck_baseline_window"),
+        Index("ix_baseline_ws", "workspace_id", "created_at"),
+    )
+
+
+class BaselineEntry(Base):
+    """One thing seen in the training window: for a subject (an address, a peer group, an
+    account or a computer), a facet (such as outbound port) and a value, with how often and
+    when it was seen."""
+
+    __tablename__ = "baseline_entries"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    baseline_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("baselines.id", ondelete="CASCADE"), nullable=False
+    )
+    facet: Mapped[str] = mapped_column(String(32), nullable=False)
+    subject: Mapped[str] = mapped_column(String(300), nullable=False)
+    value: Mapped[str] = mapped_column(String(500), nullable=False)
+    count: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    first_seen: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_seen: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (
+        UniqueConstraint("baseline_id", "facet", "subject", "value", name="uq_baseline_entry"),
+        Index("ix_baseline_entry_subject", "baseline_id", "subject", "facet"),
+    )
+
+
+class BaselineSuppression(Base):
+    """An analyst's decision that a difference from baseline is expected, with a reason.
+    An empty subject or value matches any."""
+
+    __tablename__ = "baseline_suppressions"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    facet: Mapped[str] = mapped_column(String(32), nullable=False)
+    subject: Mapped[str] = mapped_column(String(300), server_default="", nullable=False)
+    value: Mapped[str] = mapped_column(String(500), server_default="", nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = _created()
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (
+        CheckConstraint("length(reason) > 0", name="ck_suppression_reason"),
+        Index("ix_suppression_ws", "workspace_id", "facet"),
+    )
+
+
 # --- audit ----------------------------------------------------------------------------------
 
 
@@ -930,4 +1058,9 @@ WORKSPACE_SCOPED_TABLES = (
     "resolution_decisions",
     "ingest_sources",
     "endpoint_events",
+    "asset_notes",
+    "asset_note_revisions",
+    "baselines",
+    "baseline_entries",
+    "baseline_suppressions",
 )

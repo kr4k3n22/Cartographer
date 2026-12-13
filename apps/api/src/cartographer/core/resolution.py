@@ -25,6 +25,7 @@ from cartographer.core import audit
 from cartographer.core.models import (
     Asset,
     AssetIdentifier,
+    AssetNote,
     AssetSegment,
     Base,
     Confidence,
@@ -423,6 +424,7 @@ def merge(
     svc_obs = list(
         db.scalars(select(ServiceObservation.id).where(ServiceObservation.asset_id == s))
     )
+    notes = list(db.scalars(select(AssetNote.id).where(AssetNote.asset_id == s)))
     decisions = [
         audit.snapshot(d)
         for d in db.scalars(
@@ -445,6 +447,7 @@ def merge(
         "host_observations": _ids(host_obs),
         "host_suggestions": _ids(host_sugg),
         "service_observations": _ids(svc_obs),
+        "notes": _ids(notes),
         "decisions": decisions,
     }
 
@@ -483,6 +486,8 @@ def merge(
         db.execute(
             update(ServiceObservation).where(ServiceObservation.id.in_(svc_obs)).values(asset_id=t)
         )
+    if notes:
+        db.execute(update(AssetNote).where(AssetNote.id.in_(notes)).values(asset_id=t))
     if tags_added:
         target.tags = [*target.tags, *tags_added]
     _touch(target, actor_id)
@@ -543,6 +548,7 @@ def _undo_merge(db: Session, action: ResolutionAction, actor_id: uuid.UUID) -> d
     move_back(HostObservation, "asset_id", d["host_observations"], "host_observations")
     move_back(HostObservation, "suggested_asset_id", d["host_suggestions"], "host_suggestions")
     move_back(ServiceObservation, "asset_id", d["service_observations"], "service_observations")
+    move_back(AssetNote, "asset_id", d.get("notes", []), "notes")
 
     for entry in d["relationships_moved"]:
         rel = db.get(Relationship, uuid.UUID(entry["id"]))

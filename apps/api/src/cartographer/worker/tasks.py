@@ -2,7 +2,7 @@
 
 import uuid
 
-from cartographer.core import ingest
+from cartographer.core import baseline, ingest
 from cartographer.core.db import new_session
 from cartographer.worker.app import celery_app
 
@@ -21,3 +21,10 @@ def ingest_evidence(job_id: str, user_id: str) -> str:
     with new_session(uuid.UUID(user_id)) as db:
         job = ingest.run_job(db, uuid.UUID(job_id))
         return job.status.value
+
+
+@celery_app.task(name="cartographer.compute_baseline")  # type: ignore[untyped-decorator]
+def compute_baseline(baseline_id: str, user_id: str) -> str:
+    """Compute a baseline as the analyst who asked for it, so row-level security applies."""
+    with new_session(uuid.UUID(user_id)) as db:
+        return baseline.compute(db, uuid.UUID(baseline_id)).status.value

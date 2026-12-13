@@ -17,7 +17,10 @@ compares two time windows. The Resolution tab lists assets that look like duplic
 evidence for and against, and lets an analyst merge, mark as not the same, split and undo. Zeek
 sensors and Windows hosts running Sysmon can push logs as they are written, each with its own
 token, and Sysmon process, connection, credential-access and DNS events appear on the Traffic tab
-(see [docs/deployment.md](docs/deployment.md)). Active
+(see [docs/deployment.md](docs/deployment.md)). Analysts can keep notes on each device, with
+author, time and edit history. The Baselines tab learns what normal looked like over a training
+window and lists what a later window does differently, labelled as inference and linked to the
+evidence. Active
 discovery and AI are not implemented yet. See [ROADMAP.md](ROADMAP.md).
 
 ## Quick start

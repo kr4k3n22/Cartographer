@@ -127,5 +127,8 @@ ul.plain { list-style: none; padding: 0; margin: 0; }
 .traffic-graph .traffic-node.known { border-color: var(--accent); font-weight: 600; }
 
 /* Historical imports (M4) */
+.badge.level-high { background: #fde2e1; border-color: #f2b8b5; }
+.badge.level-medium { background: #fdf0d5; border-color: #f0d49b; }
+.note-body { white-space: pre-wrap; overflow-wrap: anywhere; }
 pre.query { white-space: pre-wrap; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; padding: 8px; margin: 0; }
 .pair-new td:first-child { border-left: 3px solid var(--accent); }
