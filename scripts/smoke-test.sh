@@ -184,6 +184,20 @@ api POST "/workspaces/$ws/ingest-sources/$src_id/revoke" | grep -q '"revoked_at"
 rm -f "$batch"
 echo "ok: live Sysmon batch pushed with a token, parsed, and the token revoked"
 
+# Detections over the live Sysmon batch: Word starting an encoded PowerShell is two rule matches,
+# and the process chain for that PowerShell comes back from its GUID.
+api GET "/workspaces/$ws/detections?start=2025-12-12T00:00:00Z&end=2025-12-13T00:00:00Z" | python3 -c '
+import json, sys
+rules = {h["rule"] for h in json.load(sys.stdin)["items"]}
+assert {"office_child_shell", "lolbin_command"} <= rules, rules
+' || fail "detections over the live batch"
+api GET "/workspaces/$ws/traffic/process-tree?process_guid=%7B11111111-0000-0000-0000-000000000001%7D" | python3 -c '
+import json, sys
+t = json.load(sys.stdin)
+assert t["process"]["image"].lower().endswith("powershell.exe") and t["missing_parent"], t
+' || fail "process chain"
+echo "ok: detection rules matched the live batch and the process chain was rebuilt"
+
 # A 25 MB file goes up in chunks (the web server buffers single bodies) and must arrive intact.
 big="$(mktemp)"
 head -c 26214400 /dev/urandom > "$big"

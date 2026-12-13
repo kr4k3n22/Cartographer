@@ -1087,3 +1087,64 @@ class SuppressionOut(Model):
     created_by: uuid.UUID
     created_by_name: str = ""
     expires_at: datetime | None
+
+
+# --- detections -------------------------------------------------------------------------------
+
+
+class DetectionRuleOut(Model):
+    id: str
+    title: str
+    techniques: list[str]
+    level: str
+    needs: str
+    description: str
+    data_present: bool
+
+
+class DetectionHitOut(Model):
+    """Records that match a rule. The match is a fact about the records; that the behaviour
+    is malicious is not claimed."""
+
+    rule: str
+    title: str
+    techniques: list[str]
+    ts: datetime
+    last_ts: datetime | None
+    subject: str
+    summary: str
+    level: str
+    evidence_id: uuid.UUID | None
+    record_kind: str
+    record_id: uuid.UUID | None
+    computer: str
+    address: str
+    image: str
+    command_line: str
+    parent_image: str
+    parent_command_line: str
+    user_name: str
+    process_guid: str
+    count: int
+    related: list[uuid.UUID]
+    suppressed_by: uuid.UUID | None
+
+
+class DetectionPage(Model):
+    start: datetime
+    end: datetime
+    items: list[DetectionHitOut]
+    total: int
+    offset: int
+    limit: int
+    suppressed: int
+    by_rule: dict[str, int]
+    truncated_rules: list[str]
+
+
+class ProcessTree(Model):
+    process: EndpointEventOut | None
+    ancestors: list[EndpointEventOut]
+    missing_parent: bool
+    children: list[EndpointEventOut]
+    activity: list[EndpointEventOut]
