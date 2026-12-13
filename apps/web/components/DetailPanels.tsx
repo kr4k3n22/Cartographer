@@ -13,8 +13,10 @@ import {
   VERIFICATION,
   api,
   label,
+  serviceText,
   type Asset,
   type AuditEvent,
+  type HostObservation,
   type Page,
   type Relationship,
   type Segment,
@@ -43,6 +45,32 @@ function Select({ name, options, value }: { name: string; options: string[]; val
         <option key={o} value={o}>{label(o)}</option>
       ))}
     </select>
+  );
+}
+
+function AssetEvidence({ workspaceId, assetId }: { workspaceId: string; assetId: string }) {
+  const obs = useQuery({
+    queryKey: ["asset-evidence", workspaceId, assetId],
+    queryFn: () => api<HostObservation[]>(`/workspaces/${workspaceId}/assets/${assetId}/observations`),
+  });
+  if (!obs.data) return <p className="muted small">Loading…</p>;
+  if (obs.data.length === 0) {
+    return <p className="muted small">No imported evidence is linked to this asset.</p>;
+  }
+  return (
+    <ul className="plain small stack">
+      {obs.data.map((o) => (
+        <li key={o.id}>
+          <div>
+            <SourceBadge source={o.source_kind} /> {o.evidence_filename}
+            <span className="muted">{o.observed_at ? `, ${new Date(o.observed_at).toLocaleString()}` : ""}</span>
+          </div>
+          {o.services.length > 0 && (
+            <div className="mono">{o.services.map(serviceText).join(" · ")}</div>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -188,7 +216,7 @@ export function AssetPanel({
             <tr key={i.id}>
               <td>{i.kind}</td>
               <td className="mono">{i.value}</td>
-              <td><SourceBadge source={i.source_kind} /></td>
+              <td title={i.source_ref || undefined}><SourceBadge source={i.source_kind} /></td>
               <td>
                 {canEdit && (
                   <button className="danger small" aria-label={`Remove ${i.value}`} onClick={() => removeIdent.mutate(i.id)}>×</button>
@@ -207,6 +235,9 @@ export function AssetPanel({
           <button>Add</button>
         </form>
       )}
+
+      <h3>Evidence</h3>
+      <AssetEvidence workspaceId={workspaceId} assetId={a.id} />
 
       <h3>History</h3>
       <History workspaceId={workspaceId} objectId={a.id} />

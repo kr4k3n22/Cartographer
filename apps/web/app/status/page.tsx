@@ -3,7 +3,7 @@ import { parseReadiness, type Readiness } from "@/lib/readiness";
 // Render on every request so the status reflects the services right now.
 export const dynamic = "force-dynamic";
 
-const apiOrigin = process.env.CARTOGRAPH_API_INTERNAL_URL ?? "http://cartograph-api:8000";
+const apiOrigin = process.env.CARTOGRAPHER_API_INTERNAL_URL ?? "http://cartographer-api:8000";
 
 async function loadReadiness(): Promise<Readiness | null> {
   try {
@@ -21,7 +21,7 @@ export default async function StatusPage() {
   const readiness = await loadReadiness();
   return (
     <main>
-      <h1>CARTOGRAPH</h1>
+      <h1>Cartographer</h1>
       <p>
         Foundations build (M0). Mapping, imports and analysis are not implemented yet; this page
         only reports whether the core services are reachable.

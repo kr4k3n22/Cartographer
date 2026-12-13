@@ -1,4 +1,4 @@
-# Deployment (M1)
+# Deployment (M2)
 
 ## Prerequisites
 
@@ -7,18 +7,18 @@ of free memory. No other host software.
 
 ## First run
 
-1. `cp .env.example .env` and set `CARTOGRAPH_DB_PASSWORD` and `CARTOGRAPH_QUEUE_PASSWORD`.
+1. `cp .env.example .env` and set `CARTOGRAPHER_DB_PASSWORD` and `CARTOGRAPHER_QUEUE_PASSWORD`.
 2. `docker compose up -d --build`.
-3. Read the one-time setup token: `docker compose logs cartograph-migrate | grep "setup token"`.
+3. Read the one-time setup token: `docker compose logs cartographer-migrate | grep "setup token"`.
    It is valid for 24 hours and works once.
-4. Open `http://127.0.0.1:8080` (change with `CARTOGRAPH_BIND_ADDRESS` and `CARTOGRAPH_HTTP_PORT`).
+4. Open `http://127.0.0.1:8080` (change with `CARTOGRAPHER_BIND_ADDRESS` and `CARTOGRAPHER_HTTP_PORT`).
    With no administrator yet, the UI goes to the setup page. Enter the token, a username and a
    password of at least 12 characters.
 
 Start order is enforced with health checks: Postgres and Valkey become healthy, then
-`cartograph-migrate` applies migrations and exits, then the API and worker start, then the web UI.
-`cartograph-migrate` also prints a setup token while no administrator exists. If the token expires,
-run `docker compose run --rm cartograph-migrate` to issue a new one. Once an administrator exists
+`cartographer-migrate` applies migrations and exits, then the API and worker start, then the web UI.
+`cartographer-migrate` also prints a setup token while no administrator exists. If the token expires,
+run `docker compose run --rm cartographer-migrate` to issue a new one. Once an administrator exists
 it prints nothing sensitive.
 
 ## Accounts and sessions
@@ -30,19 +30,19 @@ it prints nothing sensitive.
   Changing your password ends your other sessions; an administrator reset or deactivation ends all
   of that user's sessions.
 - Ten failed sign-ins lock an account for 15 minutes.
-- If you put CARTOGRAPH behind a TLS reverse proxy, set `CARTOGRAPH_COOKIE_SECURE=true` so the
+- If you put Cartographer behind a TLS reverse proxy, set `CARTOGRAPHER_COOKIE_SECURE=true` so the
   session cookie is only sent over HTTPS.
 
 ## Services
 
 | Service | Purpose | Network | Persistent data |
 | --- | --- | --- | --- |
-| cartograph-web | Web UI, proxies `/api/*` to the API | backend + frontend; publishes 8080 | none |
-| cartograph-api | REST API | backend (internal) | none |
-| cartograph-worker | Background jobs (Celery) | backend (internal) | none |
-| cartograph-migrate | Runs `alembic upgrade head`, then exits | backend (internal) | none |
-| cartograph-postgres | Authoritative data | backend (internal) | `postgres-data` volume |
-| cartograph-redis | Job queue (Valkey) | backend (internal) | `queue-data` volume |
+| cartographer-web | Web UI, proxies `/api/*` to the API | backend + frontend; publishes 8080 | none |
+| cartographer-api | REST API, writes uploaded evidence | backend (internal) | `evidence-data` volume |
+| cartographer-worker | Background jobs (Celery), parses evidence | backend (internal) | `evidence-data`, read-only |
+| cartographer-migrate | Runs `alembic upgrade head`, then exits | backend (internal) | none |
+| cartographer-postgres | Authoritative data | backend (internal) | `postgres-data` volume |
+| cartographer-redis | Job queue (Valkey) | backend (internal) | `queue-data` volume |
 
 The `backend` network is marked internal, so those containers cannot reach the internet or the
 host's LAN. Only the web container is reachable from the host.
@@ -56,17 +56,27 @@ host's LAN. Only the web container is reachable from the host.
 
 ## Restart and persistence
 
-Every long-running service uses `restart: unless-stopped`. Data lives in the two named volumes and
-survives `docker compose down` and host reboots. `docker compose down -v` deletes it.
+Every long-running service uses `restart: unless-stopped`. Data lives in the named volumes
+(`postgres-data`, `queue-data`, `evidence-data`) and survives `docker compose down` and host
+reboots. `docker compose down -v` deletes it. Back up `postgres-data` and `evidence-data` together:
+evidence records point at files by hash.
+
+## Evidence uploads
+
+- Files up to 1 GiB are accepted by default (`CARTOGRAPHER_MAX_UPLOAD_BYTES`). The web UI uploads
+  in 4 MiB chunks; API clients can send files up to 8 MiB in one request, larger ones in chunks
+  (see ADR 0003).
+- Uploads need free space on the evidence volume for the file plus one in-progress copy.
+- Nmap XML (`-oX`) and inventory CSV are parsed. Other files are stored and listed but not parsed.
 
 ## Troubleshooting
 
-- `set CARTOGRAPH_DB_PASSWORD in .env`: the `.env` file is missing a required value.
-- Web page shows "API unreachable": run `docker compose ps` and `docker compose logs cartograph-api`.
-- Changing `CARTOGRAPH_DB_PASSWORD` after first start does not change the password stored in the
+- `set CARTOGRAPHER_DB_PASSWORD in .env`: the `.env` file is missing a required value.
+- Web page shows "API unreachable": run `docker compose ps` and `docker compose logs cartographer-api`.
+- Changing `CARTOGRAPHER_DB_PASSWORD` after first start does not change the password stored in the
   existing database volume. Change it in Postgres first, or recreate the volume.
 - Building behind a TLS-inspecting proxy: pass the proxy CA as a build secret, for example
-  `docker build --secret id=build_ca,src=/path/to/ca.pem -t cartograph-backend:dev apps/api`.
+  `docker build --secret id=build_ca,src=/path/to/ca.pem -t cartographer-backend:dev apps/api`.
   The certificate is not copied into the image.
 
 ## Not yet covered

@@ -2,11 +2,11 @@
 
 - Status: accepted (2026-12-12)
 - Full version with the repository comparison table: shared project document "ADR-0001: Build
-  approach and component reuse for CARTOGRAPH".
+  approach and component reuse for Cartographer".
 
 ## Decision
 
-Build CARTOGRAPH as a new application (Python/FastAPI backend, Next.js frontend, PostgreSQL) and
+Build Cartographer as a new application (Python/FastAPI backend, Next.js frontend, PostgreSQL) and
 reuse existing projects as libraries, as separate programs, as data formats, or as ideas. Do not
 fork Scanopy or build on NetBox.
 
@@ -14,7 +14,7 @@ fork Scanopy or build on NetBox.
   record with no per-field provenance.
 - NetBox: Apache-2.0 but modeled on device and cable inventory; plugin API changed substantially in
   4.7. Kept as a possible import source.
-- Malcolm / Security Onion: full sensor stacks; CARTOGRAPH reads their output instead.
+- Malcolm / Security Onion: full sensor stacks; Cartographer reads their output instead.
 
 ## Reuse tiers
 
@@ -29,9 +29,9 @@ fork Scanopy or build on NetBox.
 
 ## Licensing decisions (approved by the project owner, 2026-12-12)
 
-- CARTOGRAPH is Apache-2.0.
+- Cartographer is Apache-2.0.
 - Nmap (NPSL 0.95) treats software "designed specifically to execute" Nmap and parse its results
-  as a derivative work. CARTOGRAPH images never contain Nmap. The opt-in scanner image is built on
+  as a derivative work. Cartographer images never contain Nmap. The opt-in scanner image is built on
   the operator's machine from distribution packages. Nmap XML import is unaffected. To be reviewed
   with counsel before any public release.
 

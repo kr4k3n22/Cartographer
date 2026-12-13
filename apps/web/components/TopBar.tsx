@@ -18,7 +18,7 @@ export function TopBar({ children }: { children?: ReactNode }) {
   }
   return (
     <header className="topbar">
-      <Link href="/" className="brand">CARTOGRAPH</Link>
+      <Link href="/" className="brand">CARTOGRAPHER</Link>
       <div className="grow row">{children}</div>
       {me.user.is_system_admin && <Link href="/users" className="muted small">Accounts</Link>}
       <Link href="/account" className="muted">{me.user.display_name}</Link>

@@ -1,6 +1,6 @@
 """Fail if any installed Python or npm dependency uses a license outside the allowlist.
 
-Copyleft dependencies are not linked into CARTOGRAPH without an ADR (see docs/decisions/0001).
+Copyleft dependencies are not linked into Cartographer without an ADR (see docs/decisions/0001).
 Usage:
   python scripts/check_licenses.py python <pip-licenses JSON file>
   python scripts/check_licenses.py npm <apps/web directory>

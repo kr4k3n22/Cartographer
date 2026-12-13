@@ -1,0 +1,29 @@
+"""Runtime configuration, read from environment variables prefixed with CARTOGRAPHER_."""
+
+from functools import lru_cache
+
+from pydantic import Field, PostgresDsn, RedisDsn
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="CARTOGRAPHER_", extra="ignore")
+
+    environment: str = Field(default="production", pattern="^(production|development|test)$")
+    database_url: PostgresDsn
+    queue_url: RedisDsn
+    # Seconds a readiness probe waits on each dependency before reporting it unavailable.
+    dependency_timeout: float = Field(default=2.0, gt=0, le=30)
+    # Online integrations stay off unless an administrator turns them on.
+    allow_outbound_integrations: bool = False
+    # Set true when the UI is served over HTTPS (behind a TLS reverse proxy).
+    cookie_secure: bool = False
+    # Where uploaded evidence is stored, one file per SHA-256. Mounted as a volume in Compose.
+    evidence_dir: str = "/var/lib/cartographer/evidence"
+    # Largest single upload accepted, in bytes (default 1 GiB).
+    max_upload_bytes: int = Field(default=1024**3, gt=0)
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()  # values come from the environment

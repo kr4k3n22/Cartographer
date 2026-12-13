@@ -1,5 +1,5 @@
 /**
- * Typed client for the CARTOGRAPH API. All requests go to /api/* on this origin; the web
+ * Typed client for the Cartographer API. All requests go to /api/* on this origin; the web
  * server forwards them to the API container. Writes carry the CSRF token from /auth/me.
  */
 
@@ -59,7 +59,52 @@ export async function api<T>(
   return body as T;
 }
 
-// --- types mirroring apps/api/src/cartograph/api/schemas.py ---------------------------------
+async function rawSend(url: string, method: string, body: Blob): Promise<unknown> {
+  const response = await fetch(url, {
+    method,
+    headers: { "Content-Type": "application/octet-stream", "X-CSRF-Token": csrfToken },
+    credentials: "same-origin",
+    body,
+  });
+  const text = await response.text();
+  let parsed: unknown;
+  try {
+    parsed = text ? JSON.parse(text) : undefined;
+  } catch {
+    parsed = undefined;
+  }
+  if (!response.ok) throw new ApiError(response.status, messageFrom(parsed, response.status));
+  return parsed;
+}
+
+/**
+ * Upload evidence in chunks. The web server buffers whole request bodies, so files go up in
+ * pieces the API appends in order; the API hashes the assembled file on completion.
+ */
+export async function uploadEvidence<T>(
+  workspaceId: string,
+  file: File,
+  meta: Record<string, string>,
+  onProgress: (sent: number, total: number) => void,
+): Promise<T> {
+  const base = `/workspaces/${workspaceId}/uploads`;
+  const body: Record<string, string | number> = { filename: file.name, size: file.size };
+  for (const [k, v] of Object.entries(meta)) if (v) body[k] = v;
+  const session = await api<{ id: string; chunk_size: number }>(base, { method: "POST", body });
+  try {
+    for (let offset = 0; offset < file.size; offset += session.chunk_size) {
+      const part = file.slice(offset, offset + session.chunk_size);
+      await rawSend(`/api/v1${base}/${session.id}?offset=${offset}`, "PUT", part);
+      onProgress(Math.min(offset + part.size, file.size), file.size);
+    }
+    return await api<T>(`${base}/${session.id}/complete`, { method: "POST" });
+  } catch (error) {
+    await api(`${base}/${session.id}`, { method: "DELETE" }).catch(() => undefined);
+    throw error;
+  }
+}
+
+// --- types mirroring apps/api/src/cartographer/api/schemas.py ---------------------------------
 
 export type Role = "workspace_admin" | "lead_analyst" | "analyst" | "reviewer";
 export type SourceKind = "analyst_assertion" | "inventory_import" | "observation" | "inference";
@@ -247,4 +292,108 @@ export const SEGMENT_KINDS = ["subnet", "vlan", "segment", "dmz", "external"];
 
 export function label(value: string): string {
   return value.replace(/_/g, " ");
+}
+
+// --- evidence and imports (M2) ----------------------------------------------------------------
+
+export type EvidenceFormat = "nmap_xml" | "inventory_csv" | "unknown";
+export type JobStatus = "queued" | "running" | "succeeded" | "failed";
+export type ReviewState = "pending" | "accepted" | "rejected";
+
+export interface ImportJob {
+  id: string;
+  evidence_id: string;
+  parser: EvidenceFormat;
+  parser_version: string;
+  status: JobStatus;
+  stats: Record<string, unknown>;
+  warnings: string[];
+  error: string;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+}
+
+export interface Evidence {
+  id: string;
+  filename: string;
+  size_bytes: number;
+  sha256: string;
+  detected_format: EvidenceFormat;
+  description: string;
+  source_description: string;
+  collected_at: string | null;
+  investigation_id: string | null;
+  uploaded_at: string;
+  uploaded_by: string;
+  uploaded_by_name: string;
+  latest_job: ImportJob | null;
+  pending_observations: number;
+}
+
+export interface ServiceObservation {
+  id: string;
+  host_observation_id: string;
+  evidence_id: string;
+  asset_id: string | null;
+  observed_at: string | null;
+  protocol: string;
+  port: number;
+  state: string;
+  service_name: string;
+  product: string;
+  version: string;
+  extra_info: string;
+  method: string;
+}
+
+export interface HostObservation {
+  id: string;
+  evidence_id: string;
+  evidence_filename: string;
+  job_id: string;
+  source_kind: SourceKind;
+  observed_at: string | null;
+  label: string;
+  data: {
+    addresses?: { kind: string; value: string; vendor?: string }[];
+    hostnames?: { name: string; type: string }[];
+    os_guesses?: { name: string; accuracy: number | null }[];
+    identifiers?: { kind: string; value: string }[];
+    reported_type?: string;
+    reported_criticality?: string;
+    reported_segments?: string[];
+    row?: number;
+    [key: string]: unknown;
+  };
+  suggested_asset_id: string | null;
+  suggested_asset_name: string;
+  suggestion_reason: string;
+  review_state: ReviewState;
+  asset_id: string | null;
+  reviewed_at: string | null;
+  services: ServiceObservation[];
+}
+
+export const FORMAT_LABEL: Record<EvidenceFormat, string> = {
+  nmap_xml: "Nmap XML",
+  inventory_csv: "Inventory CSV",
+  unknown: "Not recognized",
+};
+
+export function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  const units = ["KiB", "MiB", "GiB"];
+  let v = n / 1024;
+  let i = 0;
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i++;
+  }
+  return `${v.toFixed(v < 10 ? 1 : 0)} ${units[i]}`;
+}
+
+export function serviceText(s: ServiceObservation): string {
+  const detail = [s.product, s.version].filter(Boolean).join(" ");
+  return `${s.port}/${s.protocol} ${s.service_name || "unknown"}${detail ? ` (${detail})` : ""}`;
 }

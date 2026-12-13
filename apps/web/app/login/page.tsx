@@ -33,7 +33,7 @@ export default function LoginPage() {
 
   return (
     <main className="centered card">
-      <h1>Sign in to CARTOGRAPH</h1>
+      <h1>Sign in to Cartographer</h1>
       <form className="stack" onSubmit={submit}>
         <label className="field">Username<input name="username" required autoComplete="username" autoFocus /></label>
         <label className="field">Password<input name="password" type="password" required autoComplete="current-password" /></label>

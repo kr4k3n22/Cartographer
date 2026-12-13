@@ -1,11 +1,13 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { api, setCsrfToken, type Me } from "@/lib/api";
 
 export default function SetupPage() {
   const router = useRouter();
+  const qc = useQueryClient();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -29,6 +31,9 @@ export default function SetupPage() {
         },
       });
       setCsrfToken(me.csrf_token);
+      // Drop the cached "not signed in" and "setup required" answers from before setup.
+      qc.removeQueries({ queryKey: ["setup-status"] });
+      qc.setQueryData(["me"], me);
       router.replace("/");
     } catch (e) {
       setError((e as Error).message);
@@ -42,7 +47,7 @@ export default function SetupPage() {
       <h1>First-time setup</h1>
       <p className="muted">
         Create the first administrator. The setup token is printed by the migrate container:
-        run <code className="mono">docker compose logs cartograph-migrate</code>.
+        run <code className="mono">docker compose logs cartographer-migrate</code>.
       </p>
       <form className="stack" onSubmit={submit}>
         <label className="field">Setup token<input name="token" required autoComplete="off" /></label>

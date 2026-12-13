@@ -1,7 +1,7 @@
 [project]
-name = "cartograph-backend"
+name = "cartographer-backend"
 version = "0.0.1"
-description = "CARTOGRAPH API and background worker"
+description = "Cartographer API and background worker"
 license = "Apache-2.0"
 requires-python = ">=3.13,<3.14"
 dependencies = [
@@ -14,6 +14,7 @@ dependencies = [
     "celery[redis]",
     "redis",
     "argon2-cffi>=25.1.0",
+    "defusedxml>=0.7.1",
 ]
 
 [dependency-groups]
@@ -24,6 +25,7 @@ dev = [
     "mypy",
     "pip-licenses",
     "cyclonedx-bom",
+    "types-defusedxml>=0.7.0.20260504",
 ]
 
 [build-system]
@@ -31,7 +33,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/cartograph"]
+packages = ["src/cartographer"]
 
 [tool.ruff]
 line-length = 100
@@ -49,7 +51,7 @@ ignore = ["S101"]
 strict = true
 python_version = "3.13"
 mypy_path = "src"
-packages = ["cartograph"]
+packages = ["cartographer"]
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]

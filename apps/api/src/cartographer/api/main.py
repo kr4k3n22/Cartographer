@@ -1,0 +1,46 @@
+"""FastAPI application factory."""
+
+from fastapi import FastAPI
+
+from cartographer import __version__
+from cartographer.api import (
+    routes_auth,
+    routes_evidence,
+    routes_inventory,
+    routes_maps,
+    routes_search_csv,
+    routes_users,
+    routes_workspaces,
+)
+from cartographer.api.health import router as health_router
+from cartographer.api.security import CorrelationIdMiddleware, SecurityHeadersMiddleware
+from cartographer.core.settings import get_settings
+
+
+def create_app() -> FastAPI:
+    settings = get_settings()
+    docs_enabled = settings.environment != "production"
+    app = FastAPI(
+        title="Cartographer API",
+        version=__version__,
+        openapi_url="/api/v1/openapi.json",
+        docs_url="/api/v1/docs" if docs_enabled else None,
+        redoc_url=None,
+    )
+    app.add_middleware(SecurityHeadersMiddleware)
+    app.add_middleware(CorrelationIdMiddleware)
+    app.include_router(health_router, prefix="/api/v1")
+    for module in (
+        routes_auth,
+        routes_users,
+        routes_workspaces,
+        routes_inventory,
+        routes_maps,
+        routes_search_csv,
+        routes_evidence,
+    ):
+        app.include_router(module.router, prefix="/api/v1")
+    return app
+
+
+app = create_app()

@@ -1,6 +1,6 @@
 # Third-party notices
 
-CARTOGRAPH is licensed under Apache-2.0. It depends on the software below. A complete,
+Cartographer is licensed under Apache-2.0. It depends on the software below. A complete,
 machine-readable list of every package and version is produced by CI as CycloneDX SBOMs
 (`sbom-backend` and `sbom-web` build artifacts).
 
@@ -23,6 +23,8 @@ machine-readable list of every package and version is produced by CI as CycloneD
 
 All other linked dependencies are under MIT, BSD, ISC, Apache-2.0 or similar permissive licenses,
 as enforced by `scripts/check_licenses.py`.
+
+defusedxml (PSF-2.0) parses imported XML with entity expansion and DTDs disabled.
 
 ## Planned components (later milestones)
 
