@@ -88,6 +88,8 @@ services:
     build: { context: ./apps/api }
     environment: *backend-env
     tmpfs: [/tmp]
+    volumes:
+      - evidence-data:/var/lib/cartographer/evidence
     networks: [backend]
     depends_on:
       cartographer-migrate: { condition: service_completed_successfully }
@@ -109,6 +111,9 @@ services:
     command: ["celery", "-A", "cartographer.worker.app:celery_app", "worker", "--loglevel=INFO", "--concurrency=2", "--without-heartbeat", "--without-mingle", "--without-gossip"]
     environment: *backend-env
     tmpfs: [/tmp]
+    # The worker parses evidence but never changes it.
+    volumes:
+      - evidence-data:/var/lib/cartographer/evidence:ro
     networks: [backend]
     depends_on:
       cartographer-migrate: { condition: service_completed_successfully }
@@ -155,3 +160,4 @@ networks:
 volumes:
   postgres-data:
   queue-data:
+  evidence-data:

@@ -1,0 +1,170 @@
+"""Run a parser over stored evidence and record what it saw as observations for review."""
+
+import uuid
+from collections.abc import Callable
+from datetime import UTC, datetime
+from pathlib import Path
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from cartographer.core import audit, evidence, inventory
+from cartographer.core.identifiers import IdentifierError, normalize
+from cartographer.core.models import (
+    EvidenceFormat,
+    EvidenceItem,
+    HostObservation,
+    IdentifierKind,
+    ImportJob,
+    JobStatus,
+    ServiceObservation,
+    SourceKind,
+)
+from cartographer.core.parsers import ParseError, ParseResult, inventory_csv, nmap_xml
+
+PARSERS: dict[EvidenceFormat, tuple[str, Callable[[Path], ParseResult], SourceKind]] = {
+    EvidenceFormat.NMAP_XML: (nmap_xml.VERSION, nmap_xml.parse, SourceKind.OBSERVATION),
+    EvidenceFormat.INVENTORY_CSV: (
+        inventory_csv.VERSION,
+        inventory_csv.parse,
+        SourceKind.INVENTORY_IMPORT,
+    ),
+}
+
+
+def parser_version(fmt: EvidenceFormat) -> str:
+    return PARSERS[fmt][0]
+
+
+def _suggest(
+    db: Session, workspace_id: uuid.UUID, label: str, idents: list[tuple[IdentifierKind, str]]
+) -> tuple[uuid.UUID | None, str]:
+    """Best existing asset to link to, with the reason. A suggestion only; nothing is merged."""
+    matches = inventory.find_duplicates(db, workspace_id, label, idents)
+    if not matches:
+        return None, ""
+
+    def strength(reason: str) -> int:
+        return 0 if "IP" in reason and ";" not in reason else 1
+
+    asset, reason = max(matches, key=lambda m: strength(m[1]))
+    if len(matches) > 1:
+        reason += f" ({len(matches)} candidate assets)"
+    return asset.id, reason[:300]
+
+
+def run_job(db: Session, job_id: uuid.UUID) -> ImportJob:
+    """Parse the job's evidence. The session must carry the job creator's user id (RLS)."""
+    job = db.get(ImportJob, job_id)
+    if job is None:
+        raise LookupError(f"Import job {job_id} not found or not visible to this user.")
+    if job.status != JobStatus.QUEUED:
+        return job
+    job.status = JobStatus.RUNNING
+    job.started_at = datetime.now(UTC)
+    db.commit()
+    item = db.get(EvidenceItem, job.evidence_id)
+    assert item is not None
+    _, parse, source_kind = PARSERS[job.parser]
+    try:
+        if not evidence.verify(item.sha256):
+            raise ParseError("Stored file no longer matches its recorded SHA-256.")
+        result = parse(evidence.path_for(item.sha256))
+    except ParseError as exc:
+        return _finish(db, job, JobStatus.FAILED, error=str(exc))
+    except Exception as exc:
+        return _finish(db, job, JobStatus.FAILED, error=f"Parser error: {type(exc).__name__}.")
+
+    warnings = list(result.warnings)
+    stats = dict(result.stats)
+    suggested = 0
+    for host in result.hosts:
+        idents: list[tuple[IdentifierKind, str]] = []
+        for kind, raw in host.identifiers:
+            try:
+                k = IdentifierKind(kind)
+                idents.append((k, normalize(k, raw)))
+            except (ValueError, IdentifierError) as exc:
+                warnings.append(f"{host.label}: dropped identifier ({exc}).")
+        asset_id, reason = _suggest(db, job.workspace_id, host.label, idents)
+        suggested += asset_id is not None
+        data = dict(host.data)
+        data["identifiers"] = [{"kind": k.value, "value": v} for k, v in idents]
+        obs = HostObservation(
+            workspace_id=job.workspace_id,
+            evidence_id=item.id,
+            job_id=job.id,
+            source_kind=source_kind,
+            observed_at=host.observed_at or item.collected_at,
+            label=host.label[:300],
+            data=data,
+            suggested_asset_id=asset_id,
+            suggestion_reason=reason,
+        )
+        db.add(obs)
+        db.flush()
+        for svc in host.services:
+            db.add(
+                ServiceObservation(
+                    workspace_id=job.workspace_id,
+                    host_observation_id=obs.id,
+                    evidence_id=item.id,
+                    observed_at=obs.observed_at,
+                    protocol=svc.protocol,
+                    port=svc.port,
+                    state=svc.state,
+                    service_name=svc.service_name,
+                    product=svc.product,
+                    version=svc.version,
+                    extra_info=svc.extra_info,
+                    method=svc.method,
+                )
+            )
+    stats["observations"] = len(result.hosts)
+    stats["with_suggested_match"] = suggested
+    return _finish(db, job, JobStatus.SUCCEEDED, stats=stats, warnings=warnings)
+
+
+def _finish(
+    db: Session,
+    job: ImportJob,
+    status: JobStatus,
+    *,
+    error: str = "",
+    stats: dict[str, object] | None = None,
+    warnings: list[str] | None = None,
+) -> ImportJob:
+    if status == JobStatus.FAILED:
+        db.rollback()
+        job = db.get(ImportJob, job.id) or job
+    job.status = status
+    job.finished_at = datetime.now(UTC)
+    job.error = error[:2000]
+    job.stats = stats or {}
+    job.warnings = [w[:500] for w in (warnings or [])[:200]]
+    audit.record(
+        db,
+        action=f"import.{status.value}",
+        actor_id=job.created_by,
+        actor_name="worker",
+        workspace_id=job.workspace_id,
+        object_type="import_job",
+        object_id=job.id,
+        new={"parser": job.parser.value, "status": status.value, "error": job.error,
+             "stats": job.stats},
+    )  # fmt: skip
+    db.commit()
+    return job
+
+
+def latest_jobs(db: Session, evidence_ids: list[uuid.UUID]) -> dict[uuid.UUID, ImportJob]:
+    out: dict[uuid.UUID, ImportJob] = {}
+    if evidence_ids:
+        rows = db.scalars(
+            select(ImportJob)
+            .where(ImportJob.evidence_id.in_(evidence_ids))
+            .order_by(ImportJob.created_at)
+        )
+        for job in rows:
+            out[job.evidence_id] = job
+    return out

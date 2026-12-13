@@ -11,9 +11,12 @@ from cartographer.core.models import (
     Confidence,
     Criticality,
     Direction,
+    EvidenceFormat,
     IdentifierKind,
     InvestigationStatus,
+    JobStatus,
     LifecycleState,
+    ReviewState,
     SegmentKind,
     SourceKind,
     Verification,
@@ -445,3 +448,122 @@ class AuditOut(Model):
     prior: dict[str, Any] | None
     new: dict[str, Any] | None
     outcome: str
+
+
+# --- evidence and imports (M2) --------------------------------------------------------------
+
+
+class ImportJobOut(Model):
+    id: uuid.UUID
+    evidence_id: uuid.UUID
+    parser: EvidenceFormat
+    parser_version: str
+    status: JobStatus
+    stats: dict[str, Any]
+    warnings: list[str]
+    error: str
+    created_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+
+
+class EvidenceOut(Model):
+    id: uuid.UUID
+    filename: str
+    size_bytes: int
+    sha256: str
+    detected_format: EvidenceFormat
+    description: str
+    source_description: str
+    collected_at: datetime | None
+    investigation_id: uuid.UUID | None
+    uploaded_at: datetime
+    uploaded_by: uuid.UUID
+    uploaded_by_name: str = ""
+    latest_job: ImportJobOut | None = None
+    pending_observations: int = 0
+
+
+class EvidenceUploaded(Model):
+    evidence: EvidenceOut
+    duplicate: bool
+    queued: bool
+
+
+class EvidenceUpdate(Model):
+    description: Text | None = None
+    source_description: Text | None = None
+    collected_at: datetime | None = None
+    investigation_id: uuid.UUID | None = None
+
+
+class ServiceObservationOut(Model):
+    id: uuid.UUID
+    host_observation_id: uuid.UUID
+    evidence_id: uuid.UUID
+    asset_id: uuid.UUID | None
+    observed_at: datetime | None
+    protocol: str
+    port: int
+    state: str
+    service_name: str
+    product: str
+    version: str
+    extra_info: str
+    method: str
+
+
+class HostObservationOut(Model):
+    id: uuid.UUID
+    evidence_id: uuid.UUID
+    evidence_filename: str = ""
+    job_id: uuid.UUID
+    source_kind: SourceKind
+    observed_at: datetime | None
+    label: str
+    data: dict[str, Any]
+    suggested_asset_id: uuid.UUID | None
+    suggested_asset_name: str = ""
+    suggestion_reason: str
+    review_state: ReviewState
+    asset_id: uuid.UUID | None
+    reviewed_at: datetime | None
+    services: list[ServiceObservationOut] = Field(default_factory=list)
+
+
+class ObservationReview(Model):
+    """accept_new creates an asset; link attaches to an existing one; reject keeps it out."""
+
+    action: Annotated[str, StringConstraints(pattern="^(accept_new|link|reject)$")]
+    asset_id: uuid.UUID | None = None
+    name: LongName | None = None
+    asset_type: Slug | None = None
+
+
+class BulkReview(Model):
+    ids: list[uuid.UUID] = Field(min_length=1, max_length=1000)
+    action: Annotated[str, StringConstraints(pattern="^(accept_new|accept_suggested|reject)$")]
+
+
+class BulkReviewResult(Model):
+    accepted: int
+    linked: int
+    rejected: int
+    skipped: int
+
+
+class UploadStart(Model):
+    filename: Annotated[str, StringConstraints(min_length=1, max_length=1000)]
+    size: int = Field(gt=0)
+    description: Text = ""
+    source_description: Text = ""
+    collected_at: datetime | None = None
+    investigation_id: uuid.UUID | None = None
+
+
+class UploadSessionOut(Model):
+    id: uuid.UUID
+    filename: str
+    declared_size: int
+    received: int
+    chunk_size: int

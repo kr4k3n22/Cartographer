@@ -49,6 +49,44 @@ api POST "/workspaces/$ws/assets" \
   || fail "anonymous request was not rejected"
 echo "ok: first-run setup, login session, workspace and asset"
 
+# Evidence: upload an Nmap XML file through the web proxy, let the worker parse it, and check
+# that observations wait for review instead of changing the inventory.
+upload() { curl -s --noproxy '*' -b "$jar" -c "$jar" -X POST -H "X-CSRF-Token: $csrf" \
+  -H 'Content-Type: application/octet-stream' --data-binary "@$1" \
+  "$base/api/v1/workspaces/$ws/evidence?filename=$(basename "$1")"; }
+ev="$(upload apps/api/tests/fixtures/nmap_small.xml | python3 -c 'import json,sys; print(json.load(sys.stdin)["evidence"]["id"])')" \
+  || fail "evidence upload"
+for _ in $(seq 1 30); do
+  st="$(api GET "/workspaces/$ws/evidence/$ev" | python3 -c 'import json,sys; print(json.load(sys.stdin)["latest_job"]["status"])')"
+  [ "$st" = "succeeded" ] && break
+  [ "$st" = "failed" ] && fail "import job failed"
+  sleep 1
+done
+[ "$st" = "succeeded" ] || fail "import job did not finish (status $st)"
+[ "$(api GET "/workspaces/$ws/observations" | python3 -c 'import json,sys; print(json.load(sys.stdin)["total"])')" = "2" ] \
+  || fail "expected 2 pending observations"
+echo "ok: evidence stored, parsed by the worker, observations pending review"
+
+# A 25 MB file goes up in chunks (the web server buffers single bodies) and must arrive intact.
+big="$(mktemp)"
+head -c 26214400 /dev/urandom > "$big"
+want="$(sha256sum "$big" | cut -d' ' -f1)"
+sess="$(api POST "/workspaces/$ws/uploads" "{\"filename\":\"big.bin\",\"size\":26214400}")"
+up="$(printf '%s' "$sess" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')" || fail "start upload: $sess"
+chunk="$(printf '%s' "$sess" | python3 -c 'import json,sys; print(json.load(sys.stdin)["chunk_size"])')"
+part="$(mktemp)"
+for ((off = 0; off < 26214400; off += chunk)); do
+  dd if="$big" of="$part" bs="$chunk" skip=$((off / chunk)) count=1 status=none
+  code="$(curl -s --noproxy '*' -b "$jar" -o /dev/null -w '%{http_code}' -X PUT -H "X-CSRF-Token: $csrf" \
+    -H 'Content-Type: application/octet-stream' --data-binary "@$part" \
+    "$base/api/v1/workspaces/$ws/uploads/$up?offset=$off")"
+  [ "$code" = "200" ] || fail "chunk at $off returned $code"
+done
+got="$(api POST "/workspaces/$ws/uploads/$up/complete" | python3 -c 'import json,sys; print(json.load(sys.stdin)["evidence"]["sha256"])')" || true
+rm -f "$big" "$part"
+[ "$got" = "$want" ] || fail "25 MB chunked upload arrived altered (got ${got:-nothing})"
+echo "ok: 25 MB chunked upload stored with matching SHA-256"
+
 [ "$(compose exec -T cartographer-worker python -c \
   'from cartographer.worker.tasks import ping; print(ping.delay().get(timeout=20))')" = "pong" ] \
   || fail "worker round trip"
@@ -70,9 +108,11 @@ wait_healthy
   || fail "data did not survive restart"
 api GET "/workspaces/$ws/assets" | grep -q '"smoke-host"' || fail "asset did not survive restart"
 api GET "/workspaces/$ws/audit" | grep -q 'asset.created' || fail "audit trail missing after restart"
+api GET "/workspaces/$ws/evidence/$ev/content" | cmp -s - apps/api/tests/fixtures/nmap_small.xml \
+  || fail "stored evidence changed or was lost across restart"
 echo "ok: data, session and audit trail persist across restart"
 
 [ "$(compose exec -T cartographer-postgres psql -U cartographer -d cartographer -qtAc \
-  "SELECT version_num FROM alembic_version")" = "0002_m1_core" ] || fail "migrations not applied"
+  "SELECT version_num FROM alembic_version")" = "0003_m2_evidence" ] || fail "migrations not applied"
 echo "ok: migrations at head"
 echo "smoke test passed"

@@ -14,6 +14,7 @@ dependencies = [
     "celery[redis]",
     "redis",
     "argon2-cffi>=25.1.0",
+    "defusedxml>=0.7.1",
 ]
 
 [dependency-groups]
@@ -24,6 +25,7 @@ dev = [
     "mypy",
     "pip-licenses",
     "cyclonedx-bom",
+    "types-defusedxml>=0.7.0.20260504",
 ]
 
 [build-system]

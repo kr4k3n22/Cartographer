@@ -20,7 +20,8 @@ RUN --mount=type=secret,id=build_ca,required=false \
 
 FROM python:3.13.18-slim-trixie
 RUN groupadd --system --gid 10001 cartographer \
- && useradd --system --uid 10001 --gid cartographer --no-create-home --shell /usr/sbin/nologin cartographer
+ && useradd --system --uid 10001 --gid cartographer --no-create-home --shell /usr/sbin/nologin cartographer \
+ && install -d -o 10001 -g 10001 -m 0750 /var/lib/cartographer/evidence
 WORKDIR /app
 COPY --from=build /app/.venv /app/.venv
 COPY alembic.ini ./

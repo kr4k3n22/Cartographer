@@ -32,6 +32,8 @@ const config: NextConfig = {
     return [{ source: "/:path*", headers: securityHeaders }];
   },
   async rewrites() {
+    // This proxy holds each request body in memory and cuts it off after 10 MB, so large
+    // evidence is uploaded in chunks (see lib/api.ts uploadFile), never as one request.
     return [{ source: "/api/:path*", destination: `${apiOrigin}/api/:path*` }];
   },
 };

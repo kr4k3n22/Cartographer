@@ -3,6 +3,21 @@
 ## Unreleased
 
 ### Added
+- M2 evidence framework and file imports:
+  - Write-once evidence store keyed by SHA-256, with uploader, time, description and source, and
+    a database trigger that keeps content fields from changing. Downloads are attachments only.
+  - Chunked uploads for large files (the web proxy buffers single requests), with progress in
+    the UI.
+  - Import jobs run by the worker as the uploading user, with status, counts, warnings, errors
+    and retry. A file already imported is not imported again.
+  - Nmap XML parser (hosts, addresses, hostnames, ports, services, OS guesses) and inventory CSV
+    parser. Unsafe XML and truncated files are rejected whole.
+  - Host and service observations kept apart from assets, with suggested matches. Analysts
+    accept as new, link to an existing asset, or reject, one at a time or in bulk.
+  - Accepted identifiers record the evidence they came from and the time they were seen; the
+    asset panel lists the evidence and observed services for each asset.
+  - ADR 0003 on evidence storage, jobs and observations.
+- Fixed: after first-run setup the browser was sent back to the setup page by a cached answer.
 - M1 manual mapping core:
   - Local accounts with Argon2id, one-time setup token for the first administrator, cookie
     sessions with CSRF protection, lockout, password change and admin reset.

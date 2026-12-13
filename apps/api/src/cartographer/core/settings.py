@@ -18,6 +18,10 @@ class Settings(BaseSettings):
     allow_outbound_integrations: bool = False
     # Set true when the UI is served over HTTPS (behind a TLS reverse proxy).
     cookie_secure: bool = False
+    # Where uploaded evidence is stored, one file per SHA-256. Mounted as a volume in Compose.
+    evidence_dir: str = "/var/lib/cartographer/evidence"
+    # Largest single upload accepted, in bytes (default 1 GiB).
+    max_upload_bytes: int = Field(default=1024**3, gt=0)
 
 
 @lru_cache

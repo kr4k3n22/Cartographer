@@ -24,6 +24,8 @@ machine-readable list of every package and version is produced by CI as CycloneD
 All other linked dependencies are under MIT, BSD, ISC, Apache-2.0 or similar permissive licenses,
 as enforced by `scripts/check_licenses.py`.
 
+defusedxml (PSF-2.0) parses imported XML with entity expansion and DTDs disabled.
+
 ## Planned components (later milestones)
 
 Zeek (BSD-3-Clause), TShark/Wireshark (GPL-2.0, separate container, source offer in the offline

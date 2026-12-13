@@ -4,10 +4,11 @@ Cartographer is a self-hosted network intelligence platform for defensive analys
 evidence-linked model of an unfamiliar network from manual notes, packet captures, logs, exports
 and authorized scans, and keeps track of where every fact came from.
 
-**Status: M1 (manual mapping).** You can sign in, create workspaces, record assets, segments and
-relationships by hand, lay them out on an editable map, search, import and export inventory CSV,
-and review an audit log. Evidence imports, packet captures, discovery and AI are not implemented
-yet. See [ROADMAP.md](ROADMAP.md).
+**Status: M2 (evidence and file imports).** You can sign in, create workspaces, record assets,
+segments and relationships by hand, lay them out on an editable map, search, and review an audit
+log. Evidence files are stored unchanged by SHA-256; Nmap XML and inventory CSV files are parsed
+into observations that an analyst accepts, links or rejects before they touch the inventory.
+Packet captures, discovery and AI are not implemented yet. See [ROADMAP.md](ROADMAP.md).
 
 ## Quick start
 

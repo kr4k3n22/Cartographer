@@ -11,6 +11,7 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import (
+    BigInteger,
     CheckConstraint,
     DateTime,
     Enum,
@@ -430,6 +431,184 @@ class MapNode(Base):
     )
 
 
+# --- evidence and imports (M2) -------------------------------------------------------------
+
+
+class EvidenceFormat(enum.StrEnum):
+    NMAP_XML = "nmap_xml"
+    INVENTORY_CSV = "inventory_csv"
+    UNKNOWN = "unknown"
+
+
+class JobStatus(enum.StrEnum):
+    QUEUED = "queued"
+    RUNNING = "running"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+
+
+class ReviewState(enum.StrEnum):
+    PENDING = "pending"
+    ACCEPTED = "accepted"
+    REJECTED = "rejected"
+
+
+class EvidenceItem(Base):
+    """An uploaded file, stored once by content hash and never modified.
+
+    The bytes live on the evidence volume under their SHA-256. A trigger rejects changes to the
+    content fields, so the hash recorded here always describes the stored file.
+    """
+
+    __tablename__ = "evidence_items"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    investigation_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("investigations.id", ondelete="SET NULL")
+    )
+    filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    detected_format: Mapped[EvidenceFormat] = mapped_column(
+        _enum(EvidenceFormat, "evidence_format"), nullable=False
+    )
+    description: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    source_description: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    collected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    uploaded_at: Mapped[datetime] = _created()
+    uploaded_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    __table_args__ = (
+        CheckConstraint("sha256 ~ '^[0-9a-f]{64}$'", name="ck_evidence_sha256"),
+        Index("ix_evidence_ws", "workspace_id", "uploaded_at"),
+        Index("ix_evidence_ws_sha", "workspace_id", "sha256"),
+    )
+
+
+class UploadSession(Base):
+    """A chunked upload in progress. Chunks are appended in order to a file under .incoming;
+    completing the session hashes the file and stores it as evidence."""
+
+    __tablename__ = "upload_sessions"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    declared_size: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    received: Mapped[int] = mapped_column(BigInteger, server_default=text("0"), nullable=False)
+    meta: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}", nullable=False)
+    created_at: Mapped[datetime] = _created()
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    __table_args__ = (
+        CheckConstraint("received >= 0 AND received <= declared_size", name="ck_upload_received"),
+        Index("ix_uploads_ws", "workspace_id", "created_at"),
+    )
+
+
+class ImportJob(Base):
+    """One run of a parser over one evidence item. Re-running creates a new job."""
+
+    __tablename__ = "import_jobs"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    evidence_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("evidence_items.id", ondelete="CASCADE"), nullable=False
+    )
+    parser: Mapped[EvidenceFormat] = mapped_column(
+        _enum(EvidenceFormat, "evidence_format"), nullable=False
+    )
+    parser_version: Mapped[str] = mapped_column(String(32), nullable=False)
+    status: Mapped[JobStatus] = mapped_column(
+        _enum(JobStatus, "job_status"), server_default="queued", nullable=False
+    )
+    stats: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}", nullable=False)
+    warnings: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default="{}", nullable=False)
+    error: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    created_at: Mapped[datetime] = _created()
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    __table_args__ = (Index("ix_jobs_ws", "workspace_id", "created_at"),)
+
+
+class HostObservation(Base):
+    """A host as one piece of evidence described it. Kept apart from the accepted asset record.
+
+    `data` holds the parsed, normalized values (addresses, hostnames, OS guesses, status). An
+    analyst reviews it: accepting links it to an asset and copies identifiers with this evidence
+    as their source; rejecting keeps it for the record but out of the model.
+    """
+
+    __tablename__ = "host_observations"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    evidence_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("evidence_items.id", ondelete="CASCADE"), nullable=False
+    )
+    job_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("import_jobs.id", ondelete="CASCADE"), nullable=False
+    )
+    source_kind: Mapped[SourceKind] = mapped_column(
+        _enum(SourceKind, "source_kind"), nullable=False
+    )
+    observed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    label: Mapped[str] = mapped_column(String(300), nullable=False)
+    data: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    suggested_asset_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("assets.id", ondelete="SET NULL")
+    )
+    suggestion_reason: Mapped[str] = mapped_column(String(300), server_default="", nullable=False)
+    review_state: Mapped[ReviewState] = mapped_column(
+        _enum(ReviewState, "review_state"), server_default="pending", nullable=False
+    )
+    asset_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("assets.id", ondelete="SET NULL"))
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = _created()
+    __table_args__ = (
+        Index("ix_hostobs_ws_state", "workspace_id", "review_state"),
+        Index("ix_hostobs_evidence", "evidence_id"),
+        Index("ix_hostobs_asset", "asset_id"),
+    )
+
+
+class ServiceObservation(Base):
+    """A port or service seen on a host in one piece of evidence."""
+
+    __tablename__ = "service_observations"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    host_observation_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("host_observations.id", ondelete="CASCADE"), nullable=False
+    )
+    evidence_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("evidence_items.id", ondelete="CASCADE"), nullable=False
+    )
+    asset_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("assets.id", ondelete="SET NULL"))
+    observed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    protocol: Mapped[str] = mapped_column(String(16), nullable=False)
+    port: Mapped[int] = mapped_column(Integer, nullable=False)
+    state: Mapped[str] = mapped_column(String(32), nullable=False)
+    service_name: Mapped[str] = mapped_column(String(100), server_default="", nullable=False)
+    product: Mapped[str] = mapped_column(String(200), server_default="", nullable=False)
+    version: Mapped[str] = mapped_column(String(100), server_default="", nullable=False)
+    extra_info: Mapped[str] = mapped_column(String(300), server_default="", nullable=False)
+    method: Mapped[str] = mapped_column(String(32), server_default="", nullable=False)
+    __table_args__ = (
+        CheckConstraint("port BETWEEN 0 AND 65535", name="ck_svcobs_port"),
+        Index("ix_svcobs_host", "host_observation_id"),
+        Index("ix_svcobs_asset", "asset_id"),
+    )
+
+
 # --- audit ----------------------------------------------------------------------------------
 
 
@@ -464,4 +643,9 @@ WORKSPACE_SCOPED_TABLES = (
     "relationships",
     "topology_maps",
     "map_nodes",
+    "evidence_items",
+    "upload_sessions",
+    "import_jobs",
+    "host_observations",
+    "service_observations",
 )

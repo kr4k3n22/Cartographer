@@ -24,6 +24,11 @@ acknowledgment, and fixes for confirmed issues are released with a note in CHANG
   deletes on it.
 - CSV export prefixes cells that start with `=`, `+`, `-`, `@` or a control character so
   spreadsheets do not evaluate them.
+- Uploaded evidence is stored write-once by SHA-256 on a volume the worker mounts read-only, and
+  is re-hashed before parsing. XML is parsed with DTDs and entities disabled; malformed files fail
+  the whole import. Evidence is only ever served back as a download, never rendered.
+- Parsed results are kept as observations until an analyst accepts them, and accepted values keep
+  a pointer to the evidence they came from.
 - There is no TLS termination in the stack yet. Keep it bound to 127.0.0.1, or put it behind your
   own TLS reverse proxy and set `CARTOGRAPHER_COOKIE_SECURE=true`. Single sign-on and MFA are not
   implemented.

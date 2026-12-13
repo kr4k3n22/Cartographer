@@ -2,6 +2,7 @@ import os
 import secrets
 import subprocess
 import sys
+import tempfile
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
@@ -12,6 +13,9 @@ import pytest
 os.environ.setdefault("CARTOGRAPHER_ENVIRONMENT", "test")
 os.environ.setdefault("CARTOGRAPHER_QUEUE_URL", "redis://127.0.0.1:1/0")
 os.environ.setdefault("CARTOGRAPHER_DEPENDENCY_TIMEOUT", "0.5")
+os.environ.setdefault(
+    "CARTOGRAPHER_EVIDENCE_DIR", tempfile.mkdtemp(prefix="cartographer-evidence-")
+)
 
 # Integration tests need a PostgreSQL server; point this at one you can create databases on.
 TEST_SERVER_URL = os.environ.get("CARTOGRAPHER_TEST_DATABASE_URL")
@@ -71,6 +75,25 @@ def database_url() -> Iterator[str]:
         pytest.skip("set CARTOGRAPHER_TEST_DATABASE_URL to run integration tests")
     url = create_database()
     yield url
+
+
+@pytest.fixture
+def inline_worker(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Run import jobs in-process instead of sending them to the queue. Returns job statuses."""
+    import uuid
+
+    from cartographer.core import ingest, jobs
+    from cartographer.core.db import new_session
+
+    ran: list[str] = []
+
+    def run(job_id: uuid.UUID, user_id: uuid.UUID) -> bool:
+        with new_session(user_id) as db:
+            ran.append(ingest.run_job(db, job_id).status.value)
+        return True
+
+    monkeypatch.setattr(jobs, "enqueue_ingest", run)
+    return ran
 
 
 @pytest.fixture

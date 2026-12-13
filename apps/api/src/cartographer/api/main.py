@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from cartographer import __version__
 from cartographer.api import (
     routes_auth,
+    routes_evidence,
     routes_inventory,
     routes_maps,
     routes_search_csv,
@@ -36,6 +37,7 @@ def create_app() -> FastAPI:
         routes_inventory,
         routes_maps,
         routes_search_csv,
+        routes_evidence,
     ):
         app.include_router(module.router, prefix="/api/v1")
     return app

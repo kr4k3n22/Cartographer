@@ -1,4 +1,4 @@
-# Deployment (M1)
+# Deployment (M2)
 
 ## Prerequisites
 
@@ -38,8 +38,8 @@ it prints nothing sensitive.
 | Service | Purpose | Network | Persistent data |
 | --- | --- | --- | --- |
 | cartographer-web | Web UI, proxies `/api/*` to the API | backend + frontend; publishes 8080 | none |
-| cartographer-api | REST API | backend (internal) | none |
-| cartographer-worker | Background jobs (Celery) | backend (internal) | none |
+| cartographer-api | REST API, writes uploaded evidence | backend (internal) | `evidence-data` volume |
+| cartographer-worker | Background jobs (Celery), parses evidence | backend (internal) | `evidence-data`, read-only |
 | cartographer-migrate | Runs `alembic upgrade head`, then exits | backend (internal) | none |
 | cartographer-postgres | Authoritative data | backend (internal) | `postgres-data` volume |
 | cartographer-redis | Job queue (Valkey) | backend (internal) | `queue-data` volume |
@@ -56,8 +56,18 @@ host's LAN. Only the web container is reachable from the host.
 
 ## Restart and persistence
 
-Every long-running service uses `restart: unless-stopped`. Data lives in the two named volumes and
-survives `docker compose down` and host reboots. `docker compose down -v` deletes it.
+Every long-running service uses `restart: unless-stopped`. Data lives in the named volumes
+(`postgres-data`, `queue-data`, `evidence-data`) and survives `docker compose down` and host
+reboots. `docker compose down -v` deletes it. Back up `postgres-data` and `evidence-data` together:
+evidence records point at files by hash.
+
+## Evidence uploads
+
+- Files up to 1 GiB are accepted by default (`CARTOGRAPHER_MAX_UPLOAD_BYTES`). The web UI uploads
+  in 4 MiB chunks; API clients can send files up to 8 MiB in one request, larger ones in chunks
+  (see ADR 0003).
+- Uploads need free space on the evidence volume for the file plus one in-progress copy.
+- Nmap XML (`-oX`) and inventory CSV are parsed. Other files are stored and listed but not parsed.
 
 ## Troubleshooting
 

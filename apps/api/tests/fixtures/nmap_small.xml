@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic scan of documentation address space (RFC 5737). Not from a real network. -->
+<nmaprun scanner="nmap" args="nmap -sV -oX - 192.0.2.0/29" start="1765540800" startstr="Fri Dec 12 12:00:00 2025" version="7.95" xmloutputversion="1.05">
+<scaninfo type="syn" protocol="tcp" numservices="1000" services="1-1000"/>
+<host starttime="1765540801" endtime="1765540830"><status state="up" reason="arp-response" reason_ttl="0"/>
+<address addr="192.0.2.1" addrtype="ipv4"/>
+<address addr="00:00:5E:00:53:01" addrtype="mac" vendor="ICANN, IANA Department"/>
+<hostnames><hostname name="gw.example.test" type="PTR"/></hostnames>
+<ports><extraports state="closed" count="997"><extrareasons reason="reset" count="997"/></extraports>
+<port protocol="tcp" portid="22"><state state="open" reason="syn-ack" reason_ttl="64"/><service name="ssh" product="OpenSSH" version="9.6" extrainfo="protocol 2.0" method="probed" conf="10"/></port>
+<port protocol="tcp" portid="443"><state state="open" reason="syn-ack" reason_ttl="64"/><service name="https" method="table" conf="3"/></port>
+<port protocol="tcp" portid="80"><state state="filtered" reason="no-response" reason_ttl="0"/><service name="http" method="table" conf="3"/></port>
+</ports>
+<os><osmatch name="Linux 5.0 - 6.2" accuracy="96" line="1"/></os>
+</host>
+<host starttime="1765540802" endtime="1765540831"><status state="up" reason="arp-response" reason_ttl="0"/>
+<address addr="192.0.2.5" addrtype="ipv4"/>
+<ports><port protocol="tcp" portid="502"><state state="open" reason="syn-ack" reason_ttl="64"/><service name="modbus" method="table" conf="3"/></port></ports>
+</host>
+<host><status state="down" reason="no-response" reason_ttl="0"/><address addr="192.0.2.6" addrtype="ipv4"/></host>
+<runstats><finished time="1765540840" timestr="Fri Dec 12 12:00:40 2025" summary="done" elapsed="40" exit="success"/><hosts up="2" down="6" total="8"/></runstats>
+</nmaprun>
