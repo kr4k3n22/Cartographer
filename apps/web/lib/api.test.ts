@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  scorePercent,
+  signalBasis,
+  accountSource,
   referenceProvides,
   hitSuppression,
   isRuleFacet,
@@ -241,6 +244,17 @@ describe("reference data", () => {
   });
 });
 
+describe("device profile", () => {
+  it("says how an account was seen without claiming a logon", () => {
+    expect(accountSource({ source: "kerberos", detail: "2 services" })).toBe(
+      "requested Kerberos tickets from this device's address (2 services)",
+    );
+    expect(accountSource({ source: "sysmon", detail: "dns_query, process_create" })).toBe(
+      "named in Sysmon events from this computer (dns query, process create)",
+    );
+  });
+});
+
 describe("detection suppressions", () => {
   const hit = { rule: "lsass_access", subject: "WS-07.corp.test", image: "C:\\Temp\\Tool.EXE" };
   it("hides one process on one host", () => {
@@ -262,5 +276,15 @@ describe("detection suppressions", () => {
   it("tells rule suppressions from baseline ones", () => {
     expect(isRuleFacet("rule:dcsync")).toBe(true);
     expect(isRuleFacet("peer_out")).toBe(false);
+  });
+});
+
+describe("role assessments", () => {
+  it("formats scores and signal bases", () => {
+    expect(scorePercent(0.716)).toBe("72%");
+    expect(scorePercent(1.2)).toBe("100%");
+    expect(signalBasis({ kind: "service", clients: 13, records: 1 })).toBe("13 clients, 1 session");
+    expect(signalBasis({ kind: "protocol", clients: 0, records: 12 })).toBe("12 records");
+    expect(signalBasis({ kind: "scan", clients: 0, records: 0 })).toBe("seen open in a scan, not in traffic");
   });
 });

@@ -1,5 +1,7 @@
 "use client";
 
+import { DeviceProfile } from "@/components/DeviceProfile";
+import { AssetRole } from "@/components/RoleAssessments";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
@@ -475,6 +477,12 @@ export function AssetPanel({
 
       <h3>Analyst notes</h3>
       <AssetNotes workspaceId={workspaceId} assetId={a.id} canEdit={canEdit} />
+
+      <h3>Server role</h3>
+      <AssetRole workspaceId={workspaceId} assetId={a.id} canEdit={canEdit} />
+
+      <h3>Accounts and baseline</h3>
+      <DeviceProfile workspaceId={workspaceId} assetId={a.id} />
 
       <h3>Evidence</h3>
       <AssetEvidence workspaceId={workspaceId} assetId={a.id} />

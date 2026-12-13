@@ -3,6 +3,26 @@
 ## Unreleased
 
 ### Added
+- Server role inference:
+  - For each asset, a server score and ranked role candidates (web, database, domain
+    controller, DNS, DHCP, file, mail, VoIP call control, time, proxy, printing, log collection,
+    industrial/OT, remote administration) from the services it answered and how many clients used
+    them, protocol records where it responded, and open ports from scans.
+  - Every signal shows its client and record counts and links to evidence. Scores are labelled
+    as inferred heuristics, not probabilities.
+  - Suggested asset types wait on the Review tab; accepting sets the type as the analyst's
+    decision and is audited, rejecting stops the same suggestion coming back.
+  - Server role section on each asset panel, and ADR 0010.
+- Baselines per device and for the whole network:
+  - Each asset's panel shows "Accounts seen on this device": accounts named in Sysmon events
+    from its computer names and Kerberos requests from its addresses, with counts, last seen and
+    evidence. Built-in and computer accounts are listed separately. The panel says these are
+    accounts seen in records, not logon sessions.
+  - The same panel shows the device's part of the newest baseline: who it talked to, ports,
+    services, hours, DNS, TLS, networks, processes that connected out, and the accounts that
+    ran processes on it.
+  - A network overview on each baseline: per kind of behaviour, how many subjects there are and
+    the values most of them share.
 - Network, country and TLS fingerprint facets for baselines:
   - ASN and country data loaded by the operator: place a MaxMind DB, IPtoASN TSV or DB-IP Lite
     CSV file in the read-only reference folder and load it from "ASN and country data"
