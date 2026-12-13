@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  aiHost,
+  aiPending,
   byTactic,
   huntState,
   parseTechniques,
@@ -333,5 +335,19 @@ describe("discovery helpers", () => {
     expect(scanStatusText({ status: "succeeded", cancel_requested: false, import_status: "running" })).toBe("Done, parsing results");
     expect(scanStatusText({ status: "succeeded", cancel_requested: false, import_status: "succeeded" })).toBe("Done");
     expect(scanStatusText({ status: "queued", cancel_requested: false, import_status: null })).toBe("Waiting for the scanner");
+  });
+});
+
+describe("AI helpers", () => {
+  it("labels a provider by its host", () => {
+    expect(aiHost("http://cartographer-ollama:11434/v1")).toBe("cartographer-ollama");
+    expect(aiHost("https://api.example.com/v1")).toBe("api.example.com");
+    expect(aiHost("not a url")).toBe("not a url");
+  });
+  it("treats queued and running requests as pending", () => {
+    expect(aiPending({ status: "queued" })).toBe(true);
+    expect(aiPending({ status: "running" })).toBe(true);
+    expect(aiPending({ status: "failed" })).toBe(false);
+    expect(aiPending({ status: "succeeded" })).toBe(false);
   });
 });

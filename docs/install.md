@@ -2,7 +2,8 @@
 
 This guide takes you from an empty host to a working Cartographer, then through each optional
 part: packet captures, active scanning with Nmap, ASN and country data, TLS fingerprints
-(JA3/JA4), and live Zeek and Sysmon feeds. It ends with upgrades, backups and troubleshooting.
+(JA3/JA4), live Zeek and Sysmon feeds, and optional AI features. It ends with upgrades, backups
+and troubleshooting.
 [deployment.md](deployment.md) is the shorter operations reference. The example configs
 mentioned here are in [docs/examples](examples/).
 
@@ -23,10 +24,11 @@ images are built, and it never sends data anywhere.
 10. [TLS fingerprints (JA3 and JA4)](#10-tls-fingerprints-ja3-and-ja4)
 11. [Live feeds: Zeek sensors](#11-live-feeds-zeek-sensors)
 12. [Live feeds: Sysmon](#12-live-feeds-sysmon)
-13. [Upgrades and database migrations](#13-upgrades-and-database-migrations)
-14. [Backups and restore](#14-backups-and-restore)
-15. [Troubleshooting](#15-troubleshooting)
-16. [Removing Cartographer](#16-removing-cartographer)
+13. [AI features (optional)](#13-ai-features-optional)
+14. [Upgrades and database migrations](#14-upgrades-and-database-migrations)
+15. [Backups and restore](#15-backups-and-restore)
+16. [Troubleshooting](#16-troubleshooting)
+17. [Removing Cartographer](#17-removing-cartographer)
 
 ## 1. What you need
 
@@ -113,9 +115,15 @@ There are no default passwords; Compose refuses to start until both are set.
 | `CARTOGRAPHER_SCANNER_MAX_ADDRESSES` | `4096` | Most addresses in one scan. |
 | `CARTOGRAPHER_SCANNER_MAX_RATE` | `300` | Most packets per second for one scan. |
 | `CARTOGRAPHER_SCANNER_MAX_SECONDS` | `7200` | Longest a single scan may run. |
+| `CARTOGRAPHER_AI_ENABLED` | `false` | Turns AI features on ([section 13](#13-ai-features-optional)). |
+| `CARTOGRAPHER_AI_ALLOWED_URLS` | empty | OpenAI-compatible base URLs the AI relay may call. Empty refuses everything. |
+| `CARTOGRAPHER_AI_ALLOW_REMOTE` | `false` | Lets the relay call providers with public addresses. |
+| `CARTOGRAPHER_AI_API_KEY` | empty | The provider's API key. Kept by the relay only and sent only over HTTPS. |
+| `CARTOGRAPHER_AI_TIMEOUT` | `300` | Seconds to wait for one model answer. |
+| `CARTOGRAPHER_OLLAMA_VERSION` | `0.40.22` | Upstream Ollama image the optional `ollama` profile builds from. |
 
 Keep `.env` readable only by the account that runs Docker (`chmod 600 .env`). It holds the
-database and queue passwords.
+database and queue passwords, and the AI provider's API key if you use one.
 
 ## 4. Start it and create the administrator
 
@@ -464,7 +472,44 @@ We ran each example against a live source on a test install:
 
 Every batch arrived and parsed.
 
-## 13. Upgrades and database migrations
+## 13. AI features (optional)
+
+AI features are off by default. When they are on, an analyst can ask a language model to explain
+a Sysmon command line, and the answer is shown as an unverified suggestion. Cartographer works
+with any OpenAI-compatible server: Ollama, vLLM, LM Studio or llama.cpp on your own hardware, or
+a paid provider.
+
+The short version, with the bundled Ollama:
+
+```sh
+# in .env
+CARTOGRAPHER_AI_ENABLED=true
+CARTOGRAPHER_AI_ALLOWED_URLS=http://cartographer-ollama:11434/v1
+```
+
+```sh
+docker compose --profile ai --profile ollama up -d --build
+docker compose exec cartographer-ollama ollama pull qwen3:8b
+```
+
+Then:
+
+1. As a system administrator, open **AI provider**. Enter the URL, list the models and pick
+   one. Choose **In my network**, tick **Use this provider**, save and test.
+2. In each workspace that should use AI, a workspace administrator ticks **Allow AI features in
+   this workspace** on its **AI** page.
+
+The full guide is [ai-setup.md](ai-setup.md). It covers:
+
+- a model server on another machine;
+- HTTPS with an internal certificate authority;
+- paid providers, which need `CARTOGRAPHER_AI_ALLOW_REMOTE=true` and an administrator's
+  confirmation that data will leave the network;
+- where the API key goes (the relay's environment, never the database);
+- what the request log records;
+- how to turn AI off again.
+
+## 14. Upgrades and database migrations
 
 ```sh
 cd cartographer
@@ -481,7 +526,7 @@ docker compose logs cartographer-migrate | tail -5
 docker compose ps
 ```
 
-Take a backup ([section 14](#14-backups-and-restore)) before upgrading. Migrations can be rolled
+Take a backup ([section 15](#15-backups-and-restore)) before upgrading. Migrations can be rolled
 back one step at a time:
 
 ```sh
@@ -491,7 +536,7 @@ docker compose run --rm cartographer-migrate alembic downgrade -1
 A rollback only makes sense together with going back to the matching code (`git checkout
 <previous tag>` and a rebuild). Read the CHANGELOG before upgrading; it lists new settings.
 
-## 14. Backups and restore
+## 15. Backups and restore
 
 Two things hold your data:
 
@@ -541,7 +586,7 @@ These steps were tested by backing up a running install and restoring it into a 
 Compose project: row counts, the migration version and row-level security policies matched, the
 original accounts could sign in, and every evidence file downloaded.
 
-## 15. Troubleshooting
+## 16. Troubleshooting
 
 | Symptom | What to check |
 | --- | --- |
@@ -560,11 +605,14 @@ original accounts could sign in, and every evidence file downloaded.
 | A forwarder gets 411 | The forwarder sent chunked transfer without `Content-Length`; most do this only when compression is set up wrongly. |
 | Batches arrive but nothing shows | Live sources shows the parse error. Zeek must write JSON, and Sysmon batches must contain the events in [section 12](#12-live-feeds-sysmon). |
 | No JA3 or JA4 in baselines | The sensor's Zeek needs the packages in [section 10](#10-tls-fingerprints-ja3-and-ja4); uploaded captures never have them. |
+| AI provider page says the relay cannot be reached | Start it with `docker compose --profile ai up -d` and check `docker compose logs cartographer-ai`. |
+| "not in CARTOGRAPHER_AI_ALLOWED_URLS" when saving a provider | The URL must match an entry in that variable exactly (scheme, host, port and path). Restart the relay after changing it. |
+| Ollama answers "model not found" | Pull the model first: `docker compose exec cartographer-ollama ollama pull <model>`. |
 | No ASN or country in baselines | Load a reference file, then rebuild the baseline. |
 | Reference file not listed | Check permissions: `chmod 644` on the file and `755` on the folder. Only `.mmdb`, `.tsv(.gz)` and `.csv(.gz)` are recognised. |
 | Changing `CARTOGRAPHER_DB_PASSWORD` broke the database | The password is stored in the volume at first start. Change it in Postgres (`ALTER ROLE cartographer PASSWORD '...'`) or put the old one back. |
 
-## 16. Removing Cartographer
+## 17. Removing Cartographer
 
 ```sh
 docker compose --profile discovery down        # stops everything, keeps your data volumes

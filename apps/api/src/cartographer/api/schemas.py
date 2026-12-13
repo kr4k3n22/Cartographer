@@ -154,6 +154,7 @@ class WorkspaceOut(Model):
     version: int
     created_at: datetime
     updated_at: datetime
+    ai_enabled: bool = False
     role: WorkspaceRole | None = None
 
 
@@ -1625,3 +1626,109 @@ class ScanJobOut(Model):
     import_job_id: uuid.UUID | None
     import_status: str | None
     observations: int
+
+
+# --- AI gateway (ADR 0015) ---------------------------------------------------------------------
+
+
+class AiRelayState(Model):
+    reachable: bool
+    error: str = ""
+    allowed: list[str] = []
+    allow_remote: bool = False
+    key_set: bool = False
+
+
+class AiSettingsOut(Model):
+    enabled: bool
+    base_url: str
+    model: str
+    location: str
+    remote_acknowledged_at: datetime | None
+    remote_acknowledged_by: str
+    max_output_tokens: int
+    temperature: float
+    updated_at: datetime | None
+    updated_by: str
+
+
+class AiAdminOverview(Model):
+    operator_enabled: bool
+    relay: AiRelayState
+    settings: AiSettingsOut
+
+
+class AiSettingsUpdate(Model):
+    enabled: bool
+    base_url: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)]
+    model: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
+    location: str = Field(pattern="^(local|remote)$")
+    # Must be true to save a remote provider: the administrator confirms that data chosen for
+    # AI features will leave the network.
+    remote_acknowledged: bool = False
+    max_output_tokens: int = Field(default=700, ge=50, le=4096)
+    temperature: float = Field(default=0.2, ge=0, le=2)
+
+
+class AiModelsQuery(Model):
+    base_url: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+    location: str = Field(pattern="^(local|remote)$")
+
+
+class AiModelsOut(Model):
+    models: list[str]
+    addresses: list[str]
+    external: bool
+
+
+class AiTestResult(Model):
+    ok: bool
+    reply: str = ""
+    model: str = ""
+    duration_ms: int | None = None
+    error: str = ""
+
+
+class AiStatus(Model):
+    """What any member needs to know to offer or hide AI actions in a workspace."""
+
+    available: bool
+    reason: str
+    model: str
+    provider_host: str
+    location: str
+    workspace_enabled: bool
+    can_manage: bool
+
+
+class WorkspaceAiUpdate(Model):
+    enabled: bool
+
+
+class AiExplainCommand(Model):
+    event_id: uuid.UUID
+
+
+class AiRequestOut(Model):
+    id: uuid.UUID
+    feature: str
+    subject_type: str
+    subject_id: uuid.UUID
+    requested_by: uuid.UUID
+    requested_by_name: str = ""
+    requested_at: datetime
+    status: str
+    base_url: str
+    model: str
+    location: str
+    system_prompt: str
+    input_text: str
+    input_sha256: str
+    output_text: str
+    response_model: str
+    finish_reason: str
+    prompt_tokens: int | None
+    completion_tokens: int | None
+    duration_ms: int | None
+    error: str
+    finished_at: datetime | None

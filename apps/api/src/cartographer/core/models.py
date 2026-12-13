@@ -200,6 +200,8 @@ class Workspace(Base):
     created_at: Mapped[datetime] = _created()
     updated_at: Mapped[datetime] = _created()
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    # A workspace administrator's choice to let this workspace's data go to the AI provider.
+    ai_enabled: Mapped[bool] = mapped_column(server_default=text("false"), nullable=False)
 
 
 class WorkspaceMembership(Base):
@@ -1277,3 +1279,70 @@ WORKSPACE_SCOPED_TABLES = (
     "baseline_entries",
     "baseline_suppressions",
 )
+
+
+class AiSettings(Base):
+    """The one AI provider an administrator set up (ADR 0015). A single row (id 1).
+
+    The API key is not here: the operator gives it to the AI relay container, so it never sits
+    in the database or its backups.
+    """
+
+    __tablename__ = "ai_settings"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    enabled: Mapped[bool] = mapped_column(server_default=text("false"), nullable=False)
+    base_url: Mapped[str] = mapped_column(String(500), server_default="", nullable=False)
+    model: Mapped[str] = mapped_column(String(200), server_default="", nullable=False)
+    # "local": inside the network (Ollama, vLLM...). "remote": a provider outside it.
+    location: Mapped[str] = mapped_column(String(8), server_default="local", nullable=False)
+    remote_acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    remote_acknowledged_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    max_output_tokens: Mapped[int] = mapped_column(
+        Integer, server_default=text("700"), nullable=False
+    )
+    temperature: Mapped[float] = mapped_column(Float, server_default=text("0.2"), nullable=False)
+    updated_at: Mapped[datetime] = _created()
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    __table_args__ = (
+        CheckConstraint("id = 1", name="ck_ai_settings_single"),
+        CheckConstraint("location IN ('local', 'remote')", name="ck_ai_settings_location"),
+    )
+
+
+class AiRequest(Base):
+    """One call to the language model: what was sent, what came back, who asked and where it
+    went. Kept as the AI call log; rows are never deleted by the application."""
+
+    __tablename__ = "ai_requests"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    feature: Mapped[str] = mapped_column(String(32), nullable=False)
+    subject_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    subject_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    requested_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    requested_at: Mapped[datetime] = _created()
+    status: Mapped[str] = mapped_column(String(16), server_default="queued", nullable=False)
+    base_url: Mapped[str] = mapped_column(String(500), nullable=False)
+    model: Mapped[str] = mapped_column(String(200), nullable=False)
+    location: Mapped[str] = mapped_column(String(8), nullable=False)
+    # Exactly what was sent to the model, so the log shows what left Cartographer.
+    system_prompt: Mapped[str] = mapped_column(Text, nullable=False)
+    input_text: Mapped[str] = mapped_column(Text, nullable=False)
+    input_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    output_text: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    response_model: Mapped[str] = mapped_column(String(200), server_default="", nullable=False)
+    finish_reason: Mapped[str] = mapped_column(String(32), server_default="", nullable=False)
+    prompt_tokens: Mapped[int | None] = mapped_column(Integer)
+    completion_tokens: Mapped[int | None] = mapped_column(Integer)
+    duration_ms: Mapped[int | None] = mapped_column(Integer)
+    error: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('queued', 'running', 'succeeded', 'failed')", name="ck_ai_request_status"
+        ),
+        Index("ix_ai_request_ws", "workspace_id", "requested_at"),
+        Index("ix_ai_request_subject", "workspace_id", "subject_id"),
+    )

@@ -378,6 +378,6 @@ api GET "/workspaces/$ws/evidence/$ev/content" | cmp -s - apps/api/tests/fixture
 echo "ok: data, session and audit trail persist across restart"
 
 [ "$(compose exec -T cartographer-postgres psql -U cartographer -d cartographer -qtAc \
-  "SELECT version_num FROM alembic_version")" = "0014_discovery" ] || fail "migrations not applied"
+  "SELECT version_num FROM alembic_version")" = "0015_ai" ] || fail "migrations not applied"
 echo "ok: migrations at head"
 echo "smoke test passed"

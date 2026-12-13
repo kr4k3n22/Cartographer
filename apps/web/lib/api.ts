@@ -135,6 +135,7 @@ export interface Workspace {
   handling_marking: string;
   status: string;
   version: number;
+  ai_enabled: boolean;
   role: Role | null;
 }
 
@@ -1508,4 +1509,100 @@ export function scanStatusText(j: Pick<ScanJob, "status" | "cancel_requested" | 
   if (j.import_status === "queued" || j.import_status === "running") return "Done, parsing results";
   if (j.import_status === "failed") return "Done, parsing failed";
   return "Done";
+}
+
+
+// --- AI gateway (ADR 0015) ---------------------------------------------------------------------
+
+export interface AiRelayState {
+  reachable: boolean;
+  error: string;
+  allowed: string[];
+  allow_remote: boolean;
+  key_set: boolean;
+}
+
+export interface AiSettings {
+  enabled: boolean;
+  base_url: string;
+  model: string;
+  location: "local" | "remote";
+  remote_acknowledged_at: string | null;
+  remote_acknowledged_by: string;
+  max_output_tokens: number;
+  temperature: number;
+  updated_at: string | null;
+  updated_by: string;
+}
+
+export interface AiAdminOverview {
+  operator_enabled: boolean;
+  relay: AiRelayState;
+  settings: AiSettings;
+}
+
+export interface AiModels {
+  models: string[];
+  addresses: string[];
+  external: boolean;
+}
+
+export interface AiTestResult {
+  ok: boolean;
+  reply: string;
+  model: string;
+  duration_ms: number | null;
+  error: string;
+}
+
+export interface AiStatus {
+  available: boolean;
+  reason: string;
+  model: string;
+  provider_host: string;
+  location: "local" | "remote";
+  workspace_enabled: boolean;
+  can_manage: boolean;
+}
+
+export interface AiRequest {
+  id: string;
+  feature: string;
+  subject_type: string;
+  subject_id: string;
+  requested_by: string;
+  requested_by_name: string;
+  requested_at: string;
+  status: "queued" | "running" | "succeeded" | "failed";
+  base_url: string;
+  model: string;
+  location: "local" | "remote";
+  system_prompt: string;
+  input_text: string;
+  input_sha256: string;
+  output_text: string;
+  response_model: string;
+  finish_reason: string;
+  prompt_tokens: number | null;
+  completion_tokens: number | null;
+  duration_ms: number | null;
+  error: string;
+  finished_at: string | null;
+}
+
+export const AI_FEATURE_LABEL: Record<string, string> = {
+  explain_command: "Explain a command line",
+};
+
+/** The host of a provider URL, for labels ("qwen3 on cartographer-ollama"). */
+export function aiHost(baseUrl: string): string {
+  try {
+    return new URL(baseUrl).hostname;
+  } catch {
+    return baseUrl;
+  }
+}
+
+export function aiPending(r: Pick<AiRequest, "status">): boolean {
+  return r.status === "queued" || r.status === "running";
 }
