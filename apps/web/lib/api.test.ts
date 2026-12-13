@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   byTactic,
+  huntState,
+  parseTechniques,
   gapText,
   whoText,
   type CoverageRow,
@@ -309,5 +311,16 @@ describe("hunting helpers", () => {
       ({ technique, tactic, name: "", state: "no_data", rules: [], views: [] });
     const groups = byTactic([row("T1", "Execution"), row("T2", "Execution"), row("T3", "Exfiltration")]);
     expect(groups.map(([t, rs]) => [t, rs.length])).toEqual([["Execution", 2], ["Exfiltration", 1]]);
+  });
+});
+
+describe("hunt helpers", () => {
+  it("parses technique lists", () => {
+    expect(parseTechniques("t1021.001, T1071 T1071;T10 lateral")).toEqual({ ok: ["T1021.001", "T1071"], bad: ["T10", "lateral"] });
+    expect(parseTechniques("")).toEqual({ ok: [], bad: [] });
+  });
+  it("describes state", () => {
+    expect(huntState({ status: "open", outcome: null, concluded_by_name: "" })).toBe("Open");
+    expect(huntState({ status: "concluded", outcome: "escalated", concluded_by_name: "Dana" })).toBe("Escalated, concluded by Dana");
   });
 });

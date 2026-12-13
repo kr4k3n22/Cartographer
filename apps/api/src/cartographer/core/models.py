@@ -1107,6 +1107,58 @@ class IpReferenceNetwork(Base):
 # --- audit ----------------------------------------------------------------------------------
 
 
+class Hunt(Base):
+    """A hunt notebook: a hypothesis, the views and notes an analyst gathered while testing it,
+    and their conclusion. Everything in it is an analyst assertion."""
+
+    __tablename__ = "hunts"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    hypothesis: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    techniques: Mapped[list[str]] = mapped_column(JSONB, server_default="[]", nullable=False)
+    status: Mapped[str] = mapped_column(String(16), server_default="open", nullable=False)
+    outcome: Mapped[str | None] = mapped_column(String(32))
+    conclusion: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    created_at: Mapped[datetime] = _created()
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    concluded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    concluded_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    version: Mapped[int] = mapped_column(server_default=text("1"), nullable=False)
+    __table_args__ = (Index("ix_hunt_ws", "workspace_id", "status", "created_at"),)
+
+
+class HuntEntry(Base):
+    """A note, or a hunting view saved with the rows it showed when it was saved. Entries are
+    never edited; a wrong one is retracted with a reason and stays visible."""
+
+    __tablename__ = "hunt_entries"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    hunt_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("hunts.id", ondelete="CASCADE"), nullable=False
+    )
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    body: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    view: Mapped[str | None] = mapped_column(String(16))
+    window_start: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    window_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    snapshot: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}", nullable=False)
+    evidence_ids: Mapped[list[str]] = mapped_column(JSONB, server_default="[]", nullable=False)
+    created_at: Mapped[datetime] = _created()
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    retracted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    retracted_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    retract_reason: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    __table_args__ = (Index("ix_hunt_entry_hunt", "hunt_id", "created_at"),)
+
+
 class AuditEvent(Base):
     """Append-only. A trigger rejects UPDATE and DELETE."""
 

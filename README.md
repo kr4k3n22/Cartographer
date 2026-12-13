@@ -27,7 +27,8 @@ baselines; none is shipped or downloaded. Each device gets a
 server score and likely roles (web, database, VoIP and so on) from the services it answered,
 which an analyst accepts or rejects on the Review tab. The Hunting page groups connection
 records into leads: admin protocol use between hosts, internet-facing hosts and edge devices,
-rare destinations, connections on a steady clock, and ATT&CK coverage of the rules and views. The
+rare destinations, connections on a steady clock, and ATT&CK coverage of the rules and views.
+Hunt notebooks keep a hypothesis, notes, saved views and a conclusion, with append-only entries. The
 interface has ten color themes, each
 with light and dark palettes, chosen under Appearance and kept in the browser. Active
 discovery and AI are not implemented yet. See [ROADMAP.md](ROADMAP.md).

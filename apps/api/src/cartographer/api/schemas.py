@@ -1417,3 +1417,102 @@ class Coverage(Model):
     end: datetime
     techniques: list[CoverageRow]
     attribution: str
+
+
+# Hunt notebooks. Hunts, notes and conclusions are analyst assertions; a saved view keeps the
+# rows the view showed when it was saved, computed by the server from stored records.
+
+Technique = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^T\d{4}(\.\d{3})?$")]
+HuntText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=5000)]
+EntryText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=20000)]
+
+
+class HuntCreate(Model):
+    title: Name
+    hypothesis: HuntText = ""
+    techniques: Annotated[list[Technique], Field(max_length=50)] = []
+
+
+class HuntUpdate(Model):
+    title: Name | None = None
+    hypothesis: HuntText | None = None
+    techniques: Annotated[list[Technique], Field(max_length=50)] | None = None
+    version: int
+
+
+class HuntConclude(Model):
+    outcome: Annotated[str, StringConstraints(pattern="^(nothing_found|explained|escalated)$")]
+    conclusion: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=5000)
+    ]
+    version: int
+
+
+class HuntReopen(Model):
+    version: int
+
+
+class HuntEntryCreate(Model):
+    kind: Annotated[str, StringConstraints(pattern="^(note|view)$")]
+    body: EntryText = ""
+    view: (
+        Annotated[str, StringConstraints(pattern="^(admin|edge|rare|periodic|coverage)$")] | None
+    ) = None
+    start: datetime | None = None
+    end: datetime | None = None
+
+
+class HuntRetract(Model):
+    reason: Reason
+
+
+class HuntOut(Model):
+    id: uuid.UUID
+    title: str
+    hypothesis: str
+    techniques: list[str]
+    status: str
+    outcome: str | None
+    conclusion: str
+    created_at: datetime
+    created_by: uuid.UUID
+    created_by_name: str
+    updated_at: datetime | None
+    updated_by_name: str
+    concluded_at: datetime | None
+    concluded_by_name: str
+    version: int
+    entries: int
+    can_edit: bool
+
+
+class HuntSnapshotRow(Model):
+    text: str
+    count: int
+    evidence_ids: list[uuid.UUID]
+
+
+class HuntEntryOut(Model):
+    id: uuid.UUID
+    kind: str
+    body: str
+    view: str | None
+    window_start: datetime | None
+    window_end: datetime | None
+    snapshot_rows: list[HuntSnapshotRow]
+    snapshot_total: int
+    snapshot_records: int
+    snapshot_truncated: bool
+    evidence_ids: list[uuid.UUID]
+    created_at: datetime
+    created_by: uuid.UUID
+    created_by_name: str
+    retracted_at: datetime | None
+    retracted_by_name: str
+    retract_reason: str
+    can_retract: bool
+
+
+class HuntDetail(Model):
+    hunt: HuntOut
+    entries: list[HuntEntryOut]

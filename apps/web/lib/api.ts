@@ -1364,3 +1364,54 @@ export function byTactic(rows: CoverageRow[]): [string, CoverageRow[]][] {
   }
   return out;
 }
+
+// --- Hunt notebooks ------------------------------------------------------------------------
+
+export type HuntOutcome = "nothing_found" | "explained" | "escalated";
+export type HuntView = "admin" | "edge" | "rare" | "periodic" | "coverage";
+export type Hunt = {
+  id: string; title: string; hypothesis: string; techniques: string[]; status: "open" | "concluded";
+  outcome: HuntOutcome | null; conclusion: string; created_at: string; created_by: string;
+  created_by_name: string; updated_at: string | null; updated_by_name: string; concluded_at: string | null;
+  concluded_by_name: string; version: number; entries: number; can_edit: boolean;
+};
+export type HuntEntry = {
+  id: string; kind: "note" | "view"; body: string; view: HuntView | null;
+  window_start: string | null; window_end: string | null;
+  snapshot_rows: { text: string; count: number; evidence_ids: string[] }[];
+  snapshot_total: number; snapshot_records: number; snapshot_truncated: boolean; evidence_ids: string[];
+  created_at: string; created_by: string; created_by_name: string;
+  retracted_at: string | null; retracted_by_name: string; retract_reason: string; can_retract: boolean;
+};
+export type HuntDetail = { hunt: Hunt; entries: HuntEntry[] };
+
+export const HUNT_OUTCOME: Record<HuntOutcome, string> = {
+  nothing_found: "Nothing found",
+  explained: "Activity explained",
+  escalated: "Escalated",
+};
+export const HUNT_VIEW: Record<HuntView, string> = {
+  admin: "Admin protocols",
+  edge: "Edge exposure",
+  rare: "Rare destinations",
+  periodic: "Connections on a steady clock",
+  coverage: "ATT&CK coverage",
+};
+
+/** Technique IDs typed by an analyst, as the API accepts them: "t1021.001, T1071" -> ["T1021.001", "T1071"]. */
+export function parseTechniques(text: string): { ok: string[]; bad: string[] } {
+  const ok: string[] = [];
+  const bad: string[] = [];
+  for (const raw of text.split(/[\s,;]+/)) {
+    if (!raw) continue;
+    const t = raw.toUpperCase();
+    if (/^T\d{4}(\.\d{3})?$/.test(t)) { if (!ok.includes(t)) ok.push(t); } else bad.push(raw);
+  }
+  return { ok, bad };
+}
+
+/** "Concluded by Dana: Activity explained" or "Open since <date>". */
+export function huntState(h: Pick<Hunt, "status" | "outcome" | "concluded_by_name">): string {
+  if (h.status === "open" || !h.outcome) return "Open";
+  return `${HUNT_OUTCOME[h.outcome]}${h.concluded_by_name ? `, concluded by ${h.concluded_by_name}` : ""}`;
+}
