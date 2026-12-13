@@ -3,6 +3,17 @@
 ## Unreleased
 
 ### Added
+- Hunt notebooks (Analyze, Hunts):
+  - A hunt has a title, a hypothesis and ATT&CK technique IDs, then entries: notes, and hunting
+    views saved with "Save to hunt" on the Hunting page. A saved view is computed by the server
+    for its window and keeps up to 25 rows as text with counts and evidence links, so it shows
+    what the view showed at the time.
+  - Entries are append-only, enforced by a database trigger. A wrong entry is retracted with a
+    reason and stays visible.
+  - Concluding records an outcome (nothing found, activity explained, escalated) and a
+    conclusion; a hunt can be reopened. Hunts can be filtered by state and technique.
+  - Analysts and above write; the author, lead analysts and workspace administrators can edit,
+    conclude, reopen and retract. Every change is audited. ADR 0012, migration 0012_hunts.
 - Hunting views (Analyze, Hunting), read-only over stored connection records, each row linking
   to its records:
   - Admin protocols: who used RDP, SSH, SMB, WinRM, RPC, VNC or Telnet on whom, with pairs not

@@ -224,6 +224,20 @@ assert {"T1021.001", "T1003.001"} <= ids and "MITRE" in r["attribution"], r
 ' || fail "ATT&CK coverage"
 echo "ok: hunting views and ATT&CK coverage"
 
+# Hunt notebook: a hunt, a note and a saved view computed by the server, then concluded.
+hunt="$(api POST "/workspaces/$ws/hunts" '{"title":"Smoke hunt","techniques":["T1071"]}' \
+  | python3 -c 'import json,sys; print(json.load(sys.stdin)["hunt"]["id"])')" || fail "create hunt"
+api POST "/workspaces/$ws/hunts/$hunt/entries" '{"kind":"note","body":"Checked the latest week."}' \
+  | grep -q '"kind":"note"' || fail "hunt note"
+api POST "/workspaces/$ws/hunts/$hunt/entries" '{"kind":"view","view":"rare"}' | python3 -c '
+import json, sys
+e = json.load(sys.stdin)["entries"][-1]
+assert e["view"] == "rare" and e["snapshot_records"] >= 1 and e["window_start"], e
+' || fail "save view to hunt"
+api POST "/workspaces/$ws/hunts/$hunt/conclude" '{"outcome":"nothing_found","conclusion":"Smoke.","version":1}' \
+  | grep -q '"status":"concluded"' || fail "conclude hunt"
+echo "ok: hunt notebook with a note and a saved view, concluded"
+
 # Live ingestion: a Sysmon source pushes a gzip batch through the web origin with its token.
 src="$(api POST "/workspaces/$ws/ingest-sources" '{"name":"Smoke Sysmon","kind":"sysmon"}')"
 ingest_token="$(printf '%s' "$src" | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')" || fail "create live source: $src"
@@ -310,6 +324,6 @@ api GET "/workspaces/$ws/evidence/$ev/content" | cmp -s - apps/api/tests/fixture
 echo "ok: data, session and audit trail persist across restart"
 
 [ "$(compose exec -T cartographer-postgres psql -U cartographer -d cartographer -qtAc \
-  "SELECT version_num FROM alembic_version")" = "0011_role_assessments" ] || fail "migrations not applied"
+  "SELECT version_num FROM alembic_version")" = "0012_hunts" ] || fail "migrations not applied"
 echo "ok: migrations at head"
 echo "smoke test passed"

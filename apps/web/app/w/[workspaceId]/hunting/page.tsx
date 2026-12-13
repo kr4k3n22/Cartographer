@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState, type FormEvent, type ReactNode } from "react";
 import {
@@ -18,6 +18,11 @@ import {
   type HuntCounts,
   type HuntWho,
   type HuntWindow,
+  HUNT_VIEW,
+  type Hunt,
+  type HuntDetail,
+  type HuntView,
+  type Page,
   type RareAndSlow,
 } from "@/lib/api";
 import { useWorkspace } from "@/lib/workspace";
@@ -328,6 +333,58 @@ function CoverageView({ range }: { range: Range }) {
   );
 }
 
+/** Saves the view as it stands for this window into an open hunt. The server recomputes the
+ *  rows from stored records; nothing shown here is sent as data. */
+function SaveToHunt({ tab, range }: { tab: Tab; range: Range }) {
+  const ws = useWorkspace();
+  const views: HuntView[] = tab === "rare" ? ["periodic", "rare"] : [tab];
+  const [view, setView] = useState<HuntView>(views[0] ?? "admin");
+  const [hunt, setHunt] = useState("");
+  const [comment, setComment] = useState("");
+  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const hunts = useQuery({
+    queryKey: ["hunts", ws.id, "open"],
+    queryFn: () => api<Page<Hunt>>(`/workspaces/${ws.id}/hunts`, { query: { status: "open", limit: 200 } }),
+    enabled: ws.role !== "reviewer",
+  });
+  const save = useMutation({
+    mutationFn: (huntId: string) =>
+      api<HuntDetail>(`/workspaces/${ws.id}/hunts/${huntId}/entries`, {
+        method: "POST",
+        body: { kind: "view", view: views.includes(view) ? view : views[0], body: comment, ...range },
+      }),
+    onSuccess: (d) => { setComment(""); setStatus({ ok: true, text: `Saved to "${d.hunt.title}".` }); },
+    onError: (e) => setStatus({ ok: false, text: e.message }),
+  });
+  if (ws.role === "reviewer" || !hunts.data) return null;
+  if (hunts.data.items.length === 0) {
+    return (
+      <p className="muted small">
+        To keep what a view shows, <Link href={`/w/${ws.id}/hunts`}>start a hunt</Link> and save views to it.
+      </p>
+    );
+  }
+  const chosen = hunts.data.items.some((h) => h.id === hunt) ? hunt : (hunts.data.items[0]?.id ?? "");
+  return (
+    <form className="row card" style={{ padding: "8px 12px", marginBottom: 12 }} aria-label="Save to hunt"
+      onSubmit={(e) => { e.preventDefault(); setStatus(null); save.mutate(chosen); }}>
+      <strong className="small">Save to hunt</strong>
+      {views.length > 1 && (
+        <select value={views.includes(view) ? view : views[0]} onChange={(e) => setView(e.target.value as HuntView)} aria-label="Which part">
+          {views.map((v) => <option key={v} value={v}>{HUNT_VIEW[v]}</option>)}
+        </select>
+      )}
+      <select value={chosen} onChange={(e) => setHunt(e.target.value)} aria-label="Hunt">
+        {hunts.data.items.map((h) => <option key={h.id} value={h.id}>{h.title}</option>)}
+      </select>
+      <input className="grow" value={comment} onChange={(e) => setComment(e.target.value)} maxLength={20000}
+        placeholder="Comment (optional)" aria-label="Comment" />
+      <button className="primary" disabled={save.isPending}>Save view</button>
+      {status && <span className={status.ok ? "ok small" : "error small"} role="status">{status.text}</span>}
+    </form>
+  );
+}
+
 export default function HuntingPage() {
   const [tab, setTab] = useState<Tab>("admin");
   const [range, setRange] = useState<Range>({});
@@ -369,6 +426,7 @@ export default function HuntingPage() {
           </button>
         ))}
       </nav>
+      <SaveToHunt key={tab} tab={tab} range={range} />
       {tab === "admin" && <Admin range={range} />}
       {tab === "edge" && <Edge range={range} />}
       {tab === "rare" && <Rare range={range} />}

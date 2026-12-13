@@ -13,9 +13,13 @@ const SECTIONS = [
   ["Map", [["", "Network map"], ["/assets", "Assets"], ["/segments", "Segments"]]],
   ["Collect", [["/evidence", "Evidence"], ["/traffic", "Traffic"], ["/sources", "Live sources"]]],
   ["Review", [["/review", "Review"], ["/resolution", "Resolution"]]],
-  ["Analyze", [["/baselines", "Baselines"], ["/detections", "Detections"], ["/hunting", "Hunting"]]],
+  ["Analyze", [["/baselines", "Baselines"], ["/detections", "Detections"], ["/hunting", "Hunting"], ["/hunts", "Hunts"]]],
   ["Workspace", [["/members", "Members"], ["/audit", "Audit log"]]],
 ] as const;
+
+function isActive(pathname: string, base: string, suffix: string): boolean {
+  return suffix ? pathname === base + suffix || pathname.startsWith(`${base}${suffix}/`) : pathname === base;
+}
 
 function Shell({ children }: { children: ReactNode }) {
   const { workspaceId } = useParams<{ workspaceId: string }>();
@@ -41,8 +45,8 @@ function Shell({ children }: { children: ReactNode }) {
                 <Link
                   key={suffix}
                   href={base + suffix}
-                  className={pathname === base + suffix ? "active" : ""}
-                  aria-current={pathname === base + suffix ? "page" : undefined}
+                  className={isActive(pathname, base, suffix) ? "active" : ""}
+                  aria-current={isActive(pathname, base, suffix) ? "page" : undefined}
                 >
                   {text}
                 </Link>

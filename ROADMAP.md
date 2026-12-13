@@ -14,7 +14,7 @@ this file tracks progress.
 | Device notes | Analyst notes on assets with author, history and audit | Notes isolated per workspace, follow merges | Merged |
 | Baseline engine | Per-host and peer-group profiles, time patterns, drift, tuning, snapshots | Deviations link to evidence and are labelled as inference | Merged (ADR 0008). ASN/country (operator-loaded database) and JA3/JA4 facets next |
 | Detections | LOLBin, process chain, credential access, proxy and tunnel rules with ATT&CK ids; process chains; tuning | Matches link to records and are labelled as inference | In review (ADR 0009) |
-| Next, before M5 | Interface overhaul with dark/light mode and 10 themes (done); hunting views for admin protocols, edge devices, rare/periodic and ATT&CK coverage (in review); hunt notebooks | See the shared roadmap document | In progress |
+| Next, before M5 | Interface overhaul with dark/light mode and 10 themes (done); hunting views for admin protocols, edge devices, rare/periodic and ATT&CK coverage (done); hunt notebooks (in review) | See the shared roadmap document | In progress |
 | M5 Authorized active discovery | Opt-in scanner (locally built Nmap image), scope enforcement | Out-of-scope targets refused | Not started |
 | M6 Evidence-grounded AI | Local gateway, explanations, citation validation | Demo step 9; core works with AI off | Not started |
 | M7 Investigations core | Findings, hypotheses, ATT&CK, timeline, reports | Demo steps 11 and 12 | Not started |
