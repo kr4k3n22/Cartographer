@@ -608,3 +608,101 @@ export function resolveProfile(columns: string[], profile: ImportProfile, requir
   }
   return required.every((f) => f in out) ? out : null;
 }
+
+// --- entity resolution (M4) -------------------------------------------------------------------
+
+export type CandidateConfidence = "low" | "moderate" | "high";
+
+export interface AssetBrief {
+  id: string;
+  name: string;
+  asset_type: string;
+  source_kind: SourceKind;
+  identifier_count: number;
+  observation_count: number;
+}
+
+export interface CandidateEvidence {
+  kind: string;
+  detail: string;
+  a_values: string[];
+  b_values: string[];
+  sources: string[];
+}
+
+export interface ResolutionDecision {
+  id: string;
+  asset_a_id: string;
+  asset_b_id: string;
+  reason: string;
+  created_at: string;
+  created_by: string;
+}
+
+export interface MergeCandidate {
+  asset_a: AssetBrief;
+  asset_b: AssetBrief;
+  confidence: CandidateConfidence;
+  ip_only: boolean;
+  supporting: CandidateEvidence[];
+  conflicting: CandidateEvidence[];
+  rationale: string;
+  decision: ResolutionDecision | null;
+}
+
+export interface ResolutionAction {
+  id: string;
+  kind: "merge" | "split";
+  source_asset_id: string;
+  target_asset_id: string;
+  source_name: string;
+  target_name: string;
+  reason: string;
+  created_at: string;
+  created_by: string;
+  created_by_name: string;
+  undone_at: string | null;
+  undone_by: string | null;
+  moved: Record<string, number>;
+  source_exists: boolean;
+  target_exists: boolean;
+}
+
+export interface UndoResult {
+  action: ResolutionAction;
+  not_restored: Record<string, string[]>;
+}
+
+/** "3 identifiers, 1 relationship" from a merge or split record's counts. */
+export function movedSummary(moved: Record<string, number>): string {
+  const parts = Object.entries(moved)
+    .filter(([, n]) => n > 0)
+    .map(([key, n]) => {
+      const text = label(key);
+      return `${n} ${n === 1 ? text.replace(/s( removed| added)?$/, "$1") : text}`;
+    });
+  return parts.length ? parts.join(", ") : "nothing besides the record itself";
+}
+
+const SKIPPED_LABEL: Record<string, [string, string]> = {
+  identifiers: ["identifier", "identifiers"],
+  relationships: ["relationship", "relationships"],
+  map_nodes: ["map position", "map positions"],
+  host_observations: ["observation", "observations"],
+  host_suggestions: ["observation suggestion", "observation suggestions"],
+  service_observations: ["service", "services"],
+  decisions: ["not-the-same decision", "not-the-same decisions"],
+};
+
+/** One sentence for an undo that could not put everything back. Empty when it did. */
+export function notRestoredText(skipped: Record<string, string[]>): string {
+  const parts = Object.entries(skipped)
+    .filter(([, ids]) => ids.length > 0)
+    .map(([key, ids]) => {
+      const [one, many] = SKIPPED_LABEL[key] ?? [label(key), label(key)];
+      return `${ids.length} ${ids.length === 1 ? one : many}`;
+    });
+  return parts.length
+    ? `Left in place because later changes touched them: ${parts.join(", ")}.`
+    : "";
+}

@@ -3,6 +3,18 @@
 ## Unreleased
 
 ### Added
+- M4 part 2, entity resolution:
+  - Merge candidates: assets that share a current identifier or a name, with the evidence for
+    and against treating them as one, who recorded each value, a confidence level and a
+    rationale. A pair that shares only an IP address is always low confidence and flagged.
+  - "Not the same" decisions with a reason, which stop a pair from being proposed until reopened.
+  - Manual merge with a required reason. Everything that pointed at the merged asset moves to
+    the kept one; the kept asset's own values are not overwritten. Each merge is recorded and can
+    be undone, restoring the merged asset with its original id.
+  - Split: move chosen identifiers and observations off an asset onto a new one, also undoable.
+  - Resolution tab with candidates, a manual merge form with an evidence preview, and the merge
+    and split history; split section in the asset panel.
+  - ADR 0006 on entity resolution.
 - M4 part 1, historical imports and correlation:
   - Zeek log import: conn, dns, http, ssl, dhcp and smb logs in Zeek's TSV or JSON format, plain
     or gzip, detected by content. Records go into the same sessions and events tables as
