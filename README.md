@@ -65,7 +65,11 @@ worker round trip, no outbound network, persistence across restart) in a throwaw
 scripts/smoke-test.sh
 ```
 
-More detail, including restart behavior, volumes and troubleshooting, is in
+The full install guide is [docs/install.md](docs/install.md). It covers every `.env` setting,
+HTTPS, the optional tools and what each one needs (the Nmap scanner image you build yourself,
+Zeek and the JA3/JA4 packages, ASN and country files), forwarding Zeek and Sysmon from sensors
+and Windows hosts with tested example configs, upgrades, backups and troubleshooting.
+Reference notes on services, volumes and restart behavior are in
 [docs/deployment.md](docs/deployment.md).
 
 ## Layout

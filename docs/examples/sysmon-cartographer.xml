@@ -1,0 +1,42 @@
+<!--
+  A starting Sysmon configuration that records the events Cartographer reads:
+    1  process creation          3  network connection     10 process access (LSASS only)
+    11 file creation (NTDS.dit and registry hive copies)  13 registry value set (port proxy, Run keys)
+    22 DNS query
+  It logs every process start, connection and DNS query, which is a lot on busy servers. Most
+  sites start from a maintained community config instead and check that these events are on.
+  Install:   sysmon64.exe -accepteula -i sysmon-cartographer.xml
+  Update:    sysmon64.exe -c sysmon-cartographer.xml
+-->
+<Sysmon schemaversion="4.90">
+  <HashAlgorithms>SHA256,IMPHASH</HashAlgorithms>
+  <CheckRevocation/>
+  <EventFiltering>
+    <RuleGroup name="cartographer" groupRelation="or">
+      <!-- 1: every process start (an empty exclude rule logs everything). -->
+      <ProcessCreate onmatch="exclude"/>
+      <!-- 3: every network connection. -->
+      <NetworkConnect onmatch="exclude"/>
+      <!-- 10: processes opening LSASS (credential access). -->
+      <ProcessAccess onmatch="include">
+        <TargetImage condition="end with">\lsass.exe</TargetImage>
+      </ProcessAccess>
+      <!-- 11: copies of the AD database and registry hives. -->
+      <FileCreate onmatch="include">
+        <TargetFilename condition="end with">ntds.dit</TargetFilename>
+        <TargetFilename condition="end with">\SAM</TargetFilename>
+        <TargetFilename condition="end with">\SYSTEM</TargetFilename>
+        <TargetFilename condition="end with">\SECURITY</TargetFilename>
+        <TargetFilename condition="end with">.hiv</TargetFilename>
+      </FileCreate>
+      <!-- 13: port proxy rules and Run keys. -->
+      <RegistryEvent onmatch="include">
+        <TargetObject condition="contains">\Services\PortProxy\</TargetObject>
+        <TargetObject condition="contains">\CurrentVersion\Run\</TargetObject>
+        <TargetObject condition="contains">\CurrentVersion\RunOnce\</TargetObject>
+      </RegistryEvent>
+      <!-- 22: every DNS query. -->
+      <DnsQuery onmatch="exclude"/>
+    </RuleGroup>
+  </EventFiltering>
+</Sysmon>

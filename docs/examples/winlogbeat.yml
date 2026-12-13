@@ -1,0 +1,9 @@
+# Winlogbeat on a Windows host: read Sysmon and send it to Logstash, which forwards to
+# Cartographer (Winlogbeat has no HTTP output of its own). See logstash-cartographer.conf.
+winlogbeat.event_logs:
+  - name: Microsoft-Windows-Sysmon/Operational
+
+output.logstash:
+  hosts: ["logstash.example.internal:5044"]
+  # Turn on TLS between Winlogbeat and Logstash if they are on different hosts:
+  # ssl.certificate_authorities: ["C:/ProgramData/winlogbeat/ca.pem"]
