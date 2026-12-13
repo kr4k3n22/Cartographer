@@ -1,6 +1,6 @@
 # Security policy
 
-CARTOGRAPH stores sensitive incident evidence. Please report vulnerabilities privately through
+Cartographer stores sensitive incident evidence. Please report vulnerabilities privately through
 GitHub's "Report a vulnerability" (Security tab) rather than opening a public issue.
 
 Include what you found, how to reproduce it, and the version or commit. You will get an
@@ -25,7 +25,7 @@ acknowledgment, and fixes for confirmed issues are released with a note in CHANG
 - CSV export prefixes cells that start with `=`, `+`, `-`, `@` or a control character so
   spreadsheets do not evaluate them.
 - There is no TLS termination in the stack yet. Keep it bound to 127.0.0.1, or put it behind your
-  own TLS reverse proxy and set `CARTOGRAPH_COOKIE_SECURE=true`. Single sign-on and MFA are not
+  own TLS reverse proxy and set `CARTOGRAPHER_COOKIE_SECURE=true`. Single sign-on and MFA are not
   implemented.
 
 This project has not had an independent security assessment and makes no compliance claims.

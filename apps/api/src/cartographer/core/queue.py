@@ -2,7 +2,7 @@
 
 import redis
 
-from cartograph.core.settings import get_settings
+from cartographer.core.settings import get_settings
 
 
 def check_queue() -> None:

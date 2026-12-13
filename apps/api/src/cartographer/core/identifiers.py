@@ -3,7 +3,7 @@
 import ipaddress
 import re
 
-from cartograph.core.models import IdentifierKind
+from cartographer.core.models import IdentifierKind
 
 _MAC = re.compile(r"^[0-9a-f]{12}$")
 _HOST_LABEL = re.compile(r"^(?!-)[a-z0-9_-]{1,63}(?<!-)$")

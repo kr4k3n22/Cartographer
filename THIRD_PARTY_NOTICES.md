@@ -1,6 +1,6 @@
 # Third-party notices
 
-CARTOGRAPH is licensed under Apache-2.0. It depends on the software below. A complete,
+Cartographer is licensed under Apache-2.0. It depends on the software below. A complete,
 machine-readable list of every package and version is produced by CI as CycloneDX SBOMs
 (`sbom-backend` and `sbom-web` build artifacts).
 

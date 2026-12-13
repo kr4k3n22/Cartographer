@@ -3,7 +3,7 @@
 import socket
 import sys
 
-from cartograph.worker.app import celery_app
+from cartographer.worker.app import celery_app
 
 
 def main() -> int:

@@ -9,16 +9,16 @@ from urllib.parse import urlsplit, urlunsplit
 
 import pytest
 
-os.environ.setdefault("CARTOGRAPH_ENVIRONMENT", "test")
-os.environ.setdefault("CARTOGRAPH_QUEUE_URL", "redis://127.0.0.1:1/0")
-os.environ.setdefault("CARTOGRAPH_DEPENDENCY_TIMEOUT", "0.5")
+os.environ.setdefault("CARTOGRAPHER_ENVIRONMENT", "test")
+os.environ.setdefault("CARTOGRAPHER_QUEUE_URL", "redis://127.0.0.1:1/0")
+os.environ.setdefault("CARTOGRAPHER_DEPENDENCY_TIMEOUT", "0.5")
 
 # Integration tests need a PostgreSQL server; point this at one you can create databases on.
-TEST_SERVER_URL = os.environ.get("CARTOGRAPH_TEST_DATABASE_URL")
+TEST_SERVER_URL = os.environ.get("CARTOGRAPHER_TEST_DATABASE_URL")
 API_ROOT = Path(__file__).resolve().parents[1]
 
 os.environ.setdefault(
-    "CARTOGRAPH_DATABASE_URL", "postgresql://cartograph:unused@127.0.0.1:1/cartograph"
+    "CARTOGRAPHER_DATABASE_URL", "postgresql://cartographer:unused@127.0.0.1:1/cartographer"
 )
 
 
@@ -36,10 +36,10 @@ def _admin_exec(sql: str) -> None:
 
 
 def create_database() -> str:
-    name = f"cartograph_test_{secrets.token_hex(4)}"
+    name = f"cartographer_test_{secrets.token_hex(4)}"
     _admin_exec(f'CREATE DATABASE "{name}"')
     url = _with_db(TEST_SERVER_URL or "", name)
-    env = {**os.environ, "CARTOGRAPH_DATABASE_URL": url}
+    env = {**os.environ, "CARTOGRAPHER_DATABASE_URL": url}
     subprocess.run(
         [sys.executable, "-m", "alembic", "upgrade", "head"],
         cwd=API_ROOT,
@@ -51,24 +51,24 @@ def create_database() -> str:
 
 
 def use_database(url: str) -> None:
-    from cartograph.core import db
-    from cartograph.core.settings import get_settings
+    from cartographer.core import db
+    from cartographer.core.settings import get_settings
 
-    os.environ["CARTOGRAPH_DATABASE_URL"] = url
+    os.environ["CARTOGRAPHER_DATABASE_URL"] = url
     get_settings.cache_clear()
     for fn in (db.get_engine, db.get_owner_engine, db._session_factory):
         fn.cache_clear()
 
 
 requires_db = pytest.mark.skipif(
-    TEST_SERVER_URL is None, reason="set CARTOGRAPH_TEST_DATABASE_URL to run integration tests"
+    TEST_SERVER_URL is None, reason="set CARTOGRAPHER_TEST_DATABASE_URL to run integration tests"
 )
 
 
 @pytest.fixture(scope="session")
 def database_url() -> Iterator[str]:
     if TEST_SERVER_URL is None:
-        pytest.skip("set CARTOGRAPH_TEST_DATABASE_URL to run integration tests")
+        pytest.skip("set CARTOGRAPHER_TEST_DATABASE_URL to run integration tests")
     url = create_database()
     yield url
 
@@ -77,7 +77,7 @@ def database_url() -> Iterator[str]:
 def api(database_url: str) -> Iterator[Any]:
     from fastapi.testclient import TestClient
 
-    from cartograph.api.main import create_app
+    from cartographer.api.main import create_app
 
     use_database(database_url)
     yield lambda: TestClient(create_app())
@@ -88,9 +88,9 @@ def make_user(
 ) -> tuple[str, str]:
     from sqlalchemy.orm import Session
 
-    from cartograph.core.db import get_owner_engine
-    from cartograph.core.models import User
-    from cartograph.core.passwords import hash_password
+    from cartographer.core.db import get_owner_engine
+    from cartographer.core.models import User
+    from cartographer.core.passwords import hash_password
 
     username = username or f"user-{secrets.token_hex(4)}"
     with Session(get_owner_engine()) as s, s.begin():

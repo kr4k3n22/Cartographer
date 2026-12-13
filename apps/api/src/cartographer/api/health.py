@@ -7,9 +7,9 @@ from typing import Literal
 from fastapi import APIRouter, Response, status
 from pydantic import BaseModel
 
-from cartograph import __version__
-from cartograph.core.db import check_database
-from cartograph.core.queue import check_queue
+from cartographer import __version__
+from cartographer.core.db import check_database
+from cartographer.core.queue import check_queue
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["health"])

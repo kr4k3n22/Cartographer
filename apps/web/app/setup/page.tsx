@@ -42,7 +42,7 @@ export default function SetupPage() {
       <h1>First-time setup</h1>
       <p className="muted">
         Create the first administrator. The setup token is printed by the migrate container:
-        run <code className="mono">docker compose logs cartograph-migrate</code>.
+        run <code className="mono">docker compose logs cartographer-migrate</code>.
       </p>
       <form className="stack" onSubmit={submit}>
         <label className="field">Setup token<input name="token" required autoComplete="off" /></label>

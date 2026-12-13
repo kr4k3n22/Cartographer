@@ -9,8 +9,8 @@ from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from cartograph.api.deps import CanEdit, CanRead, Db, WorkspaceAccess, check_version
-from cartograph.api.schemas import (
+from cartographer.api.deps import CanEdit, CanRead, Db, WorkspaceAccess, check_version
+from cartographer.api.schemas import (
     AssetCreate,
     AssetCreated,
     AssetOut,
@@ -27,9 +27,9 @@ from cartograph.api.schemas import (
     SegmentOut,
     SegmentUpdate,
 )
-from cartograph.core import audit, inventory
-from cartograph.core.identifiers import IdentifierError, normalize
-from cartograph.core.models import (
+from cartographer.core import audit, inventory
+from cartographer.core.identifiers import IdentifierError, normalize
+from cartographer.core.models import (
     Asset,
     AssetIdentifier,
     AssetSegment,

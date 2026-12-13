@@ -6,9 +6,9 @@ from datetime import UTC, datetime
 from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import delete, select
 
-from cartograph.api.deps import CanEdit, CanRead, Db, check_version
-from cartograph.api.routes_inventory import _summaries
-from cartograph.api.schemas import (
+from cartographer.api.deps import CanEdit, CanRead, Db, check_version
+from cartographer.api.routes_inventory import _summaries
+from cartographer.api.schemas import (
     LayoutUpdate,
     MapCreate,
     MapDetail,
@@ -18,8 +18,8 @@ from cartograph.api.schemas import (
     RelationshipOut,
     SegmentOut,
 )
-from cartograph.core import audit
-from cartograph.core.models import Asset, MapNode, Relationship, Segment, TopologyMap
+from cartographer.core import audit
+from cartographer.core.models import Asset, MapNode, Relationship, Segment, TopologyMap
 
 router = APIRouter(tags=["maps"])
 

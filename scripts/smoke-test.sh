@@ -2,14 +2,14 @@
 # Brings up the core stack and checks that it is healthy, isolated and persistent.
 # Usage: scripts/smoke-test.sh   (expects a populated .env and built images)
 # Runs as its own compose project with fresh volumes, which are removed afterwards.
-# Stop any other CARTOGRAPH stack on the same port first.
+# Stop any other Cartographer stack on the same port first.
 set -euo pipefail
 
-project="${CARTOGRAPH_SMOKE_PROJECT:-cartograph-smoke}"
+project="${CARTOGRAPHER_SMOKE_PROJECT:-cartographer-smoke}"
 compose() { docker compose -p "$project" "$@"; }
 jar="$(mktemp)"
 trap 'compose down -v >/dev/null 2>&1 || true; rm -f "$jar"' EXIT
-port="${CARTOGRAPH_HTTP_PORT:-8080}"
+port="${CARTOGRAPHER_HTTP_PORT:-8080}"
 base="http://127.0.0.1:${port}"
 
 fail() { echo "FAIL: $*" >&2; compose ps -a >&2; compose logs --tail=50 >&2; exit 1; }
@@ -32,7 +32,7 @@ curl -s --noproxy '*' "$base/status" | grep -q "Service status" || fail "web sta
 echo "ok: web serves status page"
 
 # First run: the migrate job prints a one-time setup token; use it to create the administrator.
-token="$(compose logs cartograph-migrate 2>/dev/null | grep -o 'valid 24 hours): [A-Za-z0-9_-]*' | tail -1 | awk '{print $NF}')"
+token="$(compose logs cartographer-migrate 2>/dev/null | grep -o 'valid 24 hours): [A-Za-z0-9_-]*' | tail -1 | awk '{print $NF}')"
 [ -n "$token" ] || fail "migrate job did not print a setup token"
 pw="smoke-$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 me="$(curl -s --noproxy '*' -c "$jar" -X POST -H 'Content-Type: application/json' "$base/api/v1/setup" --data "{\"token\":\"$token\",\"username\":\"smokeadmin\",\"display_name\":\"Smoke admin\",\"password\":\"$pw\"}")"
@@ -49,30 +49,30 @@ api POST "/workspaces/$ws/assets" \
   || fail "anonymous request was not rejected"
 echo "ok: first-run setup, login session, workspace and asset"
 
-[ "$(compose exec -T cartograph-worker python -c \
-  'from cartograph.worker.tasks import ping; print(ping.delay().get(timeout=20))')" = "pong" ] \
+[ "$(compose exec -T cartographer-worker python -c \
+  'from cartographer.worker.tasks import ping; print(ping.delay().get(timeout=20))')" = "pong" ] \
   || fail "worker round trip"
 echo "ok: worker round trip"
 
-if compose exec -T cartograph-api python -c \
+if compose exec -T cartographer-api python -c \
   "import urllib.request; urllib.request.urlopen('https://example.com', timeout=3)" 2>/dev/null; then
   fail "API container reached the internet; backend network must be internal"
 fi
 echo "ok: backend has no outbound route"
 
-compose exec -T cartograph-postgres psql -U cartograph -d cartograph -qtAc \
+compose exec -T cartographer-postgres psql -U cartographer -d cartographer -qtAc \
   "CREATE TABLE IF NOT EXISTS smoke_persistence (v text); INSERT INTO smoke_persistence VALUES ('kept');" >/dev/null
 compose down
 compose up -d --wait --wait-timeout 180 || fail "compose up after restart"
 wait_healthy
-[ "$(compose exec -T cartograph-postgres psql -U cartograph -d cartograph -qtAc \
+[ "$(compose exec -T cartographer-postgres psql -U cartographer -d cartographer -qtAc \
   "SELECT v FROM smoke_persistence LIMIT 1; DROP TABLE smoke_persistence;")" = "kept" ] \
   || fail "data did not survive restart"
 api GET "/workspaces/$ws/assets" | grep -q '"smoke-host"' || fail "asset did not survive restart"
 api GET "/workspaces/$ws/audit" | grep -q 'asset.created' || fail "audit trail missing after restart"
 echo "ok: data, session and audit trail persist across restart"
 
-[ "$(compose exec -T cartograph-postgres psql -U cartograph -d cartograph -qtAc \
+[ "$(compose exec -T cartographer-postgres psql -U cartographer -d cartographer -qtAc \
   "SELECT version_num FROM alembic_version")" = "0002_m1_core" ] || fail "migrations not applied"
 echo "ok: migrations at head"
 echo "smoke test passed"

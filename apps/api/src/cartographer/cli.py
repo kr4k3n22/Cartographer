@@ -1,6 +1,6 @@
 """Operator commands, run inside the backend container.
 
-python -m cartograph.cli bootstrap   # print a setup token if no administrator exists
+python -m cartographer.cli bootstrap   # print a setup token if no administrator exists
 """
 
 import argparse
@@ -8,8 +8,8 @@ import sys
 
 from sqlalchemy.orm import Session
 
-from cartograph.core.bootstrap import issue_setup_token
-from cartograph.core.db import get_owner_engine
+from cartographer.core.bootstrap import issue_setup_token
+from cartographer.core.db import get_owner_engine
 
 
 def bootstrap() -> int:
@@ -20,12 +20,12 @@ def bootstrap() -> int:
     else:
         print("No administrator exists yet. Open the web UI, choose 'First-time setup' and enter")
         print(f"this one-time setup token (valid 24 hours): {token}")
-        print("Rerun 'docker compose run --rm cartograph-migrate' to issue a new token.")
+        print("Rerun 'docker compose run --rm cartographer-migrate' to issue a new token.")
     return 0
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="cartograph")
+    parser = argparse.ArgumentParser(prog="cartographer")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("bootstrap", help="issue a first-run setup token if needed")
     args = parser.parse_args(argv)

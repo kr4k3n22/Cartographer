@@ -6,7 +6,7 @@
 
 Redis 8 and later is offered under RSALv2, SSPLv1 or AGPLv3. Valkey is the Linux Foundation fork
 of Redis 7.2 under BSD-3-Clause and speaks the same protocol. The Compose service keeps the name
-`cartograph-redis` from the spec, but runs `valkey/valkey:9.2.2-alpine3.25`. Switching back is a
+`cartographer-redis` from the spec, but runs `valkey/valkey:9.2.2-alpine3.25`. Switching back is a
 one-line image change.
 
 ## Job runner: Celery
@@ -28,5 +28,5 @@ in M0:
 
 Rule: LGPL and MPL-2.0 libraries are allowed when used unmodified and loaded as separate,
 replaceable packages, each listed in `scripts/check_licenses.py` with a reason. GPL and AGPL code is
-never linked. This keeps CARTOGRAPH's own code Apache-2.0; the obligation is to ship the
+never linked. This keeps Cartographer's own code Apache-2.0; the obligation is to ship the
 libraries' license texts and not modify them without publishing the changes.

@@ -1,4 +1,4 @@
-# CARTOGRAPH: instructions for Claude Code
+# Cartographer: instructions for Claude Code
 
 The product spec lives outside the repo (CARTOGRAPH_REQUIREMENTS.md in the project files).
 Architecture decisions are in `docs/decisions/`. Read ADR 0001 before adding dependencies.
@@ -23,7 +23,7 @@ authoritative, evidence-linked data model; the map, timeline, graph and AI are v
 
 ## Licensing
 
-- CARTOGRAPH is Apache-2.0.
+- Cartographer is Apache-2.0.
 - Linked dependencies must pass `scripts/check_licenses.py` (permissive, or MPL-2.0 unmodified).
   LGPL libraries need an entry in its REVIEWED list and a note in ADR 0002. GPL/AGPL code is never
   linked; GPL tools (TShark, Suricata) run unmodified in their own containers.

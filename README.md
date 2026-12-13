@@ -1,6 +1,6 @@
-# CARTOGRAPH
+# Cartographer
 
-CARTOGRAPH is a self-hosted network intelligence platform for defensive analysts. It builds an
+Cartographer is a self-hosted network intelligence platform for defensive analysts. It builds an
 evidence-linked model of an unfamiliar network from manual notes, packet captures, logs, exports
 and authorized scans, and keeps track of where every fact came from.
 
@@ -16,7 +16,7 @@ Requires Docker Engine 24+ with the Compose plugin. Nothing else is installed on
 ```sh
 git clone https://github.com/kr4k3n22/Cartographer.git
 cd Cartographer
-cp .env.example .env      # then set CARTOGRAPH_DB_PASSWORD and CARTOGRAPH_QUEUE_PASSWORD
+cp .env.example .env      # then set CARTOGRAPHER_DB_PASSWORD and CARTOGRAPHER_QUEUE_PASSWORD
 docker compose up -d --build
 ```
 
@@ -25,7 +25,7 @@ Compose refuses to start until both passwords in `.env` are set; there are no de
 On first start, get the one-time setup token and create the administrator account:
 
 ```sh
-docker compose logs cartograph-migrate | grep "setup token"
+docker compose logs cartographer-migrate | grep "setup token"
 ```
 
 Open <http://127.0.0.1:8080>, which redirects to the setup page, and enter the token. Service

@@ -1,4 +1,4 @@
-from cartograph.worker.tasks import ping
+from cartographer.worker.tasks import ping
 
 
 def test_ping_task_runs_eagerly() -> None:

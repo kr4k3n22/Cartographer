@@ -5,17 +5,17 @@ import uuid
 from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import delete, func, select
 
-from cartograph.api.deps import CurrentActor, Db, SystemAdmin
-from cartograph.api.schemas import (
+from cartographer.api.deps import CurrentActor, Db, SystemAdmin
+from cartographer.api.schemas import (
     PasswordReset,
     UserCreate,
     UserDirectoryEntry,
     UserOut,
     UserUpdate,
 )
-from cartograph.core import audit
-from cartograph.core.models import User, UserSession, WorkspaceMembership, WorkspaceRole
-from cartograph.core.passwords import hash_password, password_problem
+from cartographer.core import audit
+from cartographer.core.models import User, UserSession, WorkspaceMembership, WorkspaceRole
+from cartographer.core.passwords import hash_password, password_problem
 
 router = APIRouter(tags=["users"])
 

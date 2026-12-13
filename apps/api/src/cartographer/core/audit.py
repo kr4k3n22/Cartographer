@@ -8,7 +8,7 @@ from typing import Any
 from sqlalchemy import inspect
 from sqlalchemy.orm import Session
 
-from cartograph.core.models import AuditEvent, Base
+from cartographer.core.models import AuditEvent, Base
 
 # Never copied into audit records.
 _REDACTED_COLUMNS = {"password_hash", "token_hash", "csrf_token"}

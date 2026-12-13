@@ -8,8 +8,8 @@ from collections.abc import Iterable, Sequence
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from cartograph.core.identifiers import normalize
-from cartograph.core.models import (
+from cartographer.core.identifiers import normalize
+from cartographer.core.models import (
     Asset,
     AssetIdentifier,
     AssetSegment,

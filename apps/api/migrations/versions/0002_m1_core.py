@@ -65,7 +65,7 @@ WORKSPACE_SCOPED_TABLES = (
     "topology_maps",
     "map_nodes",
 )
-APP_ROLE = "cartograph_app"
+APP_ROLE = "cartographer_app"
 
 
 def upgrade() -> None:
@@ -661,11 +661,11 @@ def _security_upgrade() -> None:
             CREATE POLICY {table}_member_access ON {table}
             USING (workspace_id IN (
                 SELECT m.workspace_id FROM workspace_memberships m
-                WHERE m.user_id = NULLIF(current_setting('cartograph.user_id', true), '')::uuid
+                WHERE m.user_id = NULLIF(current_setting('cartographer.user_id', true), '')::uuid
             ))
             WITH CHECK (workspace_id IN (
                 SELECT m.workspace_id FROM workspace_memberships m
-                WHERE m.user_id = NULLIF(current_setting('cartograph.user_id', true), '')::uuid
+                WHERE m.user_id = NULLIF(current_setting('cartographer.user_id', true), '')::uuid
             ))
             """
         )

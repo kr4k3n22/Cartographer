@@ -1,5 +1,5 @@
 /**
- * Typed client for the CARTOGRAPH API. All requests go to /api/* on this origin; the web
+ * Typed client for the Cartographer API. All requests go to /api/* on this origin; the web
  * server forwards them to the API container. Writes carry the CSRF token from /auth/me.
  */
 
@@ -59,7 +59,7 @@ export async function api<T>(
   return body as T;
 }
 
-// --- types mirroring apps/api/src/cartograph/api/schemas.py ---------------------------------
+// --- types mirroring apps/api/src/cartographer/api/schemas.py ---------------------------------
 
 export type Role = "workspace_admin" | "lead_analyst" | "analyst" | "reviewer";
 export type SourceKind = "analyst_assertion" | "inventory_import" | "observation" | "inference";

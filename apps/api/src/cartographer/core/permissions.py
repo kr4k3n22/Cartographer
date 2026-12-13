@@ -2,7 +2,7 @@
 
 import enum
 
-from cartograph.core.models import WorkspaceRole
+from cartographer.core.models import WorkspaceRole
 
 
 class Permission(enum.StrEnum):

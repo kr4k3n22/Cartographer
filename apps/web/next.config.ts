@@ -2,7 +2,7 @@ import type { NextConfig } from "next";
 
 // The browser never talks to the API directly by hostname: requests to /api/* go through
 // this server, which forwards them over the internal Compose network.
-const apiOrigin = process.env.CARTOGRAPH_API_INTERNAL_URL ?? "http://cartograph-api:8000";
+const apiOrigin = process.env.CARTOGRAPHER_API_INTERNAL_URL ?? "http://cartographer-api:8000";
 
 const securityHeaders = [
   {

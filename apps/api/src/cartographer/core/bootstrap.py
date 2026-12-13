@@ -5,8 +5,8 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from cartograph.core.models import SetupToken, User
-from cartograph.core.tokens import new_token, token_hash
+from cartographer.core.models import SetupToken, User
+from cartographer.core.tokens import new_token, token_hash
 
 SETUP_TOKEN_LIFETIME = timedelta(hours=24)
 

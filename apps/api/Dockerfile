@@ -19,8 +19,8 @@ RUN --mount=type=secret,id=build_ca,required=false \
     uv sync --locked --no-dev --no-editable
 
 FROM python:3.13.18-slim-trixie
-RUN groupadd --system --gid 10001 cartograph \
- && useradd --system --uid 10001 --gid cartograph --no-create-home --shell /usr/sbin/nologin cartograph
+RUN groupadd --system --gid 10001 cartographer \
+ && useradd --system --uid 10001 --gid cartographer --no-create-home --shell /usr/sbin/nologin cartographer
 WORKDIR /app
 COPY --from=build /app/.venv /app/.venv
 COPY alembic.ini ./
@@ -28,4 +28,4 @@ COPY migrations ./migrations
 ENV PATH="/app/.venv/bin:$PATH" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 USER 10001:10001
 EXPOSE 8000
-CMD ["uvicorn", "cartograph.api.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips=*"]
+CMD ["uvicorn", "cartographer.api.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips=*"]

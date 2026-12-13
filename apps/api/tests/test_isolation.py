@@ -96,8 +96,8 @@ def test_row_level_security_blocks_direct_queries(
     api: Any, admin: Client, workspace: dict[str, Any]
 ) -> None:
     """Even with a bug in the API layer, the database returns no rows from other workspaces."""
-    from cartograph.core.db import new_session
-    from cartograph.core.models import Asset
+    from cartographer.core.db import new_session
+    from cartographer.core.models import Asset
 
     _asset(admin, workspace["id"], "visible-only-to-members")
     outsider_name, _ = make_user()
@@ -112,4 +112,4 @@ def test_row_level_security_blocks_direct_queries(
         assert "visible-only-to-members" in names
     with new_session() as s:  # no user set at all
         assert s.scalars(select(Asset)).all() == []
-        assert s.execute(text("SELECT current_user")).scalar_one() == "cartograph_app"
+        assert s.execute(text("SELECT current_user")).scalar_one() == "cartographer_app"

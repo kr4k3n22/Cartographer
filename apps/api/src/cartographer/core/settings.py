@@ -1,4 +1,4 @@
-"""Runtime configuration, read from environment variables prefixed with CARTOGRAPH_."""
+"""Runtime configuration, read from environment variables prefixed with CARTOGRAPHER_."""
 
 from functools import lru_cache
 
@@ -7,7 +7,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="CARTOGRAPH_", extra="ignore")
+    model_config = SettingsConfigDict(env_prefix="CARTOGRAPHER_", extra="ignore")
 
     environment: str = Field(default="production", pattern="^(production|development|test)$")
     database_url: PostgresDsn

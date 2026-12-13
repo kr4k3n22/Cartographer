@@ -11,13 +11,19 @@ from fastapi import Depends, HTTPException, Path, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from cartograph.core.db import new_session
-from cartograph.core.models import User, UserSession, Workspace, WorkspaceMembership, WorkspaceRole
-from cartograph.core.permissions import Permission, allows
-from cartograph.core.tokens import token_hash
+from cartographer.core.db import new_session
+from cartographer.core.models import (
+    User,
+    UserSession,
+    Workspace,
+    WorkspaceMembership,
+    WorkspaceRole,
+)
+from cartographer.core.permissions import Permission, allows
+from cartographer.core.tokens import token_hash
 
-SESSION_COOKIE = "cartograph_session"
-CSRF_COOKIE = "cartograph_csrf"
+SESSION_COOKIE = "cartographer_session"
+CSRF_COOKIE = "cartographer_csrf"
 CSRF_HEADER = "x-csrf-token"
 SESSION_IDLE = timedelta(hours=8)
 SESSION_ABSOLUTE = timedelta(days=7)

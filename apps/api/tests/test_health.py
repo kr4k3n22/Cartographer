@@ -1,10 +1,10 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from cartograph import __version__
-from cartograph.api import health
-from cartograph.api.main import create_app
-from cartograph.api.security import SECURITY_HEADERS
+from cartographer import __version__
+from cartographer.api import health
+from cartographer.api.main import create_app
+from cartographer.api.security import SECURITY_HEADERS
 
 
 @pytest.fixture
@@ -54,9 +54,9 @@ def test_real_checks_fail_closed_when_services_absent(client: TestClient) -> Non
 
 
 def test_docs_hidden_in_production(monkeypatch: pytest.MonkeyPatch) -> None:
-    from cartograph.core.settings import get_settings
+    from cartographer.core.settings import get_settings
 
-    monkeypatch.setenv("CARTOGRAPH_ENVIRONMENT", "production")
+    monkeypatch.setenv("CARTOGRAPHER_ENVIRONMENT", "production")
     get_settings.cache_clear()
     try:
         prod = TestClient(create_app())

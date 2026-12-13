@@ -6,7 +6,7 @@ from typing import Annotated, Any
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
-from cartograph.core.models import (
+from cartographer.core.models import (
     AssessmentState,
     Confidence,
     Criticality,

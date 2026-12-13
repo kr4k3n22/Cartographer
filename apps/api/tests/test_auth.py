@@ -11,9 +11,9 @@ pytestmark = requires_db
 def test_first_run_setup_needs_valid_token(api: Any) -> None:
     from fastapi.testclient import TestClient
 
-    from cartograph.api.main import create_app
-    from cartograph.core.bootstrap import issue_setup_token
-    from cartograph.core.db import get_owner_engine
+    from cartographer.api.main import create_app
+    from cartographer.core.bootstrap import issue_setup_token
+    from cartographer.core.db import get_owner_engine
 
     use_database(create_database())  # empty database: no users
     http = TestClient(create_app())
@@ -125,7 +125,7 @@ def test_deactivated_user_is_signed_out(api: Any, admin: Client) -> None:
 
 
 def test_audit_log_is_append_only(api: Any, admin: Client) -> None:
-    from cartograph.core.db import get_owner_engine
+    from cartographer.core.db import get_owner_engine
 
     with Session(get_owner_engine()) as s:
         with pytest.raises(Exception, match="append-only"):

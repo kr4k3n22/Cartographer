@@ -7,8 +7,8 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import func, select
 
-from cartograph.api.deps import CanEdit, CanManage, CanRead, CurrentActor, Db, check_version
-from cartograph.api.schemas import (
+from cartographer.api.deps import CanEdit, CanManage, CanRead, CurrentActor, Db, check_version
+from cartographer.api.schemas import (
     AuditOut,
     InvestigationCreate,
     InvestigationOut,
@@ -20,8 +20,8 @@ from cartograph.api.schemas import (
     WorkspaceOut,
     WorkspaceUpdate,
 )
-from cartograph.core import audit
-from cartograph.core.models import (
+from cartographer.core import audit
+from cartographer.core.models import (
     AuditEvent,
     Investigation,
     User,

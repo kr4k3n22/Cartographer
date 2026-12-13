@@ -5,8 +5,8 @@ from datetime import UTC, datetime, timedelta
 from fastapi import APIRouter, HTTPException, Request, Response, status
 from sqlalchemy import delete, func, select
 
-from cartograph.api.deps import SESSION_ABSOLUTE, SESSION_COOKIE, CurrentActor, Db
-from cartograph.api.schemas import (
+from cartographer.api.deps import SESSION_ABSOLUTE, SESSION_COOKIE, CurrentActor, Db
+from cartographer.api.schemas import (
     LoginRequest,
     Me,
     PasswordChange,
@@ -14,11 +14,11 @@ from cartograph.api.schemas import (
     SetupStatus,
     UserOut,
 )
-from cartograph.core import audit
-from cartograph.core.models import SetupToken, User, UserSession
-from cartograph.core.passwords import hash_password, password_problem, verify_password
-from cartograph.core.settings import get_settings
-from cartograph.core.tokens import new_token, token_hash
+from cartographer.core import audit
+from cartographer.core.models import SetupToken, User, UserSession
+from cartographer.core.passwords import hash_password, password_problem, verify_password
+from cartographer.core.settings import get_settings
+from cartographer.core.tokens import new_token, token_hash
 
 router = APIRouter(tags=["auth"])
 

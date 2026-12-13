@@ -1,8 +1,8 @@
 """Database engines and sessions.
 
 The API and worker connect with the configured credentials and immediately switch to the
-unprivileged `cartograph_app` role, which is subject to row-level security. Each transaction
-then records the acting user in `cartograph.user_id`, and the RLS policies only return rows from
+unprivileged `cartographer_app` role, which is subject to row-level security. Each transaction
+then records the acting user in `cartographer.user_id`, and the RLS policies only return rows from
 workspaces that user belongs to. Migrations and the bootstrap CLI use the owner connection.
 """
 
@@ -14,9 +14,9 @@ from typing import Any
 from sqlalchemy import Engine, create_engine, event, text
 from sqlalchemy.orm import Session, sessionmaker
 
-from cartograph.core.settings import get_settings
+from cartographer.core.settings import get_settings
 
-APP_ROLE = "cartograph_app"
+APP_ROLE = "cartographer_app"
 
 
 def _url() -> str:
@@ -54,7 +54,7 @@ def _session_factory() -> sessionmaker[Session]:
 def _set_actor(session: Session, _transaction: Any, connection: Any) -> None:
     user_id = session.info.get("user_id")
     connection.execute(
-        text("SELECT set_config('cartograph.user_id', :uid, true)"),
+        text("SELECT set_config('cartographer.user_id', :uid, true)"),
         {"uid": str(user_id) if user_id else ""},
     )
 

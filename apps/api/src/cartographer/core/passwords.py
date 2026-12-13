@@ -9,7 +9,7 @@ MIN_LENGTH = 12
 MAX_LENGTH = 1024
 
 # Precomputed so that a login for an unknown user costs the same as a wrong password.
-_DUMMY_HASH = _hasher.hash("cartograph-timing-equalizer")
+_DUMMY_HASH = _hasher.hash("cartographer-timing-equalizer")
 
 
 def hash_password(password: str) -> str:

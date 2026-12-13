@@ -1,9 +1,9 @@
-"""Alembic environment. The database URL comes from CARTOGRAPH_DATABASE_URL."""
+"""Alembic environment. The database URL comes from CARTOGRAPHER_DATABASE_URL."""
 
 from alembic import context
 
-from cartograph.core.db import get_owner_engine as get_engine
-from cartograph.core.models import Base
+from cartographer.core.db import get_owner_engine as get_engine
+from cartographer.core.models import Base
 
 target_metadata = Base.metadata
 

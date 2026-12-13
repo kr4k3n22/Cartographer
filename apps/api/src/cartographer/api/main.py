@@ -2,8 +2,8 @@
 
 from fastapi import FastAPI
 
-from cartograph import __version__
-from cartograph.api import (
+from cartographer import __version__
+from cartographer.api import (
     routes_auth,
     routes_inventory,
     routes_maps,
@@ -11,16 +11,16 @@ from cartograph.api import (
     routes_users,
     routes_workspaces,
 )
-from cartograph.api.health import router as health_router
-from cartograph.api.security import CorrelationIdMiddleware, SecurityHeadersMiddleware
-from cartograph.core.settings import get_settings
+from cartographer.api.health import router as health_router
+from cartographer.api.security import CorrelationIdMiddleware, SecurityHeadersMiddleware
+from cartographer.core.settings import get_settings
 
 
 def create_app() -> FastAPI:
     settings = get_settings()
     docs_enabled = settings.environment != "production"
     app = FastAPI(
-        title="CARTOGRAPH API",
+        title="Cartographer API",
         version=__version__,
         openapi_url="/api/v1/openapi.json",
         docs_url="/api/v1/docs" if docs_enabled else None,
