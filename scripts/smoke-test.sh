@@ -188,6 +188,19 @@ assert s and all("top" in f for f in s.values()), s
 ' || fail "baseline network overview"
 echo "ok: device profile and network overview"
 
+# Server roles: an assessment runs over the stored traffic and its results are listed.
+api POST "/workspaces/$ws/role-assessments" '{}' | python3 -c '
+import json, sys
+r = json.load(sys.stdin)
+assert r["assessed"] >= 1, r
+' || fail "role assessment"
+api GET "/workspaces/$ws/role-assessments" | python3 -c '
+import json, sys
+p = json.load(sys.stdin)
+assert p["total"] >= 1 and all(0 <= i["server_score"] <= 1 for i in p["items"]), p
+' || fail "list role assessments"
+echo "ok: server roles assessed from stored traffic"
+
 # Live ingestion: a Sysmon source pushes a gzip batch through the web origin with its token.
 src="$(api POST "/workspaces/$ws/ingest-sources" '{"name":"Smoke Sysmon","kind":"sysmon"}')"
 ingest_token="$(printf '%s' "$src" | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')" || fail "create live source: $src"
@@ -274,6 +287,6 @@ api GET "/workspaces/$ws/evidence/$ev/content" | cmp -s - apps/api/tests/fixture
 echo "ok: data, session and audit trail persist across restart"
 
 [ "$(compose exec -T cartographer-postgres psql -U cartographer -d cartographer -qtAc \
-  "SELECT version_num FROM alembic_version")" = "0010_ip_reference" ] || fail "migrations not applied"
+  "SELECT version_num FROM alembic_version")" = "0011_role_assessments" ] || fail "migrations not applied"
 echo "ok: migrations at head"
 echo "smoke test passed"

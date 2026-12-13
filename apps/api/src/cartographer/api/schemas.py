@@ -1245,3 +1245,43 @@ class ProcessTree(Model):
     missing_parent: bool
     children: list[EndpointEventOut]
     activity: list[EndpointEventOut]
+
+
+class RoleAssessRequest(Model):
+    asset_ids: list[uuid.UUID] | None = Field(default=None, max_length=5000)
+    start: datetime | None = None
+    end: datetime | None = None
+
+
+class RoleAssessResult(Model):
+    window_start: datetime
+    window_end: datetime
+    assessed: int
+    pending: int
+
+
+class RoleAssessmentOut(Model):
+    """An inference, never applied without review. Scores are heuristic, not probabilities."""
+
+    id: uuid.UUID
+    asset_id: uuid.UUID
+    asset_name: str = ""
+    window_start: datetime
+    window_end: datetime
+    method: str
+    server_score: float
+    roles: list[dict[str, Any]]
+    basis: dict[str, Any]
+    current_type: str
+    suggested_type: str
+    state: str
+    review_note: str
+    created_at: datetime
+    created_by: uuid.UUID
+    reviewed_by: uuid.UUID | None
+    reviewed_at: datetime | None
+
+
+class RoleDecision(Model):
+    asset_type: Slug | None = None
+    note: str = Field(default="", max_length=2000)

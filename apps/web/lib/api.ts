@@ -271,6 +271,7 @@ export const ASSET_TYPES = [
   "hypervisor", "virtual_machine", "container", "router", "switch", "firewall",
   "access_point", "vpn_concentrator", "load_balancer", "proxy", "security_appliance",
   "storage", "printer", "iot", "plc", "hmi", "ot_device", "mobile_device",
+  "voip_server", "ntp_server", "log_collector",
   "external_service", "unknown",
 ];
 export const ASSESSMENT = [
@@ -1235,4 +1236,63 @@ export function hitSuppression(
     value: scope === "subject" ? "" : value,
     reason: reason.trim(),
   };
+}
+
+export interface RoleSignal {
+  kind: "service" | "protocol" | "scan" | string;
+  detail: string;
+  weight: number;
+  strength: number;
+  contribution: number;
+  clients: number;
+  records: number;
+  evidence_ids: string[];
+}
+
+export interface RoleCandidate {
+  role: string;
+  label: string;
+  asset_type: string;
+  score: number;
+  signals: RoleSignal[];
+}
+
+/** A rules-based estimate; never applied to an asset without an analyst accepting it. */
+export interface RoleAssessment {
+  id: string;
+  asset_id: string;
+  asset_name: string;
+  window_start: string;
+  window_end: string;
+  method: string;
+  server_score: number;
+  roles: RoleCandidate[];
+  basis: {
+    services_answered?: number;
+    inbound_clients?: number;
+    outbound_peers?: number;
+    protocol_records?: number;
+    scanned_open_ports?: number;
+    previously_rejected?: string;
+  };
+  current_type: string;
+  suggested_type: string;
+  state: "pending" | "accepted" | "rejected" | "superseded" | "informational";
+  review_note: string;
+  created_at: string;
+  reviewed_at: string | null;
+}
+
+/** "72%" for a 0..1 score. */
+export function scorePercent(score: number): string {
+  return `${Math.round(Math.min(1, Math.max(0, score)) * 100)}%`;
+}
+
+/** One line on what a role signal rests on: "13 clients, 40 sessions" or "12 records". */
+export function signalBasis(s: Pick<RoleSignal, "kind" | "clients" | "records">): string {
+  if (s.kind === "scan") return "seen open in a scan, not in traffic";
+  const parts = [];
+  if (s.clients) parts.push(`${s.clients} client${s.clients === 1 ? "" : "s"}`);
+  if (s.records) parts.push(`${s.records} ${s.kind === "service" ? "session" : "record"}${s.records === 1 ? "" : "s"}`);
+  return parts.join(", ");
 }

@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { SourceBadge } from "@/components/DetailPanels";
+import { RoleSuggestions } from "@/components/RoleAssessments";
 import {
   api,
   serviceText,
@@ -151,6 +152,7 @@ function ReviewQueue() {
 
   return (
     <main className="pad">
+      <RoleSuggestions workspaceId={ws.id} canEdit={ws.canEdit} />
       <h1>Review observations</h1>
       <p className="muted">
         Each card is what one piece of evidence said about a host. Accepting it creates or updates an asset with

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  scorePercent,
+  signalBasis,
   accountSource,
   referenceProvides,
   hitSuppression,
@@ -274,5 +276,15 @@ describe("detection suppressions", () => {
   it("tells rule suppressions from baseline ones", () => {
     expect(isRuleFacet("rule:dcsync")).toBe(true);
     expect(isRuleFacet("peer_out")).toBe(false);
+  });
+});
+
+describe("role assessments", () => {
+  it("formats scores and signal bases", () => {
+    expect(scorePercent(0.716)).toBe("72%");
+    expect(scorePercent(1.2)).toBe("100%");
+    expect(signalBasis({ kind: "service", clients: 13, records: 1 })).toBe("13 clients, 1 session");
+    expect(signalBasis({ kind: "protocol", clients: 0, records: 12 })).toBe("12 records");
+    expect(signalBasis({ kind: "scan", clients: 0, records: 0 })).toBe("seen open in a scan, not in traffic");
   });
 });

@@ -3,6 +3,16 @@
 ## Unreleased
 
 ### Added
+- Server role inference:
+  - For each asset, a server score and ranked role candidates (web, database, domain
+    controller, DNS, DHCP, file, mail, VoIP call control, time, proxy, printing, log collection,
+    industrial/OT, remote administration) from the services it answered and how many clients used
+    them, protocol records where it responded, and open ports from scans.
+  - Every signal shows its client and record counts and links to evidence. Scores are labelled
+    as inferred heuristics, not probabilities.
+  - Suggested asset types wait on the Review tab; accepting sets the type as the analyst's
+    decision and is audited, rejecting stops the same suggestion coming back.
+  - Server role section on each asset panel, and ADR 0010.
 - Baselines per device and for the whole network:
   - Each asset's panel shows "Accounts seen on this device": accounts named in Sysmon events
     from its computer names and Kerberos requests from its addresses, with counts, last seen and
