@@ -26,7 +26,7 @@ from cartographer.api.schemas import (
     SuppressionCreate,
     SuppressionOut,
 )
-from cartographer.core import audit, baseline, detections, jobs
+from cartographer.core import audit, baseline, detections, jobs, profile
 from cartographer.core.models import (
     Asset,
     AssetIdentifier,

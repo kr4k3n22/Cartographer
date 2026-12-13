@@ -1093,6 +1093,99 @@ class SuppressionOut(Model):
     expires_at: datetime | None
 
 
+class ReferenceFileOut(Model):
+    name: str
+    size: int
+    file_format: str | None
+    format_label: str
+
+
+class IpReferenceSetOut(Model):
+    id: uuid.UUID
+    filename: str
+    file_format: str
+    sha256: str
+    size: int
+    attribution: str
+    status: str
+    error: str
+    provides_asn: bool
+    provides_country: bool
+    networks: int
+    active: bool
+    loaded_at: datetime
+    loaded_by: uuid.UUID
+
+
+class IpReferenceOverview(Model):
+    folder: str
+    files: list[ReferenceFileOut]
+    sets: list[IpReferenceSetOut]
+
+
+class IpReferenceLoad(Model):
+    filename: str = Field(min_length=1, max_length=255)
+    attribution: str = Field(default="", max_length=2000)
+
+
+class IpReferenceUpdate(Model):
+    active: bool
+
+
+class ProfileEntry(Model):
+    subject: str
+    value: str
+    count: int
+    first_seen: datetime | None
+    last_seen: datetime | None
+
+
+class ProfileFacet(Model):
+    total: int
+    items: list[ProfileEntry]
+
+
+class AccountSeenOut(Model):
+    """An account found in records tied to this device. Not a logon session."""
+
+    account: str
+    source: str
+    count: int
+    first_seen: datetime | None
+    last_seen: datetime | None
+    system: bool
+    evidence_ids: list[uuid.UUID]
+    detail: str
+
+
+class BaselineRef(Model):
+    id: uuid.UUID
+    name: str
+    train_start: datetime
+    train_end: datetime
+
+
+class DeviceProfile(Model):
+    asset_id: uuid.UUID
+    addresses: list[str]
+    names: list[str]
+    baseline: BaselineRef | None
+    facets: dict[str, ProfileFacet]
+    accounts: list[AccountSeenOut]
+
+
+class SummaryValue(Model):
+    value: str
+    subjects: int
+    count: int
+
+
+class SummaryFacet(Model):
+    entries: int
+    subjects: int
+    top: list[SummaryValue]
+
+
 # --- detections -------------------------------------------------------------------------------
 
 
