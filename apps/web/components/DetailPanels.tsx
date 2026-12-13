@@ -14,8 +14,11 @@ import {
   VERIFICATION,
   api,
   label,
+  noteByline,
   serviceText,
   type Asset,
+  type AssetNote,
+  type AssetNoteRevision,
   type AuditEvent,
   type HostObservation,
   type Page,
@@ -73,6 +76,145 @@ function AssetEvidence({ workspaceId, assetId }: { workspaceId: string; assetId:
         </li>
       ))}
     </ul>
+  );
+}
+
+function when(ts: string): string {
+  return new Date(ts).toLocaleString();
+}
+
+function NoteRevisions({ workspaceId, noteId }: { workspaceId: string; noteId: string }) {
+  const revs = useQuery({
+    queryKey: ["note-revisions", workspaceId, noteId],
+    queryFn: () => api<AssetNoteRevision[]>(`/workspaces/${workspaceId}/notes/${noteId}/revisions`),
+  });
+  if (!revs.data) return <p className="muted small">Loading…</p>;
+  return (
+    <ul className="plain small stack" aria-label="Earlier text">
+      {revs.data.map((r) => (
+        <li key={r.version}>
+          <div className="muted">
+            Version {r.version}, written by {r.written_by_name || "unknown"} {when(r.written_at)}, replaced by{" "}
+            {r.replaced_by_name || "unknown"} {when(r.replaced_at)}
+          </div>
+          <div className="note-body">{r.body}</div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function NoteItem({ workspaceId, note, onChanged }: { workspaceId: string; note: AssetNote; onChanged: () => void }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(note.body);
+  const [showRevs, setShowRevs] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [error, setError] = useState("");
+  const url = `/workspaces/${workspaceId}/notes/${note.id}`;
+  const update = useMutation({
+    mutationFn: (body: { body?: string; pinned?: boolean }) =>
+      api<AssetNote>(url, { method: "PATCH", body: { ...body, version: note.version } }),
+    onSuccess: () => { setEditing(false); setError(""); onChanged(); },
+    onError: (e) => setError(e.message),
+  });
+  const remove = useMutation({
+    mutationFn: () => api(url, { method: "DELETE" }),
+    onSuccess: onChanged,
+    onError: (e) => setError(e.message),
+  });
+  return (
+    <li className="card stack small">
+      <div className="row">
+        <SourceBadge source="analyst_assertion" />
+        {note.pinned && <span className="badge">pinned</span>}
+        <span className="muted grow">{noteByline(note, when)}</span>
+      </div>
+      {editing ? (
+        <form
+          className="stack"
+          onSubmit={(e) => { e.preventDefault(); update.mutate({ body: draft }); }}
+        >
+          <textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={4} maxLength={20000} required
+            aria-label="Note text" />
+          <div className="row">
+            <button className="primary" disabled={update.isPending || !draft.trim()}>Save</button>
+            <button type="button" onClick={() => { setEditing(false); setDraft(note.body); }}>Cancel</button>
+          </div>
+        </form>
+      ) : (
+        <div className="note-body">{note.body}</div>
+      )}
+      {error && <p className="error" role="alert">{error}</p>}
+      <div className="row">
+        {note.revisions > 0 && (
+          <button type="button" className="link" onClick={() => setShowRevs(!showRevs)} aria-expanded={showRevs}>
+            {note.revisions === 1 ? "1 earlier version" : `${note.revisions} earlier versions`}
+          </button>
+        )}
+        {note.can_edit && !editing && (
+          <>
+            <button type="button" onClick={() => { setDraft(note.body); setEditing(true); }}>Edit</button>
+            <button type="button" onClick={() => update.mutate({ pinned: !note.pinned })}>
+              {note.pinned ? "Unpin" : "Pin"}
+            </button>
+            {confirmDelete ? (
+              <>
+                <button type="button" className="danger" onClick={() => remove.mutate()}>Confirm delete</button>
+                <button type="button" onClick={() => setConfirmDelete(false)}>Cancel</button>
+              </>
+            ) : (
+              <button type="button" className="danger" onClick={() => setConfirmDelete(true)}>Delete</button>
+            )}
+          </>
+        )}
+      </div>
+      {showRevs && <NoteRevisions workspaceId={workspaceId} noteId={note.id} />}
+    </li>
+  );
+}
+
+function AssetNotes({ workspaceId, assetId, canEdit }: { workspaceId: string; assetId: string; canEdit: boolean }) {
+  const qc = useQueryClient();
+  const [draft, setDraft] = useState("");
+  const [error, setError] = useState("");
+  const key = ["asset-notes", workspaceId, assetId];
+  const notes = useQuery({
+    queryKey: key,
+    queryFn: () => api<AssetNote[]>(`/workspaces/${workspaceId}/assets/${assetId}/notes`),
+  });
+  const changed = () => {
+    void qc.invalidateQueries({ queryKey: key });
+    void qc.invalidateQueries({ queryKey: ["note-revisions", workspaceId] });
+    void qc.invalidateQueries({ queryKey: ["audit", workspaceId] });
+  };
+  const add = useMutation({
+    mutationFn: (body: string) =>
+      api<AssetNote>(`/workspaces/${workspaceId}/assets/${assetId}/notes`, { method: "POST", body: { body } }),
+    onSuccess: () => { setDraft(""); setError(""); changed(); },
+    onError: (e) => setError(e.message),
+  });
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (draft.trim()) add.mutate(draft);
+  }
+  return (
+    <div className="stack">
+      {notes.error && <p className="error">{notes.error.message}</p>}
+      {notes.data?.length === 0 && <p className="muted small">No notes yet.</p>}
+      <ul className="plain stack">
+        {notes.data?.map((n) => (
+          <NoteItem key={`${n.id}-${n.version}`} workspaceId={workspaceId} note={n} onChanged={changed} />
+        ))}
+      </ul>
+      {canEdit && (
+        <form className="stack" onSubmit={submit} aria-label="Add a note">
+          <textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={3} maxLength={20000}
+            placeholder="What you know about this device, who told you, what to check next" aria-label="New note" />
+          {error && <p className="error" role="alert">{error}</p>}
+          <div><button disabled={add.isPending || !draft.trim()}>Add note</button></div>
+        </form>
+      )}
+    </div>
   );
 }
 
@@ -284,7 +426,7 @@ export function AssetPanel({
               ))}
             </select>
           </label>
-          <label className="field">Notes<textarea name="description" rows={3} defaultValue={a.description} /></label>
+          <label className="field">Description<textarea name="description" rows={3} defaultValue={a.description} /></label>
           {canEdit && (
             <div className="row">
               <button className="primary" disabled={save.isPending}>Save</button>
@@ -330,6 +472,9 @@ export function AssetPanel({
           <button>Add</button>
         </form>
       )}
+
+      <h3>Analyst notes</h3>
+      <AssetNotes workspaceId={workspaceId} assetId={a.id} canEdit={canEdit} />
 
       <h3>Evidence</h3>
       <AssetEvidence workspaceId={workspaceId} assetId={a.id} />
@@ -433,7 +578,7 @@ export function RelationshipPanel({
             <label className="field grow">Confidence<Select name="confidence" options={CONFIDENCE} value={r.confidence} /></label>
             <label className="field grow">Verification<Select name="verification" options={VERIFICATION} value={r.verification} /></label>
           </div>
-          <label className="field">Notes<textarea name="description" rows={3} defaultValue={r.description} /></label>
+          <label className="field">Description<textarea name="description" rows={3} defaultValue={r.description} /></label>
           {canEdit && <div><button className="primary" disabled={save.isPending}>Save</button></div>}
         </fieldset>
       </form>

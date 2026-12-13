@@ -884,6 +884,51 @@ class ResolutionDecision(Base):
     )
 
 
+class AssetNote(Base):
+    """An analyst's note on an asset. Notes are analyst assertions: plain text, attributed to
+    their author, never treated as observed or inferred values."""
+
+    __tablename__ = "asset_notes"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    asset_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("assets.id", ondelete="CASCADE"), nullable=False
+    )
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    pinned: Mapped[bool] = mapped_column(server_default=text("false"), nullable=False)
+    created_at: Mapped[datetime] = _created()
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    version: Mapped[int] = mapped_column(server_default=text("1"), nullable=False)
+    __table_args__ = (
+        CheckConstraint("length(body) BETWEEN 1 AND 20000", name="ck_note_body"),
+        Index("ix_note_asset", "asset_id", "created_at"),
+    )
+
+
+class AssetNoteRevision(Base):
+    """The text a note had before an edit, with who wrote that text and when."""
+
+    __tablename__ = "asset_note_revisions"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    note_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("asset_notes.id", ondelete="CASCADE"), nullable=False
+    )
+    version: Mapped[int] = mapped_column(nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    written_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    written_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    replaced_at: Mapped[datetime] = _created()
+    replaced_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    __table_args__ = (UniqueConstraint("note_id", "version", name="uq_note_revision"),)
+
+
 # --- audit ----------------------------------------------------------------------------------
 
 
@@ -930,4 +975,6 @@ WORKSPACE_SCOPED_TABLES = (
     "resolution_decisions",
     "ingest_sources",
     "endpoint_events",
+    "asset_notes",
+    "asset_note_revisions",
 )

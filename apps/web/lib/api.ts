@@ -705,6 +705,7 @@ const SKIPPED_LABEL: Record<string, [string, string]> = {
   host_observations: ["observation", "observations"],
   host_suggestions: ["observation suggestion", "observation suggestions"],
   service_observations: ["service", "services"],
+  notes: ["note", "notes"],
   decisions: ["not-the-same decision", "not-the-same decisions"],
 };
 
@@ -905,4 +906,43 @@ export function forwarderExamples(kind: IngestKind, origin: string, token: strin
     },
     curl,
   ];
+}
+
+// --- analyst notes on assets ------------------------------------------------------------------
+
+/** An analyst assertion: free text with its author. Shown as text, never as HTML. */
+export interface AssetNote {
+  id: string;
+  asset_id: string;
+  asset_name: string;
+  body: string;
+  pinned: boolean;
+  created_at: string;
+  created_by: string;
+  created_by_name: string;
+  updated_at: string | null;
+  updated_by: string | null;
+  updated_by_name: string;
+  version: number;
+  revisions: number;
+  can_edit: boolean;
+}
+
+export interface AssetNoteRevision {
+  version: number;
+  body: string;
+  written_at: string;
+  written_by: string;
+  written_by_name: string;
+  replaced_at: string;
+  replaced_by: string;
+  replaced_by_name: string;
+}
+
+/** "Alex, 12/13/2026 …, edited by Sam …" for a note's byline. */
+export function noteByline(n: AssetNote, when: (ts: string) => string): string {
+  const first = `${n.created_by_name || "unknown"}, ${when(n.created_at)}`;
+  if (!n.updated_at) return first;
+  const by = n.updated_by && n.updated_by !== n.created_by ? ` by ${n.updated_by_name || "unknown"}` : "";
+  return `${first} (changed${by} ${when(n.updated_at)})`;
 }

@@ -4,6 +4,7 @@ import {
   CONN_STATE,
   endpointSummary,
   forwarderExamples,
+  noteByline,
   FORMAT_LABEL,
   formatBytes,
   movedSummary,
@@ -11,6 +12,7 @@ import {
   resolveProfile,
   serviceText,
   utcFromInput,
+  type AssetNote,
   type EndpointEvent,
   type ImportProfile,
   type ServiceObservation,
@@ -174,5 +176,34 @@ describe("forwarder examples", () => {
     const [secure] = forwarderExamples("sysmon", "https://carto.example", "cgi_abc");
     expect(secure?.text).toContain("Port        443");
     expect(secure?.text).toContain("tls.verify  On");
+  });
+});
+
+describe("note byline", () => {
+  const note: AssetNote = {
+    id: "n",
+    asset_id: "a",
+    asset_name: "",
+    body: "text",
+    pinned: false,
+    created_at: "T1",
+    created_by: "u1",
+    created_by_name: "Alex",
+    updated_at: null,
+    updated_by: null,
+    updated_by_name: "",
+    version: 1,
+    revisions: 0,
+    can_edit: false,
+  };
+  const when = (ts: string) => ts;
+  it("names the author and time", () => {
+    expect(noteByline(note, when)).toBe("Alex, T1");
+  });
+  it("names whoever changed it, unless it was the author", () => {
+    expect(noteByline({ ...note, updated_at: "T2", updated_by: "u1" }, when)).toBe("Alex, T1 (changed T2)");
+    expect(noteByline({ ...note, updated_at: "T2", updated_by: "u2", updated_by_name: "Sam" }, when)).toBe(
+      "Alex, T1 (changed by Sam T2)",
+    );
   });
 });

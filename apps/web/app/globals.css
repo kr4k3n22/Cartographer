@@ -127,5 +127,6 @@ ul.plain { list-style: none; padding: 0; margin: 0; }
 .traffic-graph .traffic-node.known { border-color: var(--accent); font-weight: 600; }
 
 /* Historical imports (M4) */
+.note-body { white-space: pre-wrap; overflow-wrap: anywhere; }
 pre.query { white-space: pre-wrap; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; padding: 8px; margin: 0; }
 .pair-new td:first-child { border-left: 3px solid var(--accent); }

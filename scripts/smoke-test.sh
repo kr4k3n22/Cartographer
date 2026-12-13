@@ -131,6 +131,16 @@ api POST "/workspaces/$ws/resolution/actions/$action/undo" | grep -q '"not_resto
 api GET "/workspaces/$ws/assets/$dup_a" | grep -q '"smoke-dup' || fail "merged asset not restored"
 echo "ok: duplicate proposed with evidence, merged, and merge undone"
 
+# Device notes: a note is written, edited with its history kept, and recorded in the audit log.
+asset_id="$(api GET "/workspaces/$ws/assets?q=smoke-host" | python3 -c 'import json,sys; print(json.load(sys.stdin)["items"][0]["id"])')" \
+  || fail "find smoke-host"
+note="$(api POST "/workspaces/$ws/assets/$asset_id/notes" '{"body":"Racked in cabinet 2"}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')" \
+  || fail "create note"
+api PATCH "/workspaces/$ws/notes/$note" '{"body":"Racked in cabinet 3","version":1}' | grep -q '"revisions":1' || fail "edit note"
+api GET "/workspaces/$ws/notes/$note/revisions" | grep -q 'cabinet 2' || fail "note history"
+api GET "/workspaces/$ws/audit?object_id=$note" | grep -q 'asset_note.updated' || fail "note audit"
+echo "ok: device note written, edited with history, and audited"
+
 # Live ingestion: a Sysmon source pushes a gzip batch through the web origin with its token.
 src="$(api POST "/workspaces/$ws/ingest-sources" '{"name":"Smoke Sysmon","kind":"sysmon"}')"
 ingest_token="$(printf '%s' "$src" | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')" || fail "create live source: $src"
@@ -203,6 +213,6 @@ api GET "/workspaces/$ws/evidence/$ev/content" | cmp -s - apps/api/tests/fixture
 echo "ok: data, session and audit trail persist across restart"
 
 [ "$(compose exec -T cartographer-postgres psql -U cartographer -d cartographer -qtAc \
-  "SELECT version_num FROM alembic_version")" = "0007_live_ingest" ] || fail "migrations not applied"
+  "SELECT version_num FROM alembic_version")" = "0008_asset_notes" ] || fail "migrations not applied"
 echo "ok: migrations at head"
 echo "smoke test passed"

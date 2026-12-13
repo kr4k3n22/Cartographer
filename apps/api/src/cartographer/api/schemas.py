@@ -944,3 +944,49 @@ class IngestBatchResult(Model):
     evidence_id: uuid.UUID
     duplicate: bool
     queued: bool
+
+
+# --- analyst notes on assets ------------------------------------------------------------------
+
+NoteBody = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20000)]
+
+
+class NoteCreate(Model):
+    body: NoteBody
+    pinned: bool = False
+
+
+class NoteUpdate(Model):
+    body: NoteBody | None = None
+    pinned: bool | None = None
+    version: int
+
+
+class NoteOut(Model):
+    """An analyst assertion: free text written by a person, shown with its author."""
+
+    id: uuid.UUID
+    asset_id: uuid.UUID
+    asset_name: str = ""
+    body: str
+    pinned: bool
+    created_at: datetime
+    created_by: uuid.UUID
+    created_by_name: str
+    updated_at: datetime | None
+    updated_by: uuid.UUID | None
+    updated_by_name: str = ""
+    version: int
+    revisions: int = 0
+    can_edit: bool = False
+
+
+class NoteRevisionOut(Model):
+    version: int
+    body: str
+    written_at: datetime
+    written_by: uuid.UUID
+    written_by_name: str
+    replaced_at: datetime
+    replaced_by: uuid.UUID
+    replaced_by_name: str

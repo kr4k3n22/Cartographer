@@ -123,6 +123,7 @@ _MOVED_KEYS = {
     "tags_added": "tags_added",
     "host_observations": "observations",
     "service_observations": "services",
+    "notes": "notes",
 }
 
 
