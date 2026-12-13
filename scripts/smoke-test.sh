@@ -175,6 +175,19 @@ api GET "/workspaces/$ws/notes/$note/revisions" | grep -q 'cabinet 2' || fail "n
 api GET "/workspaces/$ws/audit?object_id=$note" | grep -q 'asset_note.updated' || fail "note audit"
 echo "ok: device note written, edited with history, and audited"
 
+# Device profile and network overview come back for the asset and the baseline built above.
+api GET "/workspaces/$ws/assets/$asset_id/profile" | python3 -c '
+import json, sys
+p = json.load(sys.stdin)
+assert p["baseline"] is not None and isinstance(p["accounts"], list), p
+' || fail "device profile"
+api GET "/workspaces/$ws/baselines/$bl/summary" | python3 -c '
+import json, sys
+s = json.load(sys.stdin)
+assert s and all("top" in f for f in s.values()), s
+' || fail "baseline network overview"
+echo "ok: device profile and network overview"
+
 # Live ingestion: a Sysmon source pushes a gzip batch through the web origin with its token.
 src="$(api POST "/workspaces/$ws/ingest-sources" '{"name":"Smoke Sysmon","kind":"sysmon"}')"
 ingest_token="$(printf '%s' "$src" | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')" || fail "create live source: $src"
