@@ -131,6 +131,23 @@ api POST "/workspaces/$ws/resolution/actions/$action/undo" | grep -q '"not_resto
 api GET "/workspaces/$ws/assets/$dup_a" | grep -q '"smoke-dup' || fail "merged asset not restored"
 echo "ok: duplicate proposed with evidence, merged, and merge undone"
 
+# Baselines: learn one day of the imported traffic, then list what the next day added.
+bl="$(api POST "/workspaces/$ws/baselines" '{"name":"Smoke day one","train_start":"2025-12-12T00:00:00Z","train_end":"2025-12-13T00:00:00Z"}' \
+  | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')" || fail "create baseline"
+for _ in $(seq 1 30); do
+  st="$(api GET "/workspaces/$ws/baselines/$bl" | python3 -c 'import json,sys; print(json.load(sys.stdin)["status"])')"
+  [ "$st" = "ready" ] && break
+  [ "$st" = "failed" ] && fail "baseline failed: $(api GET "/workspaces/$ws/baselines/$bl")"
+  sleep 1
+done
+[ "$st" = "ready" ] || fail "baseline did not finish (status $st)"
+api GET "/workspaces/$ws/baselines/$bl/deviations?start=2025-12-13T00:00:00Z&end=2025-12-14T00:00:00Z" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+assert d["total"] > 0 and all(x["reason"] for x in d["items"]), d
+' || fail "baseline deviations"
+echo "ok: baseline computed by the worker and the next day compared with it"
+
 # Device notes: a note is written, edited with its history kept, and recorded in the audit log.
 asset_id="$(api GET "/workspaces/$ws/assets?q=smoke-host" | python3 -c 'import json,sys; print(json.load(sys.stdin)["items"][0]["id"])')" \
   || fail "find smoke-host"
@@ -213,6 +230,6 @@ api GET "/workspaces/$ws/evidence/$ev/content" | cmp -s - apps/api/tests/fixture
 echo "ok: data, session and audit trail persist across restart"
 
 [ "$(compose exec -T cartographer-postgres psql -U cartographer -d cartographer -qtAc \
-  "SELECT version_num FROM alembic_version")" = "0008_asset_notes" ] || fail "migrations not applied"
+  "SELECT version_num FROM alembic_version")" = "0009_baselines" ] || fail "migrations not applied"
 echo "ok: migrations at head"
 echo "smoke test passed"

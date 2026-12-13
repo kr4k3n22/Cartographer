@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_vali
 
 from cartographer.core.models import (
     AssessmentState,
+    BaselineStatus,
     Confidence,
     Criticality,
     Direction,
@@ -990,3 +991,99 @@ class NoteRevisionOut(Model):
     replaced_at: datetime
     replaced_by: uuid.UUID
     replaced_by_name: str
+
+
+# --- baselines --------------------------------------------------------------------------------
+
+
+class BaselineCreate(Model):
+    name: Name
+    description: Text = ""
+    train_start: datetime
+    train_end: datetime
+
+
+class BaselineOut(Model):
+    id: uuid.UUID
+    name: str
+    description: str
+    train_start: datetime
+    train_end: datetime
+    status: BaselineStatus
+    error: str
+    stats: dict[str, Any]
+    created_at: datetime
+    created_by: uuid.UUID
+    created_by_name: str = ""
+    computed_at: datetime | None
+
+
+class BaselineEntryOut(Model):
+    facet: str
+    subject: str
+    value: str
+    count: int
+    first_seen: datetime | None
+    last_seen: datetime | None
+
+
+class DeviationOut(Model):
+    """Something in the window that the baseline did not contain. That it is new is a fact
+    about the stored records; ``level`` and the peer-group note are heuristics."""
+
+    facet: str
+    subject: str
+    value: str
+    count: int
+    first_seen: datetime | None
+    last_seen: datetime | None
+    evidence_ids: list[uuid.UUID]
+    level: str
+    reason: str
+    peer_group: str
+    group_hosts: int
+    suppressed_by: uuid.UUID | None
+    asset_id: uuid.UUID | None = None
+    asset_name: str = ""
+
+
+class DeviationPage(Model):
+    baseline_id: uuid.UUID
+    start: datetime
+    end: datetime
+    items: list[DeviationOut]
+    total: int
+    offset: int
+    limit: int
+    suppressed: int
+    by_facet: dict[str, int]
+    truncated_facets: list[str]
+
+
+class BaselineComparison(Model):
+    a: BaselineOut
+    b: BaselineOut
+    added: list[BaselineEntryOut]
+    added_by_facet: dict[str, int]
+    dropped: list[BaselineEntryOut]
+    dropped_by_facet: dict[str, int]
+
+
+class SuppressionCreate(Model):
+    facet: Annotated[str, StringConstraints(min_length=1, max_length=32)]
+    subject: Annotated[str, StringConstraints(max_length=300)] = ""
+    value: Annotated[str, StringConstraints(max_length=500)] = ""
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+    expires_at: datetime | None = None
+
+
+class SuppressionOut(Model):
+    id: uuid.UUID
+    facet: str
+    subject: str
+    value: str
+    reason: str
+    created_at: datetime
+    created_by: uuid.UUID
+    created_by_name: str = ""
+    expires_at: datetime | None

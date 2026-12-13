@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   baseName,
   CONN_STATE,
+  deviationText,
+  hourOfWeek,
   endpointSummary,
   forwarderExamples,
   noteByline,
@@ -204,6 +206,26 @@ describe("note byline", () => {
     expect(noteByline({ ...note, updated_at: "T2", updated_by: "u1" }, when)).toBe("Alex, T1 (changed T2)");
     expect(noteByline({ ...note, updated_at: "T2", updated_by: "u2", updated_by_name: "Sam" }, when)).toBe(
       "Alex, T1 (changed by Sam T2)",
+    );
+  });
+});
+
+describe("baseline wording", () => {
+  it("turns hour-of-week numbers into days and hours", () => {
+    expect(hourOfWeek("0")).toBe("Mon 00:00 UTC");
+    expect(hourOfWeek("51")).toBe("Wed 03:00 UTC");
+    expect(hourOfWeek("167")).toBe("Sun 23:00 UTC");
+    expect(hourOfWeek("200")).toBe("200");
+  });
+  it("writes a deviation as a sentence", () => {
+    expect(deviationText({ facet: "port_out", subject: "10.0.0.1", value: "4444/tcp" })).toBe(
+      "10.0.0.1 used outbound port 4444/tcp",
+    );
+    expect(deviationText({ facet: "new_host", subject: "10.0.0.77", value: "" })).toBe(
+      "10.0.0.77 was not seen in training",
+    );
+    expect(deviationText({ facet: "hour", subject: "10.0.0.1", value: "51" })).toBe(
+      "10.0.0.1 was active at Wed 03:00 UTC",
     );
   });
 });

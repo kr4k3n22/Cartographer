@@ -3,6 +3,19 @@
 ## Unreleased
 
 ### Added
+- Baseline engine:
+  - Baselines learned from a training window: who each address talked to, outbound ports,
+    services it answered on, hour-of-week activity, DNS names, TLS server names and versions,
+    Kerberos services per account, computers per account, and processes that connected out per
+    computer. Peer-group profiles come from the asset types in the inventory.
+  - Computed by the worker as the requesting analyst and kept unchanged as a snapshot. Two
+    snapshots can be compared.
+  - Deviations: what a later window contains that the baseline does not, with counts, times and
+    evidence links. Each is labelled as inferred, with the rule that listed it and an attention
+    level; a port another member of the same peer group used in training is noted and ranked lower.
+  - Analysts can mark a difference as expected with a reason and an optional expiry; rules are
+    audited and can be shown or removed.
+  - Baselines tab, and ADR 0008.
 - Analyst notes on devices:
   - Any analyst can add notes to an asset from its panel. Each note shows who wrote it and when,
     and is labelled as an analyst assertion so it is never mistaken for observed or inferred data.

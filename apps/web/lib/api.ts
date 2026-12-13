@@ -946,3 +946,123 @@ export function noteByline(n: AssetNote, when: (ts: string) => string): string {
   const by = n.updated_by && n.updated_by !== n.created_by ? ` by ${n.updated_by_name || "unknown"}` : "";
   return `${first} (changed${by} ${when(n.updated_at)})`;
 }
+
+// --- baselines --------------------------------------------------------------------------------
+
+export type BaselineStatus = "queued" | "running" | "ready" | "failed";
+export type Level = "low" | "medium" | "high";
+
+export interface Baseline {
+  id: string;
+  name: string;
+  description: string;
+  train_start: string;
+  train_end: string;
+  status: BaselineStatus;
+  error: string;
+  stats: {
+    entries?: Record<string, number>;
+    addresses?: number;
+    peer_groups?: string[];
+    truncated_facets?: string[];
+    training_days?: number;
+  };
+  created_at: string;
+  created_by: string;
+  created_by_name: string;
+  computed_at: string | null;
+}
+
+export interface BaselineEntry {
+  facet: string;
+  subject: string;
+  value: string;
+  count: number;
+  first_seen: string | null;
+  last_seen: string | null;
+}
+
+export interface Deviation {
+  facet: string;
+  subject: string;
+  value: string;
+  count: number;
+  first_seen: string | null;
+  last_seen: string | null;
+  evidence_ids: string[];
+  level: Level;
+  reason: string;
+  peer_group: string;
+  group_hosts: number;
+  suppressed_by: string | null;
+  asset_id: string | null;
+  asset_name: string;
+}
+
+export interface DeviationPage {
+  baseline_id: string;
+  start: string;
+  end: string;
+  items: Deviation[];
+  total: number;
+  offset: number;
+  limit: number;
+  suppressed: number;
+  by_facet: Record<string, number>;
+  truncated_facets: string[];
+}
+
+export interface BaselineComparison {
+  a: Baseline;
+  b: Baseline;
+  added: BaselineEntry[];
+  added_by_facet: Record<string, number>;
+  dropped: BaselineEntry[];
+  dropped_by_facet: Record<string, number>;
+}
+
+export interface Suppression {
+  id: string;
+  facet: string;
+  subject: string;
+  value: string;
+  reason: string;
+  created_at: string;
+  created_by: string;
+  created_by_name: string;
+  expires_at: string | null;
+}
+
+/** Mirrors FACETS in core/baseline.py: whose behaviour it is, and what they did. */
+export const FACET_TEXT: Record<string, [string, string]> = {
+  new_host: ["address", "was not seen in training"],
+  peer_out: ["address", "talked to"],
+  port_out: ["address", "used outbound port"],
+  service_in: ["address", "answered on port"],
+  hour: ["address", "was active at"],
+  dns: ["address", "looked up"],
+  tls_sni: ["address", "opened TLS to server name"],
+  tls_version: ["address", "used TLS version"],
+  kerberos: ["account", "requested Kerberos tickets for"],
+  account_host: ["account", "ran processes on"],
+  process_port: ["computer", "had a process connect out"],
+  port_out_group: ["peer group", "used outbound port"],
+  service_in_group: ["peer group", "answered on port"],
+};
+
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+/** "Wed 03:00" for an hour-of-week value (Monday 00:00 UTC is 0). */
+export function hourOfWeek(value: string): string {
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 0 || n > 167) return value;
+  return `${DAYS[Math.floor(n / 24)]} ${String(n % 24).padStart(2, "0")}:00 UTC`;
+}
+
+/** One line for a deviation: "10.0.0.1 used outbound port 4444/tcp". */
+export function deviationText(d: Pick<Deviation, "facet" | "subject" | "value">): string {
+  const [, verb] = FACET_TEXT[d.facet] ?? ["", label(d.facet)];
+  if (d.facet === "new_host") return `${d.subject} ${verb}`;
+  const value = d.facet === "hour" ? hourOfWeek(d.value) : d.value;
+  return `${d.subject} ${verb} ${value}`;
+}

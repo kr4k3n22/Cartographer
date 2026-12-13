@@ -1,0 +1,590 @@
+"""Baselines: what normal looked like in a training window, and what differs from it later.
+
+A baseline is computed once from stored records (sessions, protocol events and endpoint events)
+and kept as rows of (facet, subject, value, count, first seen, last seen). Deviations are worked
+out on request by comparing another window with those rows. A deviation is a fact about the
+records (this value was not seen for this subject in the training window); the attention level
+and the peer-group context attached to it are heuristics and are labelled as such.
+"""
+
+import uuid
+from collections import defaultdict
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from sqlalchemy import (
+    ColumnElement,
+    Integer,
+    Select,
+    String,
+    and_,
+    cast,
+    exists,
+    extract,
+    func,
+    insert,
+    literal,
+    not_,
+    or_,
+    select,
+)
+from sqlalchemy.orm import Session, aliased
+
+from cartographer.core.models import (
+    Asset,
+    AssetIdentifier,
+    Baseline,
+    BaselineEntry,
+    BaselineStatus,
+    BaselineSuppression,
+    Conversation,
+    EndpointEvent,
+    EvidenceItem,
+    IdentifierKind,
+    ProtocolEvent,
+)
+
+# Facets, with the words the UI uses for them. "Subject" is whose behaviour it is.
+FACETS: dict[str, tuple[str, str]] = {
+    "peer_out": ("address", "talked to"),
+    "port_out": ("address", "used outbound port"),
+    "service_in": ("address", "answered on port"),
+    "hour": ("address", "was active at hour of week (UTC)"),
+    "dns": ("address", "looked up"),
+    "tls_sni": ("address", "opened TLS to server name"),
+    "tls_version": ("address", "used TLS version"),
+    "kerberos": ("account", "requested Kerberos tickets for"),
+    "account_host": ("account", "ran processes on"),
+    "process_port": ("computer", "had a process connect out"),
+    "port_out_group": ("peer group", "used outbound port"),
+    "service_in_group": ("peer group", "answered on port"),
+}
+HOST_FACETS = ("peer_out", "port_out", "service_in", "hour", "dns", "tls_sni", "tls_version")
+GROUP_OF = {"port_out": "port_out_group", "service_in": "service_in_group"}
+
+MAX_ENTRIES_PER_FACET = 200_000
+MAX_DEVIATIONS_PER_FACET = 5_000
+# Hour-of-week deviations need enough history to mean anything.
+MIN_HOUR_TRAINING = timedelta(days=7)
+MIN_HOUR_BASIS = 20
+ANSWERED_STATES_EXCLUDED = ("S0", "REJ", "RSTOS0", "SH", "SHR", "OTH")
+
+LEVEL = {"low": 0, "medium": 1, "high": 2}
+LEVEL_NAME = {v: k for k, v in LEVEL.items()}
+BASE_LEVEL = {
+    "new_host": "medium",
+    "peer_out": "low",
+    "port_out": "medium",
+    "service_in": "high",
+    "hour": "medium",
+    "dns": "low",
+    "tls_sni": "low",
+    "tls_version": "medium",
+    "kerberos": "medium",
+    "account_host": "medium",
+    "process_port": "medium",
+}
+
+
+@dataclass
+class Window:
+    start: datetime
+    end: datetime
+
+
+@dataclass
+class Deviation:
+    facet: str
+    subject: str
+    value: str
+    count: int
+    first_seen: datetime | None
+    last_seen: datetime | None
+    evidence_ids: list[uuid.UUID]
+    level: str
+    reason: str
+    peer_group: str = ""
+    group_hosts: int = 0
+    suppressed_by: uuid.UUID | None = None
+    extra: dict[str, Any] = field(default_factory=dict)
+
+
+# --- facet queries ------------------------------------------------------------------------------
+
+
+def _derived(workspace_id: uuid.UUID) -> Select[uuid.UUID]:
+    """Evidence derived from a parent that is itself imported as traffic, left out so the same
+    traffic is not counted twice (as on the Traffic tab)."""
+    child, parent = aliased(EvidenceItem), aliased(EvidenceItem)
+    return (
+        select(child.id)
+        .join(parent, parent.id == child.derived_from_id)
+        .where(
+            child.workspace_id == workspace_id,
+            or_(
+                exists(select(Conversation.id).where(Conversation.evidence_id == parent.id)),
+                exists(select(ProtocolEvent.id).where(ProtocolEvent.evidence_id == parent.id)),
+            ),
+        )
+    )
+
+
+def _port(port: Any, proto: Any) -> ColumnElement[str]:
+    return func.concat(cast(port, String), literal("/"), proto)
+
+
+def _facet_query(facet: str, ws: uuid.UUID, window: Window) -> Select[Any] | None:
+    """(subject, value, count, first_seen, last_seen, evidence ids) for one facet."""
+    conv_ok = and_(
+        Conversation.workspace_id == ws,
+        Conversation.ts >= window.start,
+        Conversation.ts < window.end,
+        Conversation.evidence_id.not_in(_derived(ws)),
+    )
+    ev_ok = and_(
+        ProtocolEvent.workspace_id == ws,
+        ProtocolEvent.ts >= window.start,
+        ProtocolEvent.ts < window.end,
+        ProtocolEvent.evidence_id.not_in(_derived(ws)),
+    )
+    end_ok = and_(
+        EndpointEvent.workspace_id == ws,
+        EndpointEvent.ts >= window.start,
+        EndpointEvent.ts < window.end,
+    )
+
+    def conv(subject: Any, value: Any, *extra: ColumnElement[bool]) -> Select[Any]:
+        return (
+            select(
+                subject.label("subject"),
+                value.label("value"),
+                func.sum(Conversation.record_count).label("n"),
+                func.min(Conversation.ts).label("first"),
+                func.max(func.coalesce(Conversation.last_ts, Conversation.ts)).label("last"),
+                func.array_agg(func.distinct(Conversation.evidence_id)).label("evidence"),
+            )
+            .where(conv_ok, *extra)
+            .group_by(subject, value)
+        )
+
+    def event(protocol: str, subject: Any, value: Any) -> Select[Any]:
+        return (
+            select(
+                subject.label("subject"),
+                value.label("value"),
+                func.count().label("n"),
+                func.min(ProtocolEvent.ts).label("first"),
+                func.max(ProtocolEvent.ts).label("last"),
+                func.array_agg(func.distinct(ProtocolEvent.evidence_id)).label("evidence"),
+            )
+            .where(ev_ok, ProtocolEvent.protocol == protocol, subject != "", value != "")
+            .group_by(subject, value)
+        )
+
+    def endpoint(subject: Any, value: Any, *extra: ColumnElement[bool]) -> Select[Any]:
+        return (
+            select(
+                subject.label("subject"),
+                value.label("value"),
+                func.count().label("n"),
+                func.min(EndpointEvent.ts).label("first"),
+                func.max(EndpointEvent.ts).label("last"),
+                func.array_agg(func.distinct(EndpointEvent.evidence_id)).label("evidence"),
+            )
+            .where(end_ok, subject != "", value != "", *extra)
+            .group_by(subject, value)
+        )
+
+    detail = ProtocolEvent.detail
+    if facet == "peer_out":
+        return conv(Conversation.orig_h, Conversation.resp_h)
+    if facet == "port_out":
+        return conv(Conversation.orig_h, _port(Conversation.resp_p, Conversation.proto))
+    if facet == "service_in":
+        return conv(
+            Conversation.resp_h,
+            _port(Conversation.resp_p, Conversation.proto),
+            Conversation.conn_state.not_in(ANSWERED_STATES_EXCLUDED),
+        )
+    if facet == "hour":
+        utc = func.timezone("UTC", Conversation.ts)
+        how = (extract("isodow", utc) - 1) * 24 + extract("hour", utc)
+        return conv(Conversation.orig_h, cast(cast(how, Integer), String))
+    if facet == "dns":
+        return event("dns", ProtocolEvent.orig_h, func.lower(detail["query"].astext))
+    if facet == "tls_sni":
+        return event("tls", ProtocolEvent.orig_h, func.lower(detail["server_name"].astext))
+    if facet == "tls_version":
+        return event("tls", ProtocolEvent.orig_h, detail["version"].astext)
+    if facet == "kerberos":
+        return event(
+            "kerberos",
+            func.lower(detail["client"].astext),
+            func.lower(detail["service"].astext),
+        )
+    if facet == "account_host":
+        return endpoint(func.lower(EndpointEvent.user_name), func.lower(EndpointEvent.computer))
+    if facet == "process_port":
+        image = func.lower(func.regexp_replace(EndpointEvent.image, r"^.*[\\/]", ""))
+        value = func.concat(
+            image, literal(" to port "), _port(EndpointEvent.resp_p, EndpointEvent.proto)
+        )
+        return endpoint(
+            func.lower(EndpointEvent.computer),
+            value,
+            EndpointEvent.kind == "network_connect",
+            EndpointEvent.resp_p.is_not(None),
+            func.coalesce(EndpointEvent.extra["initiated"].astext, "true") != "false",
+        )
+    return None
+
+
+def _rows(
+    db: Session, facet: str, ws: uuid.UUID, window: Window, cap: int
+) -> tuple[list[Any], bool]:
+    query = _facet_query(facet, ws, window)
+    if query is None:
+        return [], False
+    sub = query.subquery()
+    rows = db.execute(
+        select(sub).where(sub.c.subject.is_not(None), sub.c.value.is_not(None))
+        .order_by(sub.c.n.desc()).limit(cap + 1)
+    ).all()  # fmt: skip
+    return list(rows[:cap]), len(rows) > cap
+
+
+def peer_groups(db: Session, ws: uuid.UUID) -> dict[str, str]:
+    """Address -> peer group, from the current IP identifiers of inventory assets. The group is
+    the asset type an analyst recorded; addresses with no asset have no group."""
+    rows = db.execute(
+        select(AssetIdentifier.value, Asset.asset_type)
+        .join(Asset, Asset.id == AssetIdentifier.asset_id)
+        .where(
+            Asset.workspace_id == ws,
+            AssetIdentifier.kind.in_((IdentifierKind.IPV4, IdentifierKind.IPV6)),
+            AssetIdentifier.valid_to.is_(None),
+            Asset.asset_type != "unknown",
+        )
+    ).all()
+    groups: dict[str, set[str]] = defaultdict(set)
+    for ip, kind in rows:
+        groups[ip].add(kind)
+    # An address claimed by assets of two types has no single group.
+    return {ip: next(iter(kinds)) for ip, kinds in groups.items() if len(kinds) == 1}
+
+
+# --- computing a baseline ---------------------------------------------------------------------
+
+
+def compute(db: Session, baseline_id: uuid.UUID) -> Baseline:
+    """Fill a queued baseline's entries. The session must carry the creator's user id (RLS)."""
+    base = db.get(Baseline, baseline_id)
+    if base is None:
+        raise LookupError(f"Baseline {baseline_id} not found or not visible to this user.")
+    if base.status not in (BaselineStatus.QUEUED, BaselineStatus.FAILED):
+        return base
+    base.status = BaselineStatus.RUNNING
+    base.error = ""
+    db.commit()
+    try:
+        stats = _fill(db, base)
+    except Exception as exc:
+        db.rollback()
+        base = db.get(Baseline, baseline_id)
+        assert base is not None
+        base.status = BaselineStatus.FAILED
+        base.error = f"Computing the baseline failed: {type(exc).__name__}."
+        db.commit()
+        raise
+    base.stats = stats
+    base.status = BaselineStatus.READY
+    base.computed_at = datetime.now(UTC)
+    db.commit()
+    return base
+
+
+def _fill(db: Session, base: Baseline) -> dict[str, Any]:
+    ws = base.workspace_id
+    window = Window(base.train_start, base.train_end)
+    db.query(BaselineEntry).filter(BaselineEntry.baseline_id == base.id).delete()
+    counts: dict[str, int] = {}
+    truncated: list[str] = []
+    subjects: set[str] = set()
+    host_values: dict[str, dict[str, set[str]]] = {f: defaultdict(set) for f in GROUP_OF}
+    for facet in FACETS:
+        if facet in GROUP_OF.values():
+            continue
+        rows, cut = _rows(db, facet, ws, window, MAX_ENTRIES_PER_FACET)
+        if cut:
+            truncated.append(facet)
+        batch = []
+        for r in rows:
+            subject, value = str(r.subject)[:300], str(r.value)[:500]
+            batch.append(
+                {
+                    "workspace_id": ws,
+                    "baseline_id": base.id,
+                    "facet": facet,
+                    "subject": subject,
+                    "value": value,
+                    "count": int(r.n),
+                    "first_seen": r.first,
+                    "last_seen": r.last,
+                }
+            )
+            if facet in HOST_FACETS:
+                subjects.add(subject)
+            if facet in GROUP_OF:
+                host_values[facet][subject].add(value)
+        _insert(db, batch)
+        counts[facet] = len(batch)
+
+    groups = peer_groups(db, ws)
+    for facet, group_facet in GROUP_OF.items():
+        members: dict[tuple[str, str], int] = defaultdict(int)
+        for host, values in host_values[facet].items():
+            group = groups.get(host)
+            if group is None:
+                continue
+            for value in values:
+                members[(group, value)] += 1
+        batch = [
+            {
+                "workspace_id": ws,
+                "baseline_id": base.id,
+                "facet": group_facet,
+                "subject": group,
+                "value": value,
+                "count": n,
+                "first_seen": None,
+                "last_seen": None,
+            }
+            for (group, value), n in members.items()
+        ]
+        _insert(db, batch)
+        counts[group_facet] = len(batch)
+
+    return {
+        "entries": counts,
+        "addresses": len(subjects),
+        "peer_groups": sorted(set(groups.values())),
+        "truncated_facets": truncated,
+        "training_days": round((base.train_end - base.train_start).total_seconds() / 86400, 2),
+    }
+
+
+def _insert(db: Session, rows: list[dict[str, Any]]) -> None:
+    for i in range(0, len(rows), 5000):
+        db.execute(insert(BaselineEntry), rows[i : i + 5000])
+
+
+# --- deviations ---------------------------------------------------------------------------------
+
+
+def _known(db: Session, baseline_id: uuid.UUID, facets: Iterable[str]) -> set[str]:
+    return set(
+        db.scalars(
+            select(BaselineEntry.subject)
+            .where(BaselineEntry.baseline_id == baseline_id, BaselineEntry.facet.in_(list(facets)))
+            .distinct()
+        )
+    )
+
+
+def _suppressions(db: Session, ws: uuid.UUID, now: datetime) -> list[BaselineSuppression]:
+    return list(
+        db.scalars(
+            select(BaselineSuppression).where(
+                BaselineSuppression.workspace_id == ws,
+                or_(BaselineSuppression.expires_at.is_(None), BaselineSuppression.expires_at > now),
+            )
+        )
+    )
+
+
+def _suppressed_by(dev: Deviation, rules: list[BaselineSuppression]) -> uuid.UUID | None:
+    for rule in rules:
+        if rule.facet != dev.facet:
+            continue
+        if rule.subject and rule.subject != dev.subject:
+            continue
+        if rule.value and rule.value != dev.value:
+            continue
+        return rule.id
+    return None
+
+
+def deviations(
+    db: Session,
+    base: Baseline,
+    window: Window,
+    *,
+    facets: Iterable[str] | None = None,
+    subject: str | None = None,
+) -> tuple[list[Deviation], dict[str, Any]]:
+    """Everything in the window that the baseline did not contain, one row per (facet, subject,
+    value). Suppressed rows are included and marked."""
+    ws = base.workspace_id
+    wanted = [f for f in (facets or BASE_LEVEL) if f in FACETS or f == "new_host"]
+    known_hosts = _known(db, base.id, ("peer_out", "service_in", "port_out"))
+    groups = peer_groups(db, ws)
+    training = base.train_end - base.train_start
+    hour_basis: dict[str, int] = {}
+    if "hour" in wanted:
+        hour_basis = {
+            r[0]: int(r[1])
+            for r in db.execute(
+                select(BaselineEntry.subject, func.sum(BaselineEntry.count))
+                .where(BaselineEntry.baseline_id == base.id, BaselineEntry.facet == "hour")
+                .group_by(BaselineEntry.subject)
+            ).all()
+        }
+    out: list[Deviation] = []
+    truncated: list[str] = []
+    new_hosts: dict[str, Deviation] = {}
+    for facet in [f for f in FACETS if f not in GROUP_OF.values()]:
+        conversation_facet = facet in ("peer_out", "port_out", "service_in", "hour")
+        if facet not in wanted and not (conversation_facet and "new_host" in wanted):
+            continue
+        query = _facet_query(facet, ws, window)
+        assert query is not None
+        sub = query.subquery()
+        entry = aliased(BaselineEntry)
+        stmt = select(sub).where(
+            sub.c.subject.is_not(None),
+            sub.c.value.is_not(None),
+            not_(
+                exists(
+                    select(entry.id).where(
+                        entry.baseline_id == base.id,
+                        entry.facet == facet,
+                        entry.subject == func.left(sub.c.subject, 300),
+                        entry.value == func.left(sub.c.value, 500),
+                    )
+                )
+            ),
+        )
+        if subject is not None:
+            stmt = stmt.where(sub.c.subject == subject)
+        rows = db.execute(stmt.order_by(sub.c.n.desc()).limit(MAX_DEVIATIONS_PER_FACET + 1)).all()
+        if len(rows) > MAX_DEVIATIONS_PER_FACET:
+            truncated.append(facet)
+            rows = rows[:MAX_DEVIATIONS_PER_FACET]
+        group_values: dict[tuple[str, str], int] = {}
+        if facet in GROUP_OF:
+            group_values = {
+                (r[0], r[1]): int(r[2])
+                for r in db.execute(
+                    select(BaselineEntry.subject, BaselineEntry.value, BaselineEntry.count).where(
+                        BaselineEntry.baseline_id == base.id,
+                        BaselineEntry.facet == GROUP_OF[facet],
+                    )
+                ).all()
+            }
+        for r in rows:
+            subj, value = str(r.subject)[:300], str(r.value)[:500]
+            evidence = [e for e in (r.evidence or []) if e is not None][:5]
+            if conversation_facet and subj not in known_hosts:
+                # Not in the baseline at all: one row for the address, not one per value.
+                if "new_host" in wanted and facet in ("peer_out", "service_in"):
+                    dev = new_hosts.get(subj)
+                    if dev is None:
+                        dev = new_hosts[subj] = Deviation(
+                            facet="new_host",
+                            subject=subj,
+                            value="",
+                            count=0,
+                            first_seen=r.first,
+                            last_seen=r.last,
+                            evidence_ids=[],
+                            level=BASE_LEVEL["new_host"],
+                            reason="This address had no sessions in the training window.",
+                            peer_group=groups.get(subj, ""),
+                        )
+                    dev.count += int(r.n)
+                    dev.first_seen = min(filter(None, [dev.first_seen, r.first]), default=None)
+                    dev.last_seen = max(filter(None, [dev.last_seen, r.last]), default=None)
+                    dev.evidence_ids = list(dict.fromkeys([*dev.evidence_ids, *evidence]))[:5]
+                continue
+            if facet not in wanted:
+                continue
+            level = LEVEL[BASE_LEVEL[facet]]
+            reason = f"Not seen for this {FACETS[facet][0]} in the training window."
+            group = groups.get(subj, "") if FACETS[facet][0] == "address" else ""
+            hosts = 0
+            if facet == "hour":
+                basis = hour_basis.get(subj, 0)
+                if training < MIN_HOUR_TRAINING or basis < MIN_HOUR_BASIS:
+                    continue
+                reason = (
+                    f"No sessions started in this hour of the week during training "
+                    f"({basis} sessions in other hours)."
+                )
+            if facet in GROUP_OF and group:
+                hosts = group_values.get((group, value), 0)
+                if hosts:
+                    level = max(0, level - 1)
+                    reason += f" Other {group} assets did this in training ({hosts})."
+            out.append(
+                Deviation(
+                    facet=facet,
+                    subject=subj,
+                    value=value,
+                    count=int(r.n),
+                    first_seen=r.first,
+                    last_seen=r.last,
+                    evidence_ids=evidence,
+                    level=LEVEL_NAME[level],
+                    reason=reason,
+                    peer_group=group,
+                    group_hosts=hosts,
+                )
+            )
+    out = list(new_hosts.values()) + out
+    rules = _suppressions(db, ws, datetime.now(UTC))
+    for dev in out:
+        dev.suppressed_by = _suppressed_by(dev, rules)
+    out.sort(key=lambda d: (-LEVEL[d.level], d.first_seen or datetime.max.replace(tzinfo=UTC)))
+    return out, {"truncated_facets": truncated}
+
+
+# --- comparing two baselines -----------------------------------------------------------------
+
+
+def compare(db: Session, a: Baseline, b: Baseline, limit: int = 500) -> dict[str, Any]:
+    """Entries in B and not in A (added) and in A and not in B (dropped), per facet."""
+
+    def only(x: Baseline, y: Baseline) -> tuple[list[Any], dict[str, int]]:
+        other = aliased(BaselineEntry)
+        missing = not_(
+            exists(
+                select(other.id).where(
+                    other.baseline_id == y.id,
+                    other.facet == BaselineEntry.facet,
+                    other.subject == BaselineEntry.subject,
+                    other.value == BaselineEntry.value,
+                )
+            )
+        )
+        base_q = select(BaselineEntry).where(BaselineEntry.baseline_id == x.id, missing)
+        per_facet = {
+            r[0]: int(r[1])
+            for r in db.execute(
+                select(BaselineEntry.facet, func.count())
+                .where(BaselineEntry.baseline_id == x.id, missing)
+                .group_by(BaselineEntry.facet)
+            ).all()
+        }
+        items = list(db.scalars(base_q.order_by(BaselineEntry.count.desc()).limit(limit)))
+        return items, per_facet
+
+    added, added_counts = only(b, a)
+    dropped, dropped_counts = only(a, b)
+    return {
+        "added": added,
+        "added_by_facet": added_counts,
+        "dropped": dropped,
+        "dropped_by_facet": dropped_counts,
+    }
