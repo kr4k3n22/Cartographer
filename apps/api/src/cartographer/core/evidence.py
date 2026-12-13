@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from cartographer.core.models import EvidenceFormat
+from cartographer.core.parsers import flow_csv, zeek_log
 from cartographer.core.settings import get_settings
 
 SNIFF_BYTES = 8192
@@ -165,6 +166,8 @@ def detect_format(head: bytes, filename: str) -> EvidenceFormat:
     """Guess the format from content, not the file name alone."""
     if head[:4] in PCAP_MAGIC:
         return EvidenceFormat.PCAP
+    if zeek_log.sniff(head):
+        return EvidenceFormat.ZEEK_LOG
     text = head.lstrip(b"\xef\xbb\xbf").lstrip()
     if text.startswith(b"<?xml") or text.startswith(b"<"):
         if b"<nmaprun" in head:
@@ -174,6 +177,8 @@ def detect_format(head: bytes, filename: str) -> EvidenceFormat:
         first_line = text.decode("utf-8").splitlines()[0] if text else ""
     except UnicodeDecodeError:
         return EvidenceFormat.UNKNOWN
+    if flow_csv.detect(flow_csv.header_of(text)):
+        return EvidenceFormat.FLOW_CSV
     columns = [c.strip().strip('"').lower() for c in first_line.split(",")]
     if "name" in columns and len(columns) >= 2:
         return EvidenceFormat.INVENTORY_CSV

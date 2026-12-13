@@ -125,3 +125,7 @@ ul.plain { list-style: none; padding: 0; margin: 0; }
 .traffic-graph { height: 560px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); margin-top: 8px; }
 .traffic-graph .traffic-node { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; white-space: pre-line; width: auto; min-width: 120px; }
 .traffic-graph .traffic-node.known { border-color: var(--accent); font-weight: 600; }
+
+/* Historical imports (M4) */
+pre.query { white-space: pre-wrap; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; padding: 8px; margin: 0; }
+.pair-new td:first-child { border-left: 3px solid var(--accent); }

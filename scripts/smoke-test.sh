@@ -86,6 +86,31 @@ assert s["events_by_protocol"] == {"dns": 1, "http": 1, "tls": 1}, s
 ' || fail "unexpected traffic summary: $summary"
 echo "ok: packet capture reconstructed by Zeek (4 sessions, DNS, HTTP and TLS events)"
 
+# Historical imports: a Zeek conn.log and a Splunk tstats export, then a two-window comparison.
+wait_job() {
+  for _ in $(seq 1 30); do
+    st="$(api GET "/workspaces/$ws/evidence/$1" | python3 -c 'import json,sys; j=json.load(sys.stdin)["latest_job"]; print(j["status"] if j else "none")')"
+    [ "$st" = "succeeded" ] && return 0
+    [ "$st" = "failed" ] && fail "import of $1 failed: $(api GET "/workspaces/$ws/evidence/$1")"
+    sleep 1
+  done
+  fail "import of $1 did not finish (status $st)"
+}
+zl="$(upload apps/api/tests/fixtures/zeek_conn.log | python3 -c 'import json,sys; print(json.load(sys.stdin)["evidence"]["id"])')" \
+  || fail "zeek log upload"
+wait_job "$zl"
+sp="$(upload apps/api/tests/fixtures/splunk_tstats_pairs.csv | python3 -c 'import json,sys; e=json.load(sys.stdin)["evidence"]; assert e["detected_format"]=="flow_csv", e; print(e["id"])')" \
+  || fail "flow csv upload"
+wait_job "$sp"
+cmp_out="$(api GET "/workspaces/$ws/traffic/compare?a_start=2025-12-12T00:00:00Z&a_end=2025-12-13T00:00:00Z&b_start=2025-12-13T00:00:00Z&b_end=2025-12-14T00:00:00Z&evidence_id=$sp")"
+printf '%s' "$cmp_out" | python3 -c '
+import json, sys
+c = json.load(sys.stdin)
+assert c["new_in_b"]["total"] == 1 and c["not_seen_in_b"]["total"] == 1, c
+assert c["changed"]["items"][0]["b_records"] == 40, c
+' || fail "unexpected window comparison: $cmp_out"
+echo "ok: Zeek log and Splunk export imported; time windows compared"
+
 # A 25 MB file goes up in chunks (the web server buffers single bodies) and must arrive intact.
 big="$(mktemp)"
 head -c 26214400 /dev/urandom > "$big"
@@ -132,6 +157,6 @@ api GET "/workspaces/$ws/evidence/$ev/content" | cmp -s - apps/api/tests/fixture
 echo "ok: data, session and audit trail persist across restart"
 
 [ "$(compose exec -T cartographer-postgres psql -U cartographer -d cartographer -qtAc \
-  "SELECT version_num FROM alembic_version")" = "0004_m3_packets" ] || fail "migrations not applied"
+  "SELECT version_num FROM alembic_version")" = "0005_m4_history" ] || fail "migrations not applied"
 echo "ok: migrations at head"
 echo "smoke test passed"

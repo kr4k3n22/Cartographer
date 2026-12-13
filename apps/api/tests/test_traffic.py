@@ -179,6 +179,9 @@ def test_traffic_is_workspace_scoped(
     other = other_admin.post("/api/v1/workspaces", json={"name": "Other"}).json()["id"]
     assert other_admin.get(f"/api/v1/workspaces/{other}/traffic/summary").json() == {
         "conversations": 0,
+        "rows": 0,
+        "excluded_records": 0,
+        "sources": [],
         "hosts": 0,
         "bytes": 0,
         "first_seen": None,

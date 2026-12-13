@@ -32,6 +32,9 @@ acknowledgment, and fixes for confirmed issues are released with a note in CHANG
 - Packet captures are analysed by unmodified Zeek in a separate container with no database
   credentials, read-only access to evidence, no network route out, and time and memory limits.
   The worker sends it only a hash. Values Zeek reports are length-capped and shown as text.
+- Zeek logs and flow CSVs are read as text with line, row and decompressed-size limits; gzip
+  input is capped at 8 GiB decompressed. The Splunk export queries are text for analysts to run
+  themselves; Cartographer never connects to Splunk or any other log platform.
 - There is no TLS termination in the stack yet. Keep it bound to 127.0.0.1, or put it behind your
   own TLS reverse proxy and set `CARTOGRAPHER_COOKIE_SECURE=true`. Single sign-on and MFA are not
   implemented.

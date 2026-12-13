@@ -1,0 +1,13 @@
+#separator \x09
+#set_separator	,
+#empty_field	(empty)
+#unset_field	-
+#path	conn
+#open	2025-12-12-12-00-00
+#fields	ts	uid	id.orig_h	id.orig_p	id.resp_h	id.resp_p	proto	service	duration	orig_bytes	resp_bytes	conn_state	local_orig	local_resp	orig_pkts	resp_pkts	tunnel_parents
+#types	time	string	addr	port	addr	port	enum	string	interval	count	count	string	bool	bool	count	count	set[string]
+1765540800.000000	C1	10.1.0.5	50000	10.1.0.10	445	tcp	smb	0.5	100	2000	SF	T	T	5	6	(empty)
+1765540900.000000	C2	10.1.0.5	50001	10.1.0.11	22	tcp	-	-	0	0	S0	T	T	1	0	(empty)
+1765540950.000000	C3	10.1.0.6	50002	203.0.113.9	443	tcp	ssl	1.0	500	9000	SF	T	F	10	12	Ca,Cb
+this line has the wrong number of fields
+#close	2025-12-12-13-00-00

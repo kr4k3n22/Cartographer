@@ -296,7 +296,7 @@ export function label(value: string): string {
 
 // --- evidence and imports (M2) ----------------------------------------------------------------
 
-export type EvidenceFormat = "nmap_xml" | "inventory_csv" | "pcap" | "unknown";
+export type EvidenceFormat = "nmap_xml" | "inventory_csv" | "pcap" | "zeek_log" | "flow_csv" | "unknown";
 export type JobStatus = "queued" | "running" | "succeeded" | "failed";
 export type ReviewState = "pending" | "accepted" | "rejected";
 
@@ -305,6 +305,7 @@ export interface ImportJob {
   evidence_id: string;
   parser: EvidenceFormat;
   parser_version: string;
+  options: { profile?: string; profile_name?: string; mapping?: Record<string, string | string[]> };
   status: JobStatus;
   stats: Record<string, unknown>;
   warnings: string[];
@@ -324,6 +325,7 @@ export interface Evidence {
   source_description: string;
   collected_at: string | null;
   investigation_id: string | null;
+  derived_from_id: string | null;
   uploaded_at: string;
   uploaded_by: string;
   uploaded_by_name: string;
@@ -379,6 +381,8 @@ export const FORMAT_LABEL: Record<EvidenceFormat, string> = {
   nmap_xml: "Nmap XML",
   inventory_csv: "Inventory CSV",
   pcap: "Packet capture",
+  zeek_log: "Zeek log",
+  flow_csv: "Flow CSV",
   unknown: "Not recognized",
 };
 
@@ -421,6 +425,8 @@ export interface Conversation {
   history: string;
   orig_l2: string;
   resp_l2: string;
+  record_count: number;
+  last_ts: string | null;
 }
 
 export interface ProtocolEvent {
@@ -443,6 +449,7 @@ export interface ConversationDetail {
     evidence_id: string;
     filename: string;
     sha256: string;
+    is_capture: boolean;
     bpf_filter: string;
     display_filter: string;
     start: string;
@@ -477,8 +484,22 @@ export interface TrafficHost {
   asset_name: string;
 }
 
+export interface TrafficSource {
+  evidence_id: string;
+  filename: string;
+  format: EvidenceFormat;
+  records: number;
+  rows: number;
+  first_seen: string | null;
+  last_seen: string | null;
+  derived_from_id: string | null;
+}
+
 export interface TrafficSummary {
   conversations: number;
+  rows: number;
+  excluded_records: number;
+  sources: TrafficSource[];
   hosts: number;
   bytes: number;
   first_seen: string | null;
@@ -503,3 +524,87 @@ export const CONN_STATE: Record<string, string> = {
   SHR: "responder SYN-ACK then FIN",
   OTH: "midstream, no handshake seen",
 };
+
+// --- historical imports (M4) ------------------------------------------------------------------
+
+/** Formats whose records land in the traffic tables. */
+export const TRAFFIC_FORMATS: EvidenceFormat[] = ["pcap", "zeek_log", "flow_csv"];
+/** Formats that are CSV text and can be imported as flows with a chosen mapping. */
+export const CSV_FORMATS: EvidenceFormat[] = ["inventory_csv", "flow_csv", "unknown"];
+
+export interface ImportProfile {
+  id: string;
+  name: string;
+  description: string;
+  builtin: boolean;
+  mapping: Record<string, string[]>;
+}
+
+export interface ImportTemplate {
+  id: string;
+  title: string;
+  source: string;
+  purpose: string;
+  query: string;
+  profile: string;
+  notes: string;
+}
+
+export interface CsvColumns {
+  columns: string[];
+  detected_profile: string | null;
+  fields: Record<string, string>;
+  required: string[];
+}
+
+export interface WindowSummary {
+  start: string;
+  end: string;
+  records: number;
+  pairs: number;
+  bytes: number;
+  sources: TrafficSource[];
+}
+
+export interface PairChange {
+  orig_h: string;
+  resp_h: string;
+  proto: string;
+  resp_p: number;
+  service: string;
+  a_records: number;
+  b_records: number;
+  a_bytes: number;
+  b_bytes: number;
+  a_first: string | null;
+  a_last: string | null;
+  b_first: string | null;
+  b_last: string | null;
+}
+
+export interface TrafficComparison {
+  a: WindowSummary;
+  b: WindowSummary;
+  new_in_b: { total: number; items: PairChange[] };
+  not_seen_in_b: { total: number; items: PairChange[] };
+  changed: { total: number; items: PairChange[] };
+  unchanged: number;
+  truncated: boolean;
+}
+
+/** A datetime-local input value read as UTC, as an ISO string the API accepts. */
+export function utcFromInput(value: string): string {
+  if (!value) return "";
+  return `${value.length === 16 ? `${value}:00` : value}Z`;
+}
+
+/** Which column each field would read under a profile, or null when a required one is missing. */
+export function resolveProfile(columns: string[], profile: ImportProfile, required: string[]): Record<string, string> | null {
+  const lower = columns.map((c) => c.trim().toLowerCase());
+  const out: Record<string, string> = {};
+  for (const [field, candidates] of Object.entries(profile.mapping)) {
+    const hit = candidates.find((c) => lower.includes(c.trim().toLowerCase()));
+    if (hit) out[field] = columns[lower.indexOf(hit.trim().toLowerCase())] ?? hit;
+  }
+  return required.every((f) => f in out) ? out : null;
+}

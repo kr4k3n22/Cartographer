@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { CONN_STATE, FORMAT_LABEL, formatBytes, serviceText, type ServiceObservation } from "./api";
+import {
+  CONN_STATE,
+  FORMAT_LABEL,
+  formatBytes,
+  resolveProfile,
+  serviceText,
+  utcFromInput,
+  type ImportProfile,
+  type ServiceObservation,
+} from "./api";
 
 const svc = (over: Partial<ServiceObservation>): ServiceObservation => ({
   id: "s",
@@ -42,5 +51,34 @@ describe("packet capture labels", () => {
     }
     expect(CONN_STATE.REJ).toBe("rejected");
     expect(FORMAT_LABEL.pcap).toBe("Packet capture");
+  });
+});
+
+const cim: ImportProfile = {
+  id: "splunk_cim_traffic",
+  name: "CIM",
+  description: "",
+  builtin: true,
+  mapping: { ts: ["firstTime", "_time"], src_ip: ["src_ip", "src"], dst_ip: ["dest_ip", "dest"], count: ["count"] },
+};
+
+describe("resolveProfile", () => {
+  it("matches column names without regard to case and keeps the file's spelling", () => {
+    expect(resolveProfile(["FirstTime", "src", "DEST_IP", "count"], cim, ["ts", "src_ip", "dst_ip"])).toEqual({
+      ts: "FirstTime",
+      src_ip: "src",
+      dst_ip: "DEST_IP",
+      count: "count",
+    });
+  });
+  it("returns null when a required field has no column", () => {
+    expect(resolveProfile(["_time", "src"], cim, ["ts", "src_ip", "dst_ip"])).toBeNull();
+  });
+});
+
+describe("utcFromInput", () => {
+  it("reads a datetime-local value as UTC", () => {
+    expect(utcFromInput("2025-12-12T08:30")).toBe("2025-12-12T08:30:00Z");
+    expect(utcFromInput("")).toBe("");
   });
 });
