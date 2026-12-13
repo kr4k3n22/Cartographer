@@ -9,19 +9,12 @@ import { api, type Workspace } from "@/lib/api";
 import { RequireSession } from "@/lib/session";
 import { WorkspaceContext } from "@/lib/workspace";
 
-const TABS = [
-  ["", "Network map"],
-  ["/assets", "Assets"],
-  ["/segments", "Segments"],
-  ["/evidence", "Evidence"],
-  ["/review", "Review"],
-  ["/resolution", "Resolution"],
-  ["/traffic", "Traffic"],
-  ["/sources", "Live sources"],
-  ["/baselines", "Baselines"],
-  ["/detections", "Detections"],
-  ["/members", "Members"],
-  ["/audit", "Audit log"],
+const SECTIONS = [
+  ["Map", [["", "Network map"], ["/assets", "Assets"], ["/segments", "Segments"]]],
+  ["Collect", [["/evidence", "Evidence"], ["/traffic", "Traffic"], ["/sources", "Live sources"]]],
+  ["Review", [["/review", "Review"], ["/resolution", "Resolution"]]],
+  ["Analyze", [["/baselines", "Baselines"], ["/detections", "Detections"]]],
+  ["Workspace", [["/members", "Members"], ["/audit", "Audit log"]]],
 ] as const;
 
 function Shell({ children }: { children: ReactNode }) {
@@ -35,18 +28,33 @@ function Shell({ children }: { children: ReactNode }) {
   return (
     <>
       <TopBar>
-        <strong>{ws.data?.name ?? "…"}</strong>
+        <span className="muted" aria-hidden="true">/</span>
+        <span className="ws-name">{ws.data?.name ?? "…"}</span>
         {ws.data?.handling_marking && <span className="badge">{ws.data.handling_marking}</span>}
-        <nav className="tabs" aria-label="Workspace sections">
-          {TABS.map(([suffix, text]) => (
-            <Link key={suffix} href={base + suffix} className={pathname === base + suffix ? "active" : ""}>
-              {text}
-            </Link>
+      </TopBar>
+      <div className="shell">
+        <nav className="sidenav" aria-label="Workspace sections">
+          {SECTIONS.map(([heading, links]) => (
+            <div key={heading}>
+              <h4>{heading}</h4>
+              {links.map(([suffix, text]) => (
+                <Link
+                  key={suffix}
+                  href={base + suffix}
+                  className={pathname === base + suffix ? "active" : ""}
+                  aria-current={pathname === base + suffix ? "page" : undefined}
+                >
+                  {text}
+                </Link>
+              ))}
+            </div>
           ))}
         </nav>
-      </TopBar>
-      {ws.error && <p className="pad error">{ws.error.message}</p>}
-      {ws.data && <WorkspaceContext.Provider value={ws.data}>{children}</WorkspaceContext.Provider>}
+        <div className="content">
+          {ws.error && <p className="pad error">{ws.error.message}</p>}
+          {ws.data && <WorkspaceContext.Provider value={ws.data}>{children}</WorkspaceContext.Provider>}
+        </div>
+      </div>
     </>
   );
 }

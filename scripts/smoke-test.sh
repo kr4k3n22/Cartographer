@@ -36,6 +36,13 @@ echo "ok: stack ready"
 curl -s --noproxy '*' "$base/status" | grep -q "Service status" || fail "web status page"
 echo "ok: web serves status page"
 
+page="$(curl -s --noproxy '*' "$base/login")"
+for t in harbor graphite evergreen ember lagoon dusk sandstone glacier rosewood contrast; do
+  printf '%s' "$page" | grep -qF "[data-theme=\"$t\"][data-mode=\"dark\"]" || fail "theme $t missing from page"
+done
+printf '%s' "$page" | grep -Eq 'https?://[^"]*\.(css|woff2?)' && fail "page references an external stylesheet or font"
+echo "ok: all ten themes served inline, no external styles or fonts"
+
 # First run: the migrate job prints a one-time setup token; use it to create the administrator.
 token="$(compose logs cartographer-migrate 2>/dev/null | grep -o 'valid 24 hours): [A-Za-z0-9_-]*' | tail -1 | awk '{print $NF}')"
 [ -n "$token" ] || fail "migrate job did not print a setup token"

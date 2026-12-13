@@ -3,6 +3,16 @@
 ## Unreleased
 
 ### Added
+- Interface overhaul and themes:
+  - Workspace sections moved from a row of tabs to a grouped side navigation (Map, Collect,
+    Review, Analyze, Workspace), with a slimmer top bar showing the workspace name.
+  - Ten color themes (Harbor, Graphite, Evergreen, Ember, Lagoon, Dusk, Sandstone, Glacier,
+    Rosewood, High contrast), each with a light and a dark palette, and a mode switch for System,
+    Light or Dark. Pick them from "Appearance" in the top bar or on the account page.
+  - The choice is kept in the browser's local storage and applied before the page paints. It
+    is not stored on the server or audited, because it changes only colors.
+  - Every palette is checked in unit tests for WCAG AA contrast (body text at 7:1 or better).
+  - Restyled tables, cards, forms, badges, page tabs and the map controls to follow the theme.
 - Server role inference:
   - For each asset, a server score and ranked role candidates (web, database, domain
     controller, DNS, DHCP, file, mail, VoIP call control, time, proxy, printing, log collection,

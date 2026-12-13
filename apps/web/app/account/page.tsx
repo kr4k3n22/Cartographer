@@ -2,6 +2,7 @@
 
 import { useMutation } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
+import { AppearancePicker } from "@/components/AppearanceMenu";
 import { TopBar } from "@/components/TopBar";
 import { api } from "@/lib/api";
 import { RequireSession, useSession } from "@/lib/session";
@@ -40,6 +41,13 @@ function Account() {
           Signed in as <strong>{me.user.username}</strong> ({me.user.display_name})
           {me.user.is_system_admin ? ", system administrator" : ""}.
         </p>
+        <h2>Appearance</h2>
+        <div className="card" style={{ maxWidth: 420 }}>
+          <AppearancePicker />
+          <p className="muted small" style={{ margin: "10px 0 0" }}>
+            Saved in this browser only. Themes change colors, nothing else.
+          </p>
+        </div>
         <h2>Change password</h2>
         <form className="card stack" style={{ maxWidth: 420 }} onSubmit={submit}>
           <label className="field">Current password
