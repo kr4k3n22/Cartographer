@@ -1,4 +1,4 @@
-"""First-run setup, sign-in, sign-out and password change."""
+"""First-run setup, sign-in, sign-out, password change and display preferences."""
 
 from datetime import UTC, datetime, timedelta
 
@@ -10,6 +10,7 @@ from cartographer.api.schemas import (
     LoginRequest,
     Me,
     PasswordChange,
+    PreferencesUpdate,
     SetupRequest,
     SetupStatus,
     UserOut,
@@ -166,6 +167,31 @@ def logout(actor: CurrentActor, response: Response, db: Db) -> None:
 @router.get("/auth/me", response_model=Me)
 def me(actor: CurrentActor) -> Me:
     return Me(user=UserOut.model_validate(actor.user), csrf_token=actor.session.csrf_token)
+
+
+@router.put("/auth/me/preferences", response_model=UserOut)
+def set_preferences(body: PreferencesUpdate, actor: CurrentActor, db: Db) -> UserOut:
+    """Save display preferences on the account, so they follow the user between browsers.
+
+    Only the time zone the web UI shows times in, for now. Data stays in UTC."""
+    user = db.get(User, actor.id)
+    assert user is not None
+    if user.time_zone != body.time_zone:
+        prior = {"time_zone": user.time_zone}
+        user.time_zone = body.time_zone
+        audit.record(
+            db,
+            action="user.preferences_changed",
+            actor_id=actor.id,
+            actor_name=actor.name,
+            object_type="user",
+            object_id=user.id,
+            prior=prior,
+            new={"time_zone": user.time_zone},
+            correlation_id=actor.correlation_id,
+        )
+        db.commit()
+    return UserOut.model_validate(user)
 
 
 @router.post("/auth/password", status_code=status.HTTP_204_NO_CONTENT)

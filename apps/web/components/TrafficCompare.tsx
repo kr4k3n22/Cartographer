@@ -6,11 +6,12 @@ import {
   api,
   FORMAT_LABEL,
   formatBytes,
-  utcFromInput,
   type PairChange,
   type TrafficComparison,
   type WindowSummary,
 } from "@/lib/api";
+import { useTime } from "@/lib/timezone";
+import { Time } from "@/components/Time";
 
 function hours(w: WindowSummary): number {
   return (new Date(w.end).getTime() - new Date(w.start).getTime()) / 3_600_000;
@@ -20,7 +21,7 @@ function Window({ label, w }: { label: string; w: WindowSummary }) {
   return (
     <section className="card stack small">
       <strong>
-        Window {label}: {w.start} to {w.end} ({hours(w).toFixed(hours(w) < 10 ? 1 : 0)} h)
+        Window {label}: <Time value={w.start} /> to <Time value={w.end} /> ({hours(w).toFixed(hours(w) < 10 ? 1 : 0)} h)
       </strong>
       <span>
         {w.records.toLocaleString()} records, {w.pairs.toLocaleString()} pairs, {formatBytes(w.bytes)}
@@ -31,7 +32,7 @@ function Window({ label, w }: { label: string; w: WindowSummary }) {
         <ul className="plain">
           {w.sources.map((s) => (
             <li key={s.evidence_id ?? s.ingest_source_id ?? s.filename}>
-              {s.filename} <span className="muted">({FORMAT_LABEL[s.format]}, {s.records.toLocaleString()} records,{s.ingest_source_id ? ` ${s.batches.toLocaleString()} batches,` : ""} {s.first_seen} to {s.last_seen})</span>
+              {s.filename} <span className="muted">({FORMAT_LABEL[s.format]}, {s.records.toLocaleString()} records,{s.ingest_source_id ? ` ${s.batches.toLocaleString()} batches,` : ""} <Time value={s.first_seen} /> to <Time value={s.last_seen} />)</span>
             </li>
           ))}
         </ul>
@@ -69,7 +70,7 @@ function Pairs({ title, note, list, show }: {
               <td>{p.service || <span className="muted">unknown</span>}</td>
               {show !== "b" && <><td>{p.a_records.toLocaleString()}</td><td>{formatBytes(p.a_bytes)}</td></>}
               {show !== "a" && <><td>{p.b_records.toLocaleString()}</td><td>{formatBytes(p.b_bytes)}</td></>}
-              <td className="small mono">{(show === "a" ? p.a_first : p.b_first) ?? p.a_first} to {(show === "a" ? p.a_last : p.b_last) ?? p.a_last}</td>
+              <td className="small"><Time value={(show === "a" ? p.a_first : p.b_first) ?? p.a_first} /> to <Time value={(show === "a" ? p.a_last : p.b_last) ?? p.a_last} /></td>
             </tr>
           ))}
         </tbody>
@@ -85,6 +86,7 @@ export function TrafficCompare({ base, evidenceId, ingestSourceId, host, include
   host: string;
   includeDerived: boolean;
 }) {
+  const t = useTime();
   const [form, setForm] = useState({ a_start: "", a_end: "", b_start: "", b_end: "" });
   const [query, setQuery] = useState<Record<string, string> | null>(null);
   const result = useQuery({
@@ -104,7 +106,7 @@ export function TrafficCompare({ base, evidenceId, ingestSourceId, host, include
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    setQuery(Object.fromEntries(Object.entries(form).map(([k, v]) => [k, utcFromInput(v)])));
+    setQuery(Object.fromEntries(Object.entries(form).map(([k, v]) => [k, t.toUtc(v)])));
   }
   const field = (key: keyof typeof form, text: string) => (
     <label className="field">{text}
@@ -117,10 +119,10 @@ export function TrafficCompare({ base, evidenceId, ingestSourceId, host, include
   return (
     <div style={{ marginTop: 8 }}>
       <form className="row" onSubmit={submit} aria-label="Compare time windows">
-        {field("a_start", "Window A from (UTC)")}
-        {field("a_end", "Window A to (UTC)")}
-        {field("b_start", "Window B from (UTC)")}
-        {field("b_end", "Window B to (UTC)")}
+        {field("a_start", `Window A from (${t.short})`)}
+        {field("a_end", `Window A to (${t.short})`)}
+        {field("b_start", `Window B from (${t.short})`)}
+        {field("b_end", `Window B to (${t.short})`)}
         <button className="primary">Compare</button>
       </form>
       <p className="small muted">

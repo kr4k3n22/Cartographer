@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { AppearanceMenu } from "@/components/AppearanceMenu";
+import { TimeZoneMenu } from "@/components/TimeZoneMenu";
 import { api } from "@/lib/api";
 import { useSession } from "@/lib/session";
 
@@ -23,6 +24,7 @@ export function TopBar({ children }: { children?: ReactNode }) {
       <div className="grow row">{children}</div>
       {me.user.is_system_admin && <Link href="/users" className="muted small">Accounts</Link>}
       {me.user.is_system_admin && <Link href="/reference" className="muted small">ASN and country data</Link>}
+      <TimeZoneMenu />
       <AppearanceMenu />
       <Link href="/account" className="muted">{me.user.display_name}</Link>
       <button onClick={signOut}>Sign out</button>

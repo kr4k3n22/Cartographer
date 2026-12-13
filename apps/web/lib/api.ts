@@ -116,6 +116,8 @@ export interface User {
   is_system_admin: boolean;
   is_active: boolean;
   is_service: boolean;
+  /** IANA zone the UI shows times in; empty means the browser's zone. */
+  time_zone: string;
   created_at: string;
 }
 
@@ -607,12 +609,6 @@ export interface TrafficComparison {
   truncated: boolean;
 }
 
-/** A datetime-local input value read as UTC, as an ISO string the API accepts. */
-export function utcFromInput(value: string): string {
-  if (!value) return "";
-  return `${value.length === 16 ? `${value}:00` : value}Z`;
-}
-
 /** Which column each field would read under a profile, or null when a required one is missing. */
 export function resolveProfile(columns: string[], profile: ImportProfile, required: string[]): Record<string, string> | null {
   const lower = columns.map((c) => c.trim().toLowerCase());
@@ -1061,18 +1057,33 @@ export const FACET_TEXT: Record<string, [string, string]> = {
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-/** "Wed 03:00" for an hour-of-week value (Monday 00:00 UTC is 0). */
-export function hourOfWeek(value: string): string {
+/** The viewer's zone as an offset from UTC right now, for showing UTC hour buckets locally. */
+export interface LocalOffset {
+  minutes: number;
+  abbr: string;
+}
+
+/**
+ * "Wed 03:00 UTC" for an hour-of-week value (Monday 00:00 UTC is 0). Baselines count hours in
+ * UTC so they do not shift with daylight saving; with a local offset the same hour is also given
+ * in the viewer's zone, at today's offset: "Wed 03:00 UTC (Tue 22:00 EST)".
+ */
+export function hourOfWeek(value: string, local?: LocalOffset): string {
   const n = Number(value);
   if (!Number.isInteger(n) || n < 0 || n > 167) return value;
-  return `${DAYS[Math.floor(n / 24)]} ${String(n % 24).padStart(2, "0")}:00 UTC`;
+  const utc = `${DAYS[Math.floor(n / 24)]} ${String(n % 24).padStart(2, "0")}:00 UTC`;
+  if (!local || local.abbr === "UTC") return utc;
+  const week = 7 * 24 * 60;
+  const m = (((n * 60 + local.minutes) % week) + week) % week;
+  const at = `${DAYS[Math.floor(m / 1440)]} ${String(Math.floor((m % 1440) / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+  return `${utc} (${at} ${local.abbr})`;
 }
 
 /** One line for a deviation: "10.0.0.1 used outbound port 4444/tcp". */
-export function deviationText(d: Pick<Deviation, "facet" | "subject" | "value">): string {
+export function deviationText(d: Pick<Deviation, "facet" | "subject" | "value">, local?: LocalOffset): string {
   const [, verb] = FACET_TEXT[d.facet] ?? ["", label(d.facet)];
   if (d.facet === "new_host") return `${d.subject} ${verb}`;
-  const value = d.facet === "hour" ? hourOfWeek(d.value) : d.value;
+  const value = d.facet === "hour" ? hourOfWeek(d.value, local) : d.value;
   return `${d.subject} ${verb} ${value}`;
 }
 

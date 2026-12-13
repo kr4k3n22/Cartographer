@@ -10,7 +10,6 @@ import {
   formatBytes,
   gapText,
   label,
-  utcFromInput,
   whoText,
   type AdminActivity,
   type Coverage,
@@ -26,6 +25,8 @@ import {
   type RareAndSlow,
 } from "@/lib/api";
 import { useWorkspace } from "@/lib/workspace";
+import { Time } from "@/components/Time";
+import { useTime } from "@/lib/timezone";
 
 type Tab = "admin" | "edge" | "rare" | "coverage";
 const TABS: [Tab, string][] = [
@@ -36,9 +37,6 @@ const TABS: [Tab, string][] = [
 ];
 type Range = { start?: string; end?: string };
 
-function when(ts: string | null): string {
-  return ts ? new Date(ts).toLocaleString() : "";
-}
 
 function Who({ w }: { w: HuntWho }) {
   return (
@@ -65,8 +63,8 @@ function Records({ counts, host }: { counts: HuntCounts; host: string }) {
 function Seen({ c }: { c: HuntCounts }) {
   return (
     <span className="small">
-      {when(c.first_seen)}
-      {c.last_seen && c.last_seen !== c.first_seen ? <><br />to {when(c.last_seen)}</> : null}
+      <Time value={c.first_seen} />
+      {c.last_seen && c.last_seen !== c.first_seen ? <><br />to <Time value={c.last_seen} /></> : null}
     </span>
   );
 }
@@ -74,7 +72,7 @@ function Seen({ c }: { c: HuntCounts }) {
 function WindowNote({ w, children }: { w: HuntWindow; children?: ReactNode }) {
   return (
     <p className="muted small">
-      {when(w.start)} to {when(w.end)}, {w.records.toLocaleString()} connection records read.
+      <Time value={w.start} /> to <Time value={w.end} />, {w.records.toLocaleString()} connection records read.
       {w.truncated && <strong className="warn"> Only the first 200,000 records were read; narrow the window.</strong>}{" "}
       {children}
     </p>
@@ -100,7 +98,7 @@ function Admin({ range }: { range: Range }) {
   return (
     <section aria-label="Admin protocol activity">
       <WindowNote w={d}>
-        Pairs are marked new when they did not occur from {when(d.earlier_start)} to {when(d.start)}
+        Pairs are marked new when they did not occur from <Time value={d.earlier_start} /> to <Time value={d.start} />
         {d.earlier_records === 0 ? ", which holds no admin protocol records, so nothing is marked new" : ""}.
       </WindowNote>
       {d.fan_out.length > 0 && (
@@ -292,7 +290,7 @@ function CoverageView({ range }: { range: Range }) {
     <section aria-label="ATT&CK coverage">
       <p className="muted small">
         Techniques the <Link href={`/w/${ws.id}/detections`}>detection rules</Link> and these hunting views look for,
-        whether this workspace holds the records they read, and rule matches from {when(d.start)} to {when(d.end)}.
+        whether this workspace holds the records they read, and rule matches from <Time value={d.start} /> to <Time value={d.end} />.
         {" "}{d.attribution}
       </p>
       {byTactic(d.techniques).map(([tactic, rows]) => (
@@ -386,6 +384,7 @@ function SaveToHunt({ tab, range }: { tab: Tab; range: Range }) {
 }
 
 export default function HuntingPage() {
+  const t = useTime();
   const [tab, setTab] = useState<Tab>("admin");
   const [range, setRange] = useState<Range>({});
   const [error, setError] = useState("");
@@ -400,7 +399,7 @@ export default function HuntingPage() {
       return;
     }
     setError("");
-    setRange({ start: utcFromInput(start), end: utcFromInput(end) });
+    setRange({ start: t.toUtc(start), end: t.toUtc(end) });
   }
 
   return (
@@ -411,8 +410,8 @@ export default function HuntingPage() {
         counts and links to the evidence. None of them says that something malicious happened.
       </p>
       <form className="row" onSubmit={apply} style={{ alignItems: "flex-end", marginBottom: 12 }}>
-        <label className="field">From (UTC)<input type="datetime-local" name="start" /></label>
-        <label className="field">to (UTC)<input type="datetime-local" name="end" /></label>
+        <label className="field">From ({t.short})<input type="datetime-local" name="start" /></label>
+        <label className="field">to ({t.short})<input type="datetime-local" name="end" /></label>
         <button className="primary">Use this window</button>
         <button type="button" onClick={() => { setRange({}); setError(""); }} disabled={!range.start}>
           Latest week

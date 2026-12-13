@@ -77,7 +77,21 @@ class UserOut(Model):
     is_system_admin: bool
     is_active: bool
     is_service: bool = False
+    time_zone: str = ""
     created_at: datetime
+
+
+# An IANA zone name such as "UTC", "America/New_York" or "America/Argentina/Buenos_Aires".
+# Only the shape is checked here: browsers and the server's tz database disagree on some older
+# alias names, and the zone is used only by the web UI, which falls back to the browser's zone
+# when it does not know a name.
+TimeZoneName = Annotated[
+    str, Field(max_length=64, pattern=r"^(|UTC|[A-Z][A-Za-z_]+(/[A-Za-z0-9_+\-]+){1,2})$")
+]
+
+
+class PreferencesUpdate(Model):
+    time_zone: TimeZoneName
 
 
 class Me(Model):

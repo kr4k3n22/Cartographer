@@ -25,7 +25,6 @@ import {
   notRestoredText,
   resolveProfile,
   serviceText,
-  utcFromInput,
   type AssetNote,
   type EndpointEvent,
   type ImportProfile,
@@ -95,13 +94,6 @@ describe("resolveProfile", () => {
   });
   it("returns null when a required field has no column", () => {
     expect(resolveProfile(["_time", "src"], cim, ["ts", "src_ip", "dst_ip"])).toBeNull();
-  });
-});
-
-describe("utcFromInput", () => {
-  it("reads a datetime-local value as UTC", () => {
-    expect(utcFromInput("2025-12-12T08:30")).toBe("2025-12-12T08:30:00Z");
-    expect(utcFromInput("")).toBe("");
   });
 });
 
@@ -228,6 +220,10 @@ describe("baseline wording", () => {
     expect(hourOfWeek("51")).toBe("Wed 03:00 UTC");
     expect(hourOfWeek("167")).toBe("Sun 23:00 UTC");
     expect(hourOfWeek("200")).toBe("200");
+    expect(hourOfWeek("51", { minutes: -300, abbr: "EST" })).toBe("Wed 03:00 UTC (Tue 22:00 EST)");
+    expect(hourOfWeek("0", { minutes: -300, abbr: "EST" })).toBe("Mon 00:00 UTC (Sun 19:00 EST)");
+    expect(hourOfWeek("167", { minutes: 330, abbr: "UTC+05:30" })).toBe("Sun 23:00 UTC (Mon 04:30 UTC+05:30)");
+    expect(hourOfWeek("5", { minutes: 0, abbr: "UTC" })).toBe("Mon 05:00 UTC");
   });
   it("writes a deviation as a sentence", () => {
     expect(deviationText({ facet: "port_out", subject: "10.0.0.1", value: "4444/tcp" })).toBe(

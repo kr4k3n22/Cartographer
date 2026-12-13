@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, type AuditEvent, type Page } from "@/lib/api";
 import { useWorkspace } from "@/lib/workspace";
+import { Time } from "@/components/Time";
 
 const PAGE = 100;
 
@@ -31,7 +32,7 @@ export default function AuditPage() {
         <tbody>
           {events.data?.items.map((e) => (
             <tr key={e.id}>
-              <td>{new Date(e.occurred_at).toLocaleString()}</td>
+              <td><Time value={e.occurred_at} /></td>
               <td>{e.username}</td>
               <td className="mono">{e.action}</td>
               <td>{e.object_type} <span className="muted mono">{e.object_id?.slice(0, 8)}</span></td>
