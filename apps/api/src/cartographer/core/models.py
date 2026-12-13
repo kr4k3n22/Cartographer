@@ -1012,6 +1012,47 @@ class BaselineSuppression(Base):
     )
 
 
+# --- server role inference ------------------------------------------------------------------
+
+
+class RoleAssessment(Base):
+    """A rules-based estimate of whether an asset acts as a server and in which role, computed
+    from stored records in a window. It is an inference: it never changes the asset by itself.
+    An analyst accepts it (the asset type is then set, as their assertion) or rejects it."""
+
+    __tablename__ = "role_assessments"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    asset_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("assets.id", ondelete="CASCADE"), nullable=False
+    )
+    window_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    window_end: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    method: Mapped[str] = mapped_column(String(32), nullable=False)
+    server_score: Mapped[float] = mapped_column(Float, nullable=False)
+    roles: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
+    basis: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}", nullable=False)
+    current_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    suggested_type: Mapped[str] = mapped_column(String(64), server_default="", nullable=False)
+    state: Mapped[str] = mapped_column(String(16), nullable=False)
+    review_note: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    created_at: Mapped[datetime] = _created()
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (
+        CheckConstraint(
+            "state IN ('pending', 'accepted', 'rejected', 'superseded', 'informational')",
+            name="ck_role_assessment_state",
+        ),
+        CheckConstraint("server_score >= 0 AND server_score <= 1", name="ck_role_server_score"),
+        Index("ix_role_assessment_ws", "workspace_id", "state"),
+        Index("ix_role_assessment_asset", "asset_id", "created_at"),
+    )
+
+
 # --- IP reference data ----------------------------------------------------------------------
 
 

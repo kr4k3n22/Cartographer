@@ -23,7 +23,9 @@ window and lists what a later window does differently, labelled as inference and
 evidence. The Detections tab runs ATT&CK-mapped rules for living-off-the-land and credential
 access activity over the stored Sysmon and Zeek records and shows the process chain behind each
 match. Operators can load their own ASN or country database to add networks and countries to
-baselines; none is shipped or downloaded. Active
+baselines; none is shipped or downloaded. Each device gets a
+server score and likely roles (web, database, VoIP and so on) from the services it answered,
+which an analyst accepts or rejects on the Review tab. Active
 discovery and AI are not implemented yet. See [ROADMAP.md](ROADMAP.md).
 
 ## Quick start
