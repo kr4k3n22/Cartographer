@@ -1,0 +1,574 @@
+# Installing Cartographer
+
+This guide takes you from an empty host to a working Cartographer, then through each optional
+part: packet captures, active scanning with Nmap, ASN and country data, TLS fingerprints
+(JA3/JA4), and live Zeek and Sysmon feeds. It ends with upgrades, backups and troubleshooting.
+[deployment.md](deployment.md) is the shorter operations reference. The example configs
+mentioned here are in [docs/examples](examples/).
+
+Everything runs in Docker containers on one host. The core needs no internet access once the
+images are built, and it never sends data anywhere.
+
+## Contents
+
+1. [What you need](#1-what-you-need)
+2. [Get the code and build the images](#2-get-the-code-and-build-the-images)
+3. [Configure `.env`](#3-configure-env)
+4. [Start it and create the administrator](#4-start-it-and-create-the-administrator)
+5. [First steps in the app](#5-first-steps-in-the-app)
+6. [Serve it over HTTPS](#6-serve-it-over-https)
+7. [Packet captures (Zeek)](#7-packet-captures-zeek)
+8. [Active discovery with Nmap](#8-active-discovery-with-nmap)
+9. [ASN and country data](#9-asn-and-country-data)
+10. [TLS fingerprints (JA3 and JA4)](#10-tls-fingerprints-ja3-and-ja4)
+11. [Live feeds: Zeek sensors](#11-live-feeds-zeek-sensors)
+12. [Live feeds: Sysmon](#12-live-feeds-sysmon)
+13. [Upgrades and database migrations](#13-upgrades-and-database-migrations)
+14. [Backups and restore](#14-backups-and-restore)
+15. [Troubleshooting](#15-troubleshooting)
+16. [Removing Cartographer](#16-removing-cartographer)
+
+## 1. What you need
+
+**Host.** A 64-bit Linux machine, or Windows or macOS with Docker Desktop. Linux is what we test
+on.
+
+| | Minimum | Comfortable |
+| --- | --- | --- |
+| CPU | 2 cores | 4 or more |
+| Memory | 4 GB | 8 GB or more (Zeek and baselines use the most) |
+| Disk | 20 GB | Enough for your evidence: every uploaded file and live batch is kept |
+
+**Software.**
+
+- Docker Engine 24 or later with the Compose v2 plugin (`docker compose version` should print
+  v2.x). Docker Desktop includes both.
+- Git, to fetch the code.
+- `openssl` or any other way to generate random passwords.
+
+Nothing else is installed on the host. Postgres, the job queue, Zeek and the rest run in
+containers.
+
+**Network.**
+
+- To build the images, the host needs to reach Docker Hub, PyPI and npm once. After that the
+  stack runs with no internet access. To install on a host with no internet at all, build on a
+  connected machine and copy the images over with `docker save` and `docker load`.
+- Only the web container publishes a port: 8080 on 127.0.0.1 by default.
+- Forwarders on other machines need to reach that port, or your HTTPS proxy in front of it.
+
+## 2. Get the code and build the images
+
+```sh
+git clone https://github.com/kr4k3n22/Cartographer.git cartographer
+cd cartographer
+docker compose build
+```
+
+The build takes a few minutes the first time. It produces `cartographer-backend:dev`,
+`cartographer-web:dev` and `cartographer-packets:dev`. The optional Nmap scanner image is not
+built here; see [section 8](#8-active-discovery-with-nmap).
+
+**Behind a proxy that inspects TLS.** Builds fail with certificate errors when a corporate proxy
+re-signs HTTPS. Pass the proxy's CA certificate as a build secret. It is used during the build
+and not copied into the image:
+
+```sh
+docker build --secret id=build_ca,src=/path/to/proxy-ca.pem -t cartographer-backend:dev apps/api
+docker build --secret id=build_ca,src=/path/to/proxy-ca.pem -t cartographer-web:dev apps/web
+docker build -t cartographer-packets:dev apps/packets
+```
+
+**Pinning a version.** The images are tagged `dev` unless you set `CARTOGRAPHER_VERSION`, for
+example `CARTOGRAPHER_VERSION=2026.12 docker compose build`. Use the same value in `.env` so
+Compose starts the images you built.
+
+## 3. Configure `.env`
+
+```sh
+cp .env.example .env
+```
+
+Generate the two required passwords and put them in `.env`:
+
+```sh
+openssl rand -base64 32 | tr -d '/+=' | cut -c1-32
+```
+
+There are no default passwords; Compose refuses to start until both are set.
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `CARTOGRAPHER_DB_PASSWORD` | required | Postgres password. Set it before the first start. Changing it later means changing it inside Postgres too. |
+| `CARTOGRAPHER_QUEUE_PASSWORD` | required | Password for the job queue (Valkey). |
+| `CARTOGRAPHER_BIND_ADDRESS` | `127.0.0.1` | Interface the web UI listens on. Keep it local and put an HTTPS proxy in front ([section 6](#6-serve-it-over-https)). |
+| `CARTOGRAPHER_HTTP_PORT` | `8080` | Port the web UI listens on. |
+| `CARTOGRAPHER_ENVIRONMENT` | `production` | `development` shows the interactive API docs. Use it only on a workstation. |
+| `CARTOGRAPHER_COOKIE_SECURE` | `false` | Set `true` once users reach Cartographer over HTTPS. |
+| `CARTOGRAPHER_REFERENCE_PATH` | `./reference` | Host folder for ASN and country databases ([section 9](#9-asn-and-country-data)). Mounted read-only. |
+| `CARTOGRAPHER_VERSION` | `dev` | Image tag to run. |
+| `CARTOGRAPHER_ZEEK_TIMEOUT` | `3600` | Seconds Zeek may spend on one capture. |
+| `CARTOGRAPHER_DISCOVERY_ENABLED` | `false` | Turns active scanning on ([section 8](#8-active-discovery-with-nmap)). |
+| `CARTOGRAPHER_SCANNER_ALLOWED` | empty | Ranges the scanner may ever reach, such as `10.20.0.0/16,10.30.1.0/24`. Empty refuses every target. |
+| `CARTOGRAPHER_SCANNER_MAX_ADDRESSES` | `4096` | Most addresses in one scan. |
+| `CARTOGRAPHER_SCANNER_MAX_RATE` | `300` | Most packets per second for one scan. |
+| `CARTOGRAPHER_SCANNER_MAX_SECONDS` | `7200` | Longest a single scan may run. |
+
+Keep `.env` readable only by the account that runs Docker (`chmod 600 .env`). It holds the
+database and queue passwords.
+
+## 4. Start it and create the administrator
+
+```sh
+docker compose up -d
+docker compose ps
+```
+
+Containers start in order. Postgres and the queue come up first. Then `cartographer-migrate` sets
+up the database and exits. After that the API and worker start, and the web UI starts last. All
+of them should show `healthy` within a minute or two, except `cartographer-migrate`, which shows
+`exited (0)`.
+
+The first start prints a one-time setup token. It is valid for 24 hours and works once:
+
+```sh
+docker compose logs cartographer-migrate | grep "setup token"
+```
+
+Open `http://127.0.0.1:8080`. With no administrator yet, the page asks for the token, a username,
+a display name and a password of at least 12 characters. That account is the system
+administrator.
+
+If the token expired before you used it, run this to print a new one:
+
+```sh
+docker compose run --rm cartographer-migrate
+```
+
+## 5. First steps in the app
+
+1. **Accounts.** In the top bar, choose Accounts to create an account for each person. Accounts
+   are local to Cartographer. There is no single sign-on yet.
+2. **A workspace.** Create a workspace for each network or engagement. Data never crosses
+   between workspaces, and the database enforces that.
+3. **Members and roles.** On the workspace's Members page, add people with one of these roles:
+   - Workspace admin: manages members, live sources and scan ranges.
+   - Lead analyst or analyst: edits data.
+   - Reviewer: read only.
+
+   "Can scan" is a separate grant ([section 8](#8-active-discovery-with-nmap)).
+4. **Time zone.** Each person picks the zone times are shown in from the "Time zone" button in
+   the top bar. The default is the browser's zone. It is saved on the account, so it follows
+   them to other browsers. Data is always stored in UTC.
+5. **Appearance.** Ten color themes and light, dark or system mode, saved per browser.
+
+From here you can upload evidence (Nmap XML, inventory CSV, packet captures, Zeek logs, flow
+CSV exports) on the Evidence page. Parsed hosts wait on Review until an analyst accepts them.
+
+## 6. Serve it over HTTPS
+
+Anyone else who uses Cartographer, and any forwarder that sends logs to it, should reach it over
+HTTPS. Live source tokens travel with every batch. Keep Cartographer listening on 127.0.0.1 and
+put a reverse proxy you already trust in front of it. An nginx example:
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name cartographer.example.internal;
+    ssl_certificate     /etc/ssl/cartographer.crt;
+    ssl_certificate_key /etc/ssl/cartographer.key;
+
+    # Uploads arrive in 4 MiB chunks and live batches are at most 8 MiB.
+    client_max_body_size 16m;
+    proxy_read_timeout 300s;
+
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+}
+```
+
+Then set `CARTOGRAPHER_COOKIE_SECURE=true` in `.env` and run `docker compose up -d` again.
+
+## 7. Packet captures (Zeek)
+
+Nothing to install: the `cartographer-packets` container runs unmodified Zeek and starts with the
+rest of the stack.
+
+- Upload `.pcap` or `.pcapng` files on the Evidence page. Large files are sent in chunks, so
+  multi-gigabyte captures work.
+- Zeek reconstructs sessions, DNS, HTTP, TLS, DHCP, SMB, Kerberos, DCE-RPC, RDP and SSH. You see
+  them on the Traffic page, and hosts go to Review.
+- One capture is analysed at a time. A capture that takes longer than
+  `CARTOGRAPHER_ZEEK_TIMEOUT` (one hour by default) fails with a message.
+- The bundled Zeek does not add JA3 or JA4 fingerprints. For those, see
+  [section 10](#10-tls-fingerprints-ja3-and-ja4).
+
+## 8. Active discovery with Nmap
+
+Scanning is off by default. It sends packets to other systems, so it takes several deliberate
+steps, and every scan is recorded with who asked and on what authority.
+
+### 8.1 Build the scanner image yourself
+
+The project does not publish an image with Nmap in it, because Nmap's licence (NPSL) does not fit
+how we distribute Cartographer. You build the image on your host instead. It installs Nmap from
+Ubuntu's own package:
+
+```sh
+docker compose --profile discovery build cartographer-scanner
+```
+
+This makes `cartographer-scanner:local` (Nmap 7.94 at the time of writing). Rebuild it now and
+then to pick up Ubuntu's security updates.
+
+### 8.2 Turn it on and say what it may reach
+
+In `.env`:
+
+```sh
+CARTOGRAPHER_DISCOVERY_ENABLED=true
+# Every range the scanner may ever touch. Anything else is refused, whatever the app asks.
+CARTOGRAPHER_SCANNER_ALLOWED=10.20.0.0/16,10.30.1.0/24
+```
+
+Then start the stack with the `discovery` profile:
+
+```sh
+docker compose --profile discovery up -d
+```
+
+Always include `--profile discovery` when you run `up` while scanning is on. Without it, the
+scanner is left out.
+
+### 8.3 Authorize ranges and people in the workspace
+
+1. A workspace admin opens Collect, then Discovery, and adds the ranges that may be scanned in
+   this workspace. Add "never scan" ranges for anything fragile, such as PLCs, safety systems or
+   a gateway. Those addresses are left out of every scan.
+2. On Members, the admin ticks "Can scan" for each person allowed to scan. Reviewers cannot have
+   it.
+3. That person opens Discovery, picks a profile, enters targets (IP addresses or CIDR ranges;
+   hostnames are refused), gives an authorization reference such as a change ticket, and
+   confirms they are authorized.
+
+The results are stored as evidence and parsed like an uploaded Nmap file, so hosts go to Review.
+
+### 8.4 What the profiles do
+
+| Profile | Nmap options | Needs |
+| --- | --- | --- |
+| Host discovery | `-sn` | nothing extra |
+| Inventory | `-sT --top-ports 100` | nothing extra |
+| TCP ports | `-sT -p <your list>` | a port list |
+| Service versions | `-sT -sV --version-light` | nothing extra |
+| UDP ports | `-sU -p <your list>` | raw sockets |
+| OS fingerprint | `-sT -O --osscan-limit` | raw sockets |
+
+Every scan also gets `--max-rate`, `--max-retries 2`, `--host-timeout` and your exclusions. No
+other scripts or options can be passed. UDP and OS fingerprinting need raw sockets, which the
+hardened container does not have, so they show as unavailable. We recommend leaving it that way.
+
+### 8.5 How the scanner reaches your network
+
+The scanner sits on its own Docker network, `scan`, and reaches whatever the Docker host can reach
+through Docker's NAT. Targets see the host's address as the source. To scan from an address of
+its own on a specific LAN, create a macvlan network and attach the scanner to it in a
+`docker-compose.override.yml`.
+
+### 8.6 Turning it off
+
+Set `CARTOGRAPHER_DISCOVERY_ENABLED=false`, run `docker compose up -d`, and stop the scanner:
+
+```sh
+docker compose --profile discovery stop cartographer-scanner
+```
+
+Earlier scan results stay as evidence.
+
+## 9. ASN and country data
+
+Baselines can note which network (AS number) and country an outside address is registered to.
+Cartographer ships no such database and never downloads one. You download a file, put it in the
+reference folder, and load it.
+
+**Pick a source.** You are responsible for following the file's licence.
+
+| Source | File to use | Licence | Notes |
+| --- | --- | --- | --- |
+| MaxMind GeoLite2 | `GeoLite2-ASN.mmdb`, `GeoLite2-Country.mmdb` | GeoLite2 EULA | Needs a free MaxMind account; download from the account portal. |
+| DB-IP Lite | `dbip-asn-lite-YYYY-MM.mmdb`, `dbip-country-lite-YYYY-MM.mmdb`, or the `.csv.gz` versions | CC BY 4.0 (attribution required) | From db-ip.com. Unzip `.mmdb.gz` with `gunzip`; the `.csv.gz` files can stay compressed. |
+| IPtoASN | `ip2asn-v4.tsv.gz` or `ip2asn-combined.tsv.gz` | see iptoasn.com | AS number, country and AS name in one file. |
+
+**Load it.**
+
+```sh
+mkdir -p reference
+cp ~/Downloads/GeoLite2-ASN.mmdb reference/
+chmod 755 reference && chmod 644 reference/*
+```
+
+1. In the app, a system administrator opens "ASN and country data" in the top bar and presses
+   Load next to the file. The worker copies the networks into the database. A large file takes a
+   few minutes.
+2. Rebuild any baselines you want to carry the new facets. Baselines built before the load leave
+   networks and countries out.
+
+To update, add the newer file, load it, and delete the old one on the same page.
+
+The folder is mounted read-only, and nothing in Cartographer writes to it. A lookup tells you who
+the address space is registered to, not who used it.
+
+## 10. TLS fingerprints (JA3 and JA4)
+
+Cartographer reads these fields from Zeek's `ssl.log`:
+
+- `ja3`, a client fingerprint (Salesforce JA3, BSD-3-Clause).
+- `ja3s`, a server fingerprint (Salesforce JA3, BSD-3-Clause).
+- `ja4`, a client fingerprint (FoxIO JA4, BSD-3-Clause).
+
+Baselines then track which fingerprints each client and server normally uses. The other JA4+
+methods (JA4S, JA4H, JA4X, JA4SSH and so on) are under FoxIO's own licence, and Cartographer
+ignores them.
+
+Zeek does not produce these fields by itself; packages on your Zeek sensor add them. The Zeek in
+`cartographer-packets`, which analyses uploaded captures, has no packages, so uploaded captures
+have no fingerprints. Install the packages on a sensor that sends logs to Cartographer
+([section 11](#11-live-feeds-zeek-sensors)), or run Zeek with them yourself and upload the logs.
+
+**JA3** is a script-only package, so it needs nothing beyond `zkg`:
+
+```sh
+zkg autoconfig            # once, if zkg has never been set up on this sensor
+zkg install zeek/salesforce/ja3
+```
+
+Make sure `local.zeek` has `@load packages`, then restart Zeek (`zeekctl deploy`). `ssl.log`
+gains `ja3`, and `ja3s` on handshakes where the server answered.
+
+**JA4** is a compiled plugin. The sensor needs CMake, a C++ compiler and Zeek's development files
+(on Debian or Ubuntu: `cmake`, `g++`, `make`, and the Zeek package's `-dev` or `-devel`
+companion, or a Zeek built from source):
+
+```sh
+zkg install zeek/foxio/ja4
+```
+
+`ssl.log` then has `ja4`, plus `ja4s` and fields in other logs. Cartographer keeps only `ja4`
+from those.
+
+We checked the JA3 package end to end: Zeek 9.0.2 with `zeek/salesforce/ja3`, then Vector, then a
+Cartographer live source, and the fingerprint showed up on the TLS event. The JA4 package needs
+the build tools above, which our test environment could not install, so that part comes from
+the package's own instructions and Zeek's guide to JA4.
+
+## 11. Live feeds: Zeek sensors
+
+A live source lets a sensor push Zeek logs as they are written. Each batch is stored as evidence
+and parsed like an upload.
+
+1. **Create the source.** A workspace admin opens Collect, then Live sources, adds a source of
+   type "Zeek logs", and copies the token. It is shown once; Cartographer keeps only a hash. If
+   it is lost, replace it on the same page.
+2. **Make Zeek write JSON.** Add this to `local.zeek` on the sensor:
+
+   ```zeek
+   redef LogAscii::use_json = T;
+   ```
+
+   Cartographer reads `conn`, `dns`, `http`, `ssl`, `dhcp`, `smb_mapping`, `smb_files`,
+   `kerberos`, `dce_rpc`, `rdp` and `ssh`. Other logs are counted and skipped. For MAC addresses
+   on hosts, also `@load policy/protocols/conn/mac-logging`.
+3. **Install a forwarder.** [examples/vector-zeek.toml](examples/vector-zeek.toml) is a complete
+   [Vector](https://vector.dev) config that tails those logs and posts gzip batches. Put
+   `CARTOGRAPHER_URL` and `CARTOGRAPHER_TOKEN` in the Vector service's environment, change the
+   log path if your Zeek writes elsewhere, and start Vector. Fluent Bit or Logstash work too, as
+   long as they post newline-delimited JSON or a JSON array to `/api/v1/ingest` with
+   `Authorization: Bearer <token>`.
+4. **Check it.** Live sources shows the batch count, the last batch time and any parse errors.
+   The Traffic page can be filtered to the source.
+
+**What the endpoint accepts.**
+
+- `POST /api/v1/ingest`, with JSON lines or a JSON array, optionally gzip
+  (`Content-Encoding: gzip`).
+- At most 8 MiB per batch, and `Content-Length` is required.
+- Records wrapped in a `message` or `log` field, the way forwarders send them, are unwrapped.
+- Sending the same bytes twice stores them once, so forwarder retries are safe.
+
+To test from a shell:
+
+```sh
+curl -sS -X POST https://cartographer.example.internal/api/v1/ingest \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/x-ndjson' \
+  --data-binary @conn.log
+```
+
+## 12. Live feeds: Sysmon
+
+### 12.1 Sysmon on the Windows hosts
+
+Cartographer reads these Sysmon events:
+
+| Event | What it becomes |
+| --- | --- |
+| 1 Process creation | process records (image, command line, parent, user, hashes) for process chains and LOLBin rules |
+| 3 Network connection | a connection record tied to the process that made it |
+| 10 Process access | credential-access signals, for example a process opening LSASS |
+| 11 File creation | only copies of NTDS.dit and the SAM, SYSTEM and SECURITY hives |
+| 13 Registry value set | only port-proxy rules and Run keys |
+| 22 DNS query | a DNS record tied to the process that asked |
+
+Install [Sysmon](https://learn.microsoft.com/sysinternals/downloads/sysmon) with a config that
+turns these on. [examples/sysmon-cartographer.xml](examples/sysmon-cartographer.xml) is a small
+starting config that does exactly that:
+
+```bat
+sysmon64.exe -accepteula -i sysmon-cartographer.xml
+```
+
+It logs every process start, connection and DNS query, which is noisy on busy servers. Many
+sites use a maintained community config instead. In that case, check that events 1, 3, 10, 11, 13
+and 22 are not all filtered out.
+
+### 12.2 Forwarding the events
+
+Create a live source of type "Sysmon events" and copy its token. Then pick one forwarder.
+
+**Fluent Bit (simplest on Windows).** Install Fluent Bit for Windows and use
+[examples/fluent-bit-sysmon.conf](examples/fluent-bit-sysmon.conf). Set the host name and the
+token, then run Fluent Bit as a service. It reads the Sysmon channel directly and posts gzip
+JSON lines.
+
+**Winlogbeat.** Winlogbeat cannot post to an HTTP endpoint itself, so send it through Logstash:
+
+- [examples/winlogbeat.yml](examples/winlogbeat.yml) goes on each Windows host and ships to
+  Logstash.
+- [examples/logstash-cartographer.conf](examples/logstash-cartographer.conf) is the Logstash
+  pipeline. It receives Beats on 5044 and posts JSON arrays to Cartographer. Set
+  `CARTOGRAPHER_URL` and `CARTOGRAPHER_TOKEN` in Logstash's environment or keystore.
+
+**Others.** NXLog JSON and Windows event XML rendered as JSON (for example from PowerShell's
+`Get-WinEvent ... | ConvertTo-Json`) are read too, either posted to the endpoint or uploaded as
+files on Evidence.
+
+We ran each example against a live source on a test install:
+
+- Vector with real Zeek logs.
+- Fluent Bit's HTTP output, with a file input standing in for `winevtlog`, which only exists on
+  Windows.
+- Logstash 9.2 with Winlogbeat-shaped events.
+
+Every batch arrived and parsed.
+
+## 13. Upgrades and database migrations
+
+```sh
+cd cartographer
+git pull
+docker compose build            # add --profile discovery if you use the scanner
+docker compose up -d            # same: add --profile discovery if you use it
+```
+
+`cartographer-migrate` runs before the API starts and applies any new database migrations. It
+uses Alembic, and each migration runs in a transaction. Check that it finished:
+
+```sh
+docker compose logs cartographer-migrate | tail -5
+docker compose ps
+```
+
+Take a backup ([section 14](#14-backups-and-restore)) before upgrading. Migrations can be rolled
+back one step at a time:
+
+```sh
+docker compose run --rm cartographer-migrate alembic downgrade -1
+```
+
+A rollback only makes sense together with going back to the matching code (`git checkout
+<previous tag>` and a rebuild). Read the CHANGELOG before upgrading; it lists new settings.
+
+## 14. Backups and restore
+
+Two things hold your data:
+
+- **The database** (`postgres-data` volume): inventory, observations, audit trail, baselines,
+  hunts and everything else.
+- **Evidence** (`evidence-data` volume): every uploaded file and live batch, stored unchanged by
+  SHA-256.
+
+Back up both at the same time. The queue volume holds only pending jobs, and the reference
+folder is your own copy of downloaded files.
+
+**Back up** while the stack is running:
+
+```sh
+mkdir -p backups
+docker compose exec -T cartographer-postgres \
+  pg_dump -U cartographer -d cartographer -Fc > backups/cartographer-$(date +%F).dump
+docker run --rm -v cartographer_evidence-data:/data:ro -v "$PWD/backups":/backup alpine:3 \
+  tar czf /backup/evidence-$(date +%F).tgz -C /data .
+```
+
+The volume name is the Compose project name plus `_evidence-data`. Run `docker volume ls` if
+you changed the project name. Store backups somewhere other than this host, and treat them as
+sensitive, since they hold everything Cartographer knows.
+
+**Restore** into a fresh install, or over the current one:
+
+```sh
+docker compose stop                                   # skip on a fresh install
+docker compose create                                 # makes sure Compose owns the volumes
+docker compose up -d cartographer-postgres
+docker compose run --rm cartographer-migrate          # creates the app role and the schema
+docker compose exec -T cartographer-postgres \
+  pg_restore -U cartographer -d cartographer --clean --if-exists < backups/cartographer-2026-12-13.dump
+docker run --rm -v cartographer_evidence-data:/data -v "$PWD/backups":/backup alpine:3 \
+  sh -c 'tar xzf /backup/evidence-2026-12-13.tgz -C /data && chown -R 10001:10001 /data'
+docker compose up -d
+```
+
+Run `docker compose create` before the `docker run` line. If the evidence volume is created by
+`docker run` instead, Compose warns that it "was not created by Docker Compose" and `docker
+compose down -v` will not remove it later. On a fresh install the migrate step prints a setup
+token; ignore it, because the restored database already has its administrator. Sign in with the
+accounts from the backup.
+
+These steps were tested by backing up a running install and restoring it into a second, empty
+Compose project: row counts, the migration version and row-level security policies matched, the
+original accounts could sign in, and every evidence file downloaded.
+
+## 15. Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| `set CARTOGRAPHER_DB_PASSWORD in .env` | `.env` is missing a required value, or you ran Compose from another folder. |
+| A container stays `unhealthy` | `docker compose logs <service>`. `cartographer-migrate` must show `exited (0)` before the API starts. |
+| Web page says the API is unreachable | `docker compose ps` and `docker compose logs cartographer-api`. |
+| No setup token in the logs | An administrator already exists. If you never finished setup, `docker compose run --rm cartographer-migrate` prints a new token. |
+| Build fails with certificate errors | A TLS-inspecting proxy; pass its CA as a build secret ([section 2](#2-get-the-code-and-build-the-images)). |
+| Build fails with `429 Too Many Requests` | Docker Hub rate limit. Wait a minute and retry, or sign in with `docker login`. |
+| Captures fail with "packet analyzer is not reachable" | `docker compose ps cartographer-packets`, then its logs. |
+| Discovery says the scanner is not available | Start with `--profile discovery`, and check `docker compose logs cartographer-scanner`. |
+| Discovery refuses a target the workspace allows | The range is outside `CARTOGRAPHER_SCANNER_ALLOWED`. The scanner's own list always wins. |
+| Real Nmap files fail to import as "unsafe XML" | Upgrade. Older versions refused the `<!DOCTYPE nmaprun>` line Nmap writes. |
+| A forwarder gets 401 | Wrong or revoked token, or it is missing `Bearer `. Replace the token on Live sources. |
+| A forwarder gets 413 | Batch over 8 MiB. Lower the forwarder's batch size. |
+| A forwarder gets 411 | The forwarder sent chunked transfer without `Content-Length`; most do this only when compression is set up wrongly. |
+| Batches arrive but nothing shows | Live sources shows the parse error. Zeek must write JSON, and Sysmon batches must contain the events in [section 12](#12-live-feeds-sysmon). |
+| No JA3 or JA4 in baselines | The sensor's Zeek needs the packages in [section 10](#10-tls-fingerprints-ja3-and-ja4); uploaded captures never have them. |
+| No ASN or country in baselines | Load a reference file, then rebuild the baseline. |
+| Reference file not listed | Check permissions: `chmod 644` on the file and `755` on the folder. Only `.mmdb`, `.tsv(.gz)` and `.csv(.gz)` are recognised. |
+| Changing `CARTOGRAPHER_DB_PASSWORD` broke the database | The password is stored in the volume at first start. Change it in Postgres (`ALTER ROLE cartographer PASSWORD '...'`) or put the old one back. |
+
+## 16. Removing Cartographer
+
+```sh
+docker compose --profile discovery down        # stops everything, keeps your data volumes
+docker compose --profile discovery down -v     # also deletes the database and all evidence
+```
+
+The second command cannot be undone. Take a backup first if you might need the data.

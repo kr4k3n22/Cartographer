@@ -1,0 +1,39 @@
+# Vector on a Zeek sensor: send Zeek's JSON logs to a Cartographer live source.
+#
+# Zeek must write JSON (add `redef LogAscii::use_json = T;` to local.zeek).
+# Set two environment variables for the Vector service:
+#   CARTOGRAPHER_URL    for example https://cartographer.example.internal
+#   CARTOGRAPHER_TOKEN  the token shown once when the live source was created
+# Change the path below if Zeek logs somewhere else (zeekctl: <prefix>/logs/current).
+
+data_dir = "/var/lib/vector"
+
+[sources.zeek]
+type = "file"
+include = [
+  "/opt/zeek/logs/current/conn.log",
+  "/opt/zeek/logs/current/dns.log",
+  "/opt/zeek/logs/current/http.log",
+  "/opt/zeek/logs/current/ssl.log",
+  "/opt/zeek/logs/current/dhcp.log",
+  "/opt/zeek/logs/current/kerberos.log",
+  "/opt/zeek/logs/current/dce_rpc.log",
+  "/opt/zeek/logs/current/rdp.log",
+  "/opt/zeek/logs/current/ssh.log",
+  "/opt/zeek/logs/current/smb_mapping.log",
+  "/opt/zeek/logs/current/smb_files.log",
+]
+
+[sinks.cartographer]
+type = "http"
+inputs = ["zeek"]
+uri = "${CARTOGRAPHER_URL}/api/v1/ingest"
+method = "post"
+compression = "gzip"
+encoding.codec = "json"
+framing.method = "newline_delimited"
+auth.strategy = "bearer"
+auth.token = "${CARTOGRAPHER_TOKEN}"
+# Cartographer takes batches up to 8 MiB; stay well under it.
+batch.max_bytes = 4000000
+batch.timeout_secs = 10
