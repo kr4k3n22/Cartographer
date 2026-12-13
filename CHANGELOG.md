@@ -23,6 +23,22 @@
   - JA3, JA3S and JA4 read from Zeek ssl.log when a sensor adds them, with facets per client
     and server. Other JA4+ methods are not read.
   - Comparisons skip facets a baseline did not record and flag a change of reference data.
+- Detections for living-off-the-land and credential access activity:
+  - Eleven fixed rules with ATT&CK technique ids: built-in Windows tools connecting out
+    (T1105, T1218) or run with download and execution arguments (T1105, T1218, T1059.001,
+    T1027); Office applications (T1204.002, T1566.001) and server processes (T1505.003) starting
+    shells; LSASS memory access (T1003.001); SAM, SYSTEM and ntds.dit copies (T1003.002,
+    T1003.003); directory replication from a non-DC (T1003.006); many RC4 service tickets from one
+    client (T1558.003); netsh portproxy (T1090.001); SSH port forwarding (T1572, T1090); services
+    and scheduled tasks created over the network (T1569.002, T1053.005, T1021.002).
+  - Run on request over a window of up to 92 days as the requesting analyst. Every match links to
+    its evidence and record and is labelled as inferred. Each rule says whether the workspace has
+    the data it needs.
+  - Matches can be marked as expected per host, per process name or both, with a reason and an
+    optional expiry; the change is audited.
+  - Process chains for any Sysmon process: ancestors as far as they were collected, children and
+    everything the process did, from a match or from the Traffic tab. Gaps are stated.
+  - Detections tab, and ADR 0009.
 - Baseline engine:
   - Baselines learned from a training window: who each address talked to, outbound ports,
     services it answered on, hour-of-week activity, DNS names, TLS server names and versions,

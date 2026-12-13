@@ -1075,40 +1075,88 @@ export function deviationText(d: Pick<Deviation, "facet" | "subject" | "value">)
   return `${d.subject} ${verb} ${value}`;
 }
 
-export interface ReferenceFile {
-  name: string;
-  size: number;
-  file_format: string | null;
-  format_label: string;
-}
-
-export interface IpReferenceSet {
+export interface DetectionRule {
   id: string;
-  filename: string;
-  file_format: string;
-  sha256: string;
-  size: number;
-  attribution: string;
-  status: "queued" | "loading" | "ready" | "failed";
-  error: string;
-  provides_asn: boolean;
-  provides_country: boolean;
-  networks: number;
-  active: boolean;
-  loaded_at: string;
-  loaded_by: string;
+  title: string;
+  techniques: string[];
+  level: Level;
+  needs: string;
+  description: string;
+  data_present: boolean;
 }
 
-export interface IpReferenceOverview {
-  folder: string;
-  files: ReferenceFile[];
-  sets: IpReferenceSet[];
+/** Records that match a rule. The match is read from the records; intent is not claimed. */
+export interface DetectionHit {
+  rule: string;
+  title: string;
+  techniques: string[];
+  ts: string;
+  last_ts: string | null;
+  subject: string;
+  summary: string;
+  level: Level;
+  evidence_id: string | null;
+  record_kind: "endpoint_event" | "protocol_event" | string;
+  record_id: string | null;
+  computer: string;
+  address: string;
+  image: string;
+  command_line: string;
+  parent_image: string;
+  parent_command_line: string;
+  user_name: string;
+  process_guid: string;
+  count: number;
+  related: string[];
+  suppressed_by: string | null;
 }
 
-/** "ASN and country", "ASN", "country" or "nothing usable" for a loaded set. */
-export function referenceProvides(s: Pick<IpReferenceSet, "provides_asn" | "provides_country">): string {
-  const parts = [s.provides_asn && "ASN", s.provides_country && "country"].filter(Boolean);
-  return parts.length ? parts.join(" and ") : "nothing usable";
+export interface DetectionPage {
+  start: string;
+  end: string;
+  items: DetectionHit[];
+  total: number;
+  offset: number;
+  limit: number;
+  suppressed: number;
+  by_rule: Record<string, number>;
+  truncated_rules: string[];
+}
+
+export interface ProcessTree {
+  process: EndpointEvent | null;
+  ancestors: EndpointEvent[];
+  missing_parent: boolean;
+  children: EndpointEvent[];
+  activity: EndpointEvent[];
+}
+
+/** Suppressions for detections share the baseline table, with the facet "rule:<id>". */
+export const RULE_FACET = "rule:";
+
+export function isRuleFacet(facet: string): boolean {
+  return facet.startsWith(RULE_FACET);
+}
+
+export type HitScope = "exact" | "subject" | "process";
+
+/**
+ * The suppression that hides a hit. "exact" is this process name on this host, "subject" is
+ * any match of the rule on this host, "process" is this process name on any host. Hits with no
+ * process (network rules) can only be hidden per host.
+ */
+export function hitSuppression(
+  hit: Pick<DetectionHit, "rule" | "subject" | "image">,
+  scope: HitScope,
+  reason: string,
+): { facet: string; subject: string; value: string; reason: string } {
+  const value = hit.image ? baseName(hit.image).toLowerCase() : "";
+  return {
+    facet: RULE_FACET + hit.rule,
+    subject: scope === "process" && value ? "" : hit.subject,
+    value: scope === "subject" ? "" : value,
+    reason: reason.trim(),
+  };
 }
 
 export interface ProfileEntry {

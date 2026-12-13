@@ -1093,94 +1093,62 @@ class SuppressionOut(Model):
     expires_at: datetime | None
 
 
-class ReferenceFileOut(Model):
-    name: str
-    size: int
-    file_format: str | None
-    format_label: str
+# --- detections -------------------------------------------------------------------------------
 
 
-class IpReferenceSetOut(Model):
-    id: uuid.UUID
-    filename: str
-    file_format: str
-    sha256: str
-    size: int
-    attribution: str
-    status: str
-    error: str
-    provides_asn: bool
-    provides_country: bool
-    networks: int
-    active: bool
-    loaded_at: datetime
-    loaded_by: uuid.UUID
+class DetectionRuleOut(Model):
+    id: str
+    title: str
+    techniques: list[str]
+    level: str
+    needs: str
+    description: str
+    data_present: bool
 
 
-class IpReferenceOverview(Model):
-    folder: str
-    files: list[ReferenceFileOut]
-    sets: list[IpReferenceSetOut]
+class DetectionHitOut(Model):
+    """Records that match a rule. The match is a fact about the records; that the behaviour
+    is malicious is not claimed."""
 
-
-class IpReferenceLoad(Model):
-    filename: str = Field(min_length=1, max_length=255)
-    attribution: str = Field(default="", max_length=2000)
-
-
-class IpReferenceUpdate(Model):
-    active: bool
-
-
-class ProfileEntry(Model):
+    rule: str
+    title: str
+    techniques: list[str]
+    ts: datetime
+    last_ts: datetime | None
     subject: str
-    value: str
+    summary: str
+    level: str
+    evidence_id: uuid.UUID | None
+    record_kind: str
+    record_id: uuid.UUID | None
+    computer: str
+    address: str
+    image: str
+    command_line: str
+    parent_image: str
+    parent_command_line: str
+    user_name: str
+    process_guid: str
     count: int
-    first_seen: datetime | None
-    last_seen: datetime | None
+    related: list[uuid.UUID]
+    suppressed_by: uuid.UUID | None
 
 
-class ProfileFacet(Model):
+class DetectionPage(Model):
+    start: datetime
+    end: datetime
+    items: list[DetectionHitOut]
     total: int
-    items: list[ProfileEntry]
+    offset: int
+    limit: int
+    suppressed: int
+    by_rule: dict[str, int]
+    truncated_rules: list[str]
 
 
-class AccountSeenOut(Model):
-    """An account found in records tied to this device. Not a logon session."""
-
-    account: str
-    source: str
-    count: int
-    first_seen: datetime | None
-    last_seen: datetime | None
-    system: bool
-    evidence_ids: list[uuid.UUID]
-    detail: str
-
-
-class BaselineRef(Model):
-    id: uuid.UUID
-    name: str
-    train_start: datetime
-    train_end: datetime
-
-
-class DeviceProfile(Model):
-    asset_id: uuid.UUID
-    addresses: list[str]
-    names: list[str]
-    baseline: BaselineRef | None
-    facets: dict[str, ProfileFacet]
-    accounts: list[AccountSeenOut]
-
-
-class SummaryValue(Model):
-    value: str
-    subjects: int
-    count: int
-
-
-class SummaryFacet(Model):
-    entries: int
-    subjects: int
-    top: list[SummaryValue]
+class ProcessTree(Model):
+    process: EndpointEventOut | None
+    ancestors: list[EndpointEventOut]
+    missing_parent: bool
+    children: list[EndpointEventOut]
+    activity: list[EndpointEventOut]
