@@ -13,7 +13,8 @@ refdir="$(mktemp -d)"
 cp apps/api/tests/fixtures/reference_test.mmdb "$refdir/"
 chmod 755 "$refdir" && chmod 644 "$refdir/reference_test.mmdb"
 export CARTOGRAPHER_REFERENCE_PATH="$refdir"
-trap 'compose down -v >/dev/null 2>&1 || true; rm -f "$jar"; rm -rf "$refdir"' EXIT
+target="${project}-scan-target"
+trap 'docker rm -f "$target" >/dev/null 2>&1 || true; compose --profile discovery down -v >/dev/null 2>&1 || true; rm -f "$jar"; rm -rf "$refdir"' EXIT
 port="${CARTOGRAPHER_HTTP_PORT:-8080}"
 base="http://127.0.0.1:${port}"
 
@@ -247,6 +248,49 @@ api PUT /auth/me/preferences '{"time_zone":"America/New_York"}' \
   || fail "invalid time zone was accepted"
 echo "ok: time zone preference"
 
+# Active discovery is off by default: nothing can be scanned.
+api GET "/workspaces/$ws/discovery/status" | grep -q '"enabled":false' || fail "discovery should be off"
+[ "$(curl -s --noproxy '*' -o /dev/null -w '%{http_code}' -b "$jar" -X POST -H 'Content-Type: application/json' \
+  -H "X-CSRF-Token: $csrf" --data '{"profile":"inventory","targets":["192.0.2.1"],"authorization":"smoke test","acknowledged":true}' \
+  "$base/api/v1/workspaces/$ws/scan-jobs")" = "409" ] || fail "scan accepted while discovery is off"
+echo "ok: active discovery off by default"
+
+# With a locally built scanner image (never published; see ADR 0014), run one real scan of a
+# throwaway container on the scanner's network.
+if docker image inspect cartographer-scanner:local >/dev/null 2>&1; then
+  uid="$(printf '%s' "$me" | python3 -c 'import json,sys; print(json.load(sys.stdin)["user"]["id"])')"
+  CARTOGRAPHER_DISCOVERY_ENABLED=true compose --profile discovery up -d --wait --wait-timeout 180 \
+    || fail "start with discovery"
+  wait_healthy
+  docker run -d --name "$target" --network "${project}_scan" --read-only --cap-drop ALL \
+    --entrypoint python3 "cartographer-backend:${CARTOGRAPHER_VERSION:-dev}" -m http.server 8080 >/dev/null \
+    || fail "start scan target"
+  tip="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$target")"
+  CARTOGRAPHER_DISCOVERY_ENABLED=true CARTOGRAPHER_SCANNER_ALLOWED="$tip/32" \
+    compose --profile discovery up -d --wait --wait-timeout 120 cartographer-scanner || fail "scanner"
+  api POST "/workspaces/$ws/discovery/scopes" "{\"cidr\":\"$tip/32\",\"kind\":\"allow\"}" \
+    | grep -q '"kind":"allow"' || fail "add discovery scope"
+  api PUT "/workspaces/$ws/members/$uid/scanning" '{"allowed":true}' | grep -q '"can_scan":true' \
+    || fail "grant scanning"
+  api POST "/workspaces/$ws/scan-jobs" "{\"profile\":\"tcp_services\",\"targets\":[\"$tip\"],\"ports\":\"8080\",\"authorization\":\"smoke test scan\",\"acknowledged\":true}" \
+    | grep -q '"status":"queued"' || fail "request scan"
+  for _ in $(seq 1 60); do
+    jobs="$(api GET "/workspaces/$ws/scan-jobs")"
+    printf '%s' "$jobs" | grep -q '"import_status":"succeeded"' && break
+    printf '%s' "$jobs" | grep -q '"status":"failed"' && fail "scan failed: $jobs"
+    sleep 2
+  done
+  printf '%s' "$jobs" | grep -q '"observations":1' || fail "scan result not parsed: $jobs"
+  api GET "/workspaces/$ws/audit" | grep -q 'scan_job.succeeded' || fail "scan not audited"
+  docker rm -f "$target" >/dev/null
+  compose --profile discovery rm -sf cartographer-scanner >/dev/null 2>&1
+  compose up -d --wait --wait-timeout 180 || fail "back to discovery off"
+  wait_healthy
+  echo "ok: authorized scan of a test container, stored as evidence and parsed for review"
+else
+  echo "skip: no locally built cartographer-scanner:local image, real scan not run"
+fi
+
 # Live ingestion: a Sysmon source pushes a gzip batch through the web origin with its token.
 src="$(api POST "/workspaces/$ws/ingest-sources" '{"name":"Smoke Sysmon","kind":"sysmon"}')"
 ingest_token="$(printf '%s' "$src" | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')" || fail "create live source: $src"
@@ -334,6 +378,6 @@ api GET "/workspaces/$ws/evidence/$ev/content" | cmp -s - apps/api/tests/fixture
 echo "ok: data, session and audit trail persist across restart"
 
 [ "$(compose exec -T cartographer-postgres psql -U cartographer -d cartographer -qtAc \
-  "SELECT version_num FROM alembic_version")" = "0013_user_time_zone" ] || fail "migrations not applied"
+  "SELECT version_num FROM alembic_version")" = "0014_discovery" ] || fail "migrations not applied"
 echo "ok: migrations at head"
 echo "smoke test passed"

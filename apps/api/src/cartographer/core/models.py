@@ -213,6 +213,8 @@ class WorkspaceMembership(Base):
     role: Mapped[WorkspaceRole] = mapped_column(
         _enum(WorkspaceRole, "workspace_role"), nullable=False
     )
+    # Active discovery is granted to named people, on top of their role (ADR 0014).
+    can_scan: Mapped[bool] = mapped_column(server_default=text("false"), nullable=False)
     created_at: Mapped[datetime] = _created()
     __table_args__ = (Index("ix_memberships_user", "user_id"),)
 
@@ -1160,6 +1162,70 @@ class HuntEntry(Base):
     retracted_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     retract_reason: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
     __table_args__ = (Index("ix_hunt_entry_hunt", "hunt_id", "created_at"),)
+
+
+class DiscoveryScope(Base):
+    """A range a workspace administrator has authorized for active discovery ("allow"), or one
+    that must never be scanned ("exclude"). Scan targets must fall inside an allow range;
+    exclusions are added to every job."""
+
+    __tablename__ = "discovery_scopes"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    cidr: Mapped[str] = mapped_column(String(50), nullable=False)
+    kind: Mapped[str] = mapped_column(String(8), nullable=False)
+    label: Mapped[str] = mapped_column(String(200), server_default="", nullable=False)
+    created_at: Mapped[datetime] = _created()
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    __table_args__ = (
+        CheckConstraint("kind IN ('allow', 'exclude')", name="ck_discovery_scope_kind"),
+        UniqueConstraint("workspace_id", "cidr", "kind", name="uq_discovery_scope"),
+    )
+
+
+class ScanJob(Base):
+    """One authorized Nmap run. Its XML output becomes an evidence item and is parsed like an
+    uploaded scan, so what it finds goes to Review as observations."""
+
+    __tablename__ = "scan_jobs"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    profile: Mapped[str] = mapped_column(String(32), nullable=False)
+    targets: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
+    exclusions: Mapped[list[str]] = mapped_column(JSONB, server_default="[]", nullable=False)
+    ports: Mapped[str] = mapped_column(String(600), server_default="", nullable=False)
+    max_rate: Mapped[int] = mapped_column(Integer, nullable=False)
+    host_timeout: Mapped[int] = mapped_column(Integer, nullable=False)
+    address_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    authorization: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), server_default="queued", nullable=False)
+    cancel_requested: Mapped[bool] = mapped_column(server_default=text("false"), nullable=False)
+    requested_at: Mapped[datetime] = _created()
+    requested_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cancelled_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    error: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    scanner_version: Mapped[str] = mapped_column(String(64), server_default="", nullable=False)
+    evidence_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("evidence_items.id", ondelete="SET NULL")
+    )
+    import_job_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("import_jobs.id", ondelete="SET NULL")
+    )
+    # SHA-256 of the one-time token the worker uses to hand the result to the API.
+    result_token_hash: Mapped[str | None] = mapped_column(String(64))
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('queued', 'running', 'succeeded', 'failed', 'cancelled')",
+            name="ck_scan_job_status",
+        ),
+        Index("ix_scan_job_ws", "workspace_id", "requested_at"),
+    )
 
 
 class AuditEvent(Base):

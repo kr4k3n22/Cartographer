@@ -7,6 +7,7 @@ from cartographer.api import (
     routes_auth,
     routes_baselines,
     routes_detections,
+    routes_discovery,
     routes_evidence,
     routes_hunting,
     routes_hunts,
@@ -60,6 +61,7 @@ def create_app() -> FastAPI:
         routes_roles,
         routes_hunting,
         routes_hunts,
+        routes_discovery,
     ):
         app.include_router(module.router, prefix="/api/v1")
     return app

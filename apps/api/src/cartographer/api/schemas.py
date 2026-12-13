@@ -163,10 +163,15 @@ class MemberOut(Model):
     display_name: str
     role: WorkspaceRole
     is_service: bool = False
+    can_scan: bool = False
 
 
 class MemberSet(Model):
     role: WorkspaceRole
+
+
+class MemberScanning(Model):
+    allowed: bool
 
 
 class InvestigationCreate(Model):
@@ -1530,3 +1535,93 @@ class HuntEntryOut(Model):
 class HuntDetail(Model):
     hunt: HuntOut
     entries: list[HuntEntryOut]
+
+
+# --- active discovery (M5) --------------------------------------------------------------------
+
+
+class ScanProfileOut(Model):
+    id: str
+    label: str
+    description: str
+    ports: str
+    needs_raw: bool
+    available: bool
+
+
+class ScannerState(Model):
+    reachable: bool
+    error: str = ""
+    nmap_version: str = ""
+    allowed: list[str] = []
+    raw: bool = False
+    max_addresses: int = 0
+    max_rate: int = 0
+
+
+class DiscoveryStatus(Model):
+    enabled: bool
+    scanner: ScannerState
+    profiles: list[ScanProfileOut]
+    can_scan: bool
+    can_manage: bool
+    max_addresses: int
+    max_rate: int
+
+
+class DiscoveryScopeCreate(Model):
+    cidr: str = Field(min_length=1, max_length=50)
+    kind: str = Field(pattern="^(allow|exclude)$")
+    label: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] = ""
+
+
+class DiscoveryScopeOut(Model):
+    id: uuid.UUID
+    cidr: str
+    kind: str
+    label: str
+    created_at: datetime
+    created_by_name: str
+
+
+class ScanJobCreate(Model):
+    profile: str = Field(max_length=32)
+    targets: list[Annotated[str, StringConstraints(max_length=50)]] = Field(
+        min_length=1, max_length=256
+    )
+    exclusions: list[Annotated[str, StringConstraints(max_length=50)]] = Field(
+        default=[], max_length=256
+    )
+    ports: str = Field(default="", max_length=600)
+    max_rate: int = Field(default=100, ge=1, le=10_000)
+    host_timeout: int = Field(default=300, ge=10, le=3600)
+    # What makes this scan authorized: a change ticket, engagement letter or similar.
+    authorization: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=8, max_length=2000)
+    ]
+    acknowledged: bool
+
+
+class ScanJobOut(Model):
+    id: uuid.UUID
+    profile: str
+    targets: list[str]
+    exclusions: list[str]
+    ports: str
+    max_rate: int
+    host_timeout: int
+    address_count: int
+    authorization: str
+    status: str
+    cancel_requested: bool
+    requested_at: datetime
+    requested_by: uuid.UUID
+    requested_by_name: str
+    started_at: datetime | None
+    finished_at: datetime | None
+    error: str
+    scanner_version: str
+    evidence_id: uuid.UUID | None
+    import_job_id: uuid.UUID | None
+    import_status: str | None
+    observations: int

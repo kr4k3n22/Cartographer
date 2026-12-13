@@ -43,3 +43,13 @@ def enqueue_ip_reference(set_id: uuid.UUID, user_id: uuid.UUID) -> bool:
         log.warning("Could not enqueue reference set %s", set_id, exc_info=True)
         return False
     return True
+
+
+def enqueue_scan(job_id: uuid.UUID, user_id: uuid.UUID) -> bool:
+    """Send a scan job to the worker. False if the queue is unreachable."""
+    try:
+        celery_app.send_task("cartographer.run_scan", args=[str(job_id), str(user_id)], retry=False)
+    except Exception:
+        log.warning("Could not enqueue scan job %s", job_id, exc_info=True)
+        return False
+    return True

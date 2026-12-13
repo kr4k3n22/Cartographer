@@ -3,6 +3,18 @@
 ## Unreleased
 
 ### Added
+- Authorized active discovery (Collect, Discovery), off by default:
+  - The operator turns it on (`CARTOGRAPHER_DISCOVERY_ENABLED`), builds the scanner image
+    locally from Ubuntu's Nmap package (Compose profile `discovery`; never published) and lists
+    the ranges it may reach (`CARTOGRAPHER_SCANNER_ALLOWED`).
+  - Workspace administrators list authorized and never-scan ranges and grant "Can scan" to named
+    analysts on Members. Scans need an authorization reference and a confirmation.
+  - Profiles: host discovery, inventory, TCP ports, service versions (TCP connect scans);
+    UDP and OS fingerprint only if the operator adds raw sockets. Targets are IP addresses or
+    CIDR ranges, never hostnames. Address, rate and time caps apply on both sides.
+  - Results are stored as evidence and parsed like an uploaded Nmap file, so hosts go to Review.
+    Jobs can be cancelled. Everything is audited. ADR 0014, migration 0014_discovery.
+
 - Time zone selector (top bar and Your account). Every time in the UI is shown in the chosen
   zone as `2026-12-12 23:07:31 EST`, and the date-and-time fields on Evidence, Traffic,
   Baselines, Detections and Hunting are read in that zone and sent as UTC. The default is the
@@ -209,3 +221,9 @@
 - Next.js web UI with a live service status page.
 - Hardened Docker Compose core stack: Postgres 17, Valkey 9, migrations, API, worker, web.
 - CI: lint, type checks, unit tests, license allowlist, CycloneDX SBOMs, Compose smoke test.
+
+### Fixed
+- Real Nmap XML files, which start with `<!DOCTYPE nmaprun>`, were refused by the importer as
+  unsafe. A bare DOCTYPE is now accepted; entity declarations and external references are still
+  refused.
+

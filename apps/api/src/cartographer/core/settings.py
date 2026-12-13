@@ -31,6 +31,17 @@ class Settings(BaseSettings):
     packets_url: str = "http://cartographer-packets:8100"
     # Seconds the worker waits for the analyzer to finish one capture.
     packets_timeout: float = Field(default=3900, gt=0)
+    # Active discovery (ADR 0014). Off unless the operator turns it on and starts the scanner,
+    # which they build themselves (Compose profile "discovery").
+    discovery_enabled: bool = False
+    scanner_url: str = "http://cartographer-scanner:8200"
+    # Seconds the worker waits for one scan. The scanner stops Nmap at its own limit first.
+    scanner_timeout: float = Field(default=7500, gt=0)
+    # How the worker reaches the API to hand over a finished scan (backend network only).
+    api_internal_url: str = "http://cartographer-api:8000"
+    # Workspace-side caps; the scanner enforces its own as well.
+    scan_max_addresses: int = Field(default=4096, gt=0, le=1_048_576)
+    scan_max_rate: int = Field(default=300, gt=0, le=10_000)
 
 
 @lru_cache
