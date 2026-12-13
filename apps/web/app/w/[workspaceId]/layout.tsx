@@ -15,6 +15,7 @@ const TABS = [
   ["/segments", "Segments"],
   ["/evidence", "Evidence"],
   ["/review", "Review"],
+  ["/traffic", "Traffic"],
   ["/members", "Members"],
   ["/audit", "Audit log"],
 ] as const;

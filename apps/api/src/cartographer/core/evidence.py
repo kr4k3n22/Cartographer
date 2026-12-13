@@ -19,6 +19,14 @@ from cartographer.core.models import EvidenceFormat
 from cartographer.core.settings import get_settings
 
 SNIFF_BYTES = 8192
+# pcap (both byte orders, microsecond and nanosecond) and pcapng section header block.
+PCAP_MAGIC = {
+    bytes.fromhex("d4c3b2a1"),
+    bytes.fromhex("a1b2c3d4"),
+    bytes.fromhex("4d3cb2a1"),
+    bytes.fromhex("a1b23c4d"),
+    bytes.fromhex("0a0d0d0a"),
+}
 
 
 class UploadTooLargeError(Exception):
@@ -155,6 +163,8 @@ def verify(sha256: str) -> bool:
 
 def detect_format(head: bytes, filename: str) -> EvidenceFormat:
     """Guess the format from content, not the file name alone."""
+    if head[:4] in PCAP_MAGIC:
+        return EvidenceFormat.PCAP
     text = head.lstrip(b"\xef\xbb\xbf").lstrip()
     if text.startswith(b"<?xml") or text.startswith(b"<"):
         if b"<nmaprun" in head:

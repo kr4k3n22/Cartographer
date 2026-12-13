@@ -22,6 +22,10 @@ class Settings(BaseSettings):
     evidence_dir: str = "/var/lib/cartographer/evidence"
     # Largest single upload accepted, in bytes (default 1 GiB).
     max_upload_bytes: int = Field(default=1024**3, gt=0)
+    # Packet analyzer (Zeek) service, started with the Compose profile "packets".
+    packets_url: str = "http://cartographer-packets:8100"
+    # Seconds the worker waits for the analyzer to finish one capture.
+    packets_timeout: float = Field(default=3900, gt=0)
 
 
 @lru_cache

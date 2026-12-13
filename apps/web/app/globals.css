@@ -81,6 +81,8 @@ table.grid tr.selected td { background: color-mix(in srgb, var(--accent) 12%, tr
 .tabs { display: flex; gap: 2px; }
 .tabs a { padding: 6px 10px; text-decoration: none; color: var(--muted); border-radius: 4px; }
 .tabs a.active { color: var(--text); background: var(--bg); font-weight: 600; }
+.tabs button { padding: 6px 10px; border: none; background: none; color: var(--muted); border-radius: 4px; cursor: pointer; }
+.tabs button.active { color: var(--text); background: var(--bg); font-weight: 600; }
 
 .badge { display: inline-block; padding: 0 6px; border-radius: 3px; border: 1px solid var(--border); font-size: 11px; }
 .badge.assert { border-style: dashed; }
@@ -118,3 +120,8 @@ button.link { border: 0; background: none; padding: 0; color: var(--accent, #1f4
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 12px; margin-top: 12px; }
 ul.plain { list-style: none; padding: 0; margin: 0; }
 .row.wrap { flex-wrap: wrap; }
+
+/* Traffic graph (M3) */
+.traffic-graph { height: 560px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); margin-top: 8px; }
+.traffic-graph .traffic-node { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; white-space: pre-line; width: auto; min-width: 120px; }
+.traffic-graph .traffic-node.known { border-color: var(--accent); font-weight: 600; }

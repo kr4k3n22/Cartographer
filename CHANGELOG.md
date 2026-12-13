@@ -3,6 +3,19 @@
 ## Unreleased
 
 ### Added
+- M3 packet capture reconstruction:
+  - Packet analyzer container running unmodified Zeek 9.0.2, with no database access, evidence
+    mounted read-only, and time and memory limits. The worker sends it a hash and reads back
+    Zeek's logs.
+  - pcap and pcapng uploads are detected and imported as sessions (conversations with byte and
+    packet counts per direction) and DNS, HTTP, TLS, DHCP and SMB events. A failed or cut-off
+    analysis stores nothing and can be retried.
+  - Local addresses are proposed as host observations for review, with services only where the
+    responder answered and MACs only where they map one to one with the address.
+  - Traffic tab: capture summary, hosts, communications, sessions with filters, protocol events
+    with search, a communications graph, and per-session packet references (capture hash, time
+    window, tcpdump and Wireshark filters). Asset IP identifiers link to their traffic.
+  - ADR 0004 on packet capture analysis. TShark is deferred.
 - M2 evidence framework and file imports:
   - Write-once evidence store keyed by SHA-256, with uploader, time, description and source, and
     a database trigger that keeps content fields from changing. Downloads are attachments only.

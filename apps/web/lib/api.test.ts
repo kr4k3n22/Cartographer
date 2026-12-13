@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatBytes, serviceText, type ServiceObservation } from "./api";
+import { CONN_STATE, FORMAT_LABEL, formatBytes, serviceText, type ServiceObservation } from "./api";
 
 const svc = (over: Partial<ServiceObservation>): ServiceObservation => ({
   id: "s",
@@ -32,5 +32,15 @@ describe("serviceText", () => {
     expect(serviceText(svc({}))).toBe("22/tcp ssh");
     expect(serviceText(svc({ product: "OpenSSH", version: "9.6" }))).toBe("22/tcp ssh (OpenSSH 9.6)");
     expect(serviceText(svc({ service_name: "", port: 9999 }))).toBe("9999/tcp unknown");
+  });
+});
+
+describe("packet capture labels", () => {
+  it("describes every Zeek state that counts as an answered service", () => {
+    for (const state of ["SF", "S1", "S2", "S3", "RSTO", "RSTR"]) {
+      expect(CONN_STATE[state]).toMatch(/established|completed/);
+    }
+    expect(CONN_STATE.REJ).toBe("rejected");
+    expect(FORMAT_LABEL.pcap).toBe("Packet capture");
   });
 });

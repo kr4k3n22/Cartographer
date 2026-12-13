@@ -11,6 +11,7 @@ machine-readable list of every package and version is produced by CI as CycloneD
 | PostgreSQL 17 (`postgres` image) | PostgreSQL License | Unmodified upstream image |
 | Valkey 9 (`valkey/valkey` image) | BSD-3-Clause | Unmodified upstream image |
 | Python 3.13 base image | PSF-2.0 (Python), plus Debian packages under their own licenses | |
+| Zeek 9.0.2 (`zeek/zeek` image) | BSD-3-Clause, plus Debian packages under their own licenses | Unmodified upstream image; Cartographer adds only `apps/packets/server.py` |
 | Node.js 22 base image | MIT (Node.js), plus Alpine packages under their own licenses | |
 
 ## Linked libraries with notable terms
@@ -28,6 +29,6 @@ defusedxml (PSF-2.0) parses imported XML with entity expansion and DTDs disabled
 
 ## Planned components (later milestones)
 
-Zeek (BSD-3-Clause), TShark/Wireshark (GPL-2.0, separate container, source offer in the offline
+TShark/Wireshark (GPL-2.0, separate container, source offer in the offline
 bundle), Suricata (GPL-2.0, separate container), MITRE ATT&CK data (MITRE terms of use; copyright
 notice reproduced with the dataset), Nmap (NPSL 0.95, never redistributed by this project).

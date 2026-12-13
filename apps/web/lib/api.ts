@@ -296,7 +296,7 @@ export function label(value: string): string {
 
 // --- evidence and imports (M2) ----------------------------------------------------------------
 
-export type EvidenceFormat = "nmap_xml" | "inventory_csv" | "unknown";
+export type EvidenceFormat = "nmap_xml" | "inventory_csv" | "pcap" | "unknown";
 export type JobStatus = "queued" | "running" | "succeeded" | "failed";
 export type ReviewState = "pending" | "accepted" | "rejected";
 
@@ -378,6 +378,7 @@ export interface HostObservation {
 export const FORMAT_LABEL: Record<EvidenceFormat, string> = {
   nmap_xml: "Nmap XML",
   inventory_csv: "Inventory CSV",
+  pcap: "Packet capture",
   unknown: "Not recognized",
 };
 
@@ -397,3 +398,108 @@ export function serviceText(s: ServiceObservation): string {
   const detail = [s.product, s.version].filter(Boolean).join(" ");
   return `${s.port}/${s.protocol} ${s.service_name || "unknown"}${detail ? ` (${detail})` : ""}`;
 }
+
+// --- packet captures (M3) ---------------------------------------------------------------------
+
+export interface Conversation {
+  id: string;
+  evidence_id: string;
+  uid: string;
+  ts: string;
+  duration: number | null;
+  proto: string;
+  service: string;
+  orig_h: string;
+  orig_p: number;
+  resp_h: string;
+  resp_p: number;
+  orig_bytes: number | null;
+  resp_bytes: number | null;
+  orig_pkts: number | null;
+  resp_pkts: number | null;
+  conn_state: string;
+  history: string;
+  orig_l2: string;
+  resp_l2: string;
+}
+
+export interface ProtocolEvent {
+  id: string;
+  evidence_id: string;
+  uid: string;
+  ts: string;
+  protocol: string;
+  orig_h: string;
+  resp_h: string;
+  resp_p: number | null;
+  summary: string;
+  detail: Record<string, unknown>;
+}
+
+export interface ConversationDetail {
+  conversation: Conversation;
+  events: ProtocolEvent[];
+  packets: {
+    evidence_id: string;
+    filename: string;
+    sha256: string;
+    bpf_filter: string;
+    display_filter: string;
+    start: string;
+    end: string;
+  };
+}
+
+export interface Communication {
+  orig_h: string;
+  resp_h: string;
+  proto: string;
+  resp_p: number;
+  service: string;
+  conversations: number;
+  orig_bytes: number;
+  resp_bytes: number;
+  first_seen: string;
+  last_seen: string;
+  answered: number;
+}
+
+export interface TrafficHost {
+  ip: string;
+  started: number;
+  answered: number;
+  bytes_sent: number;
+  bytes_received: number;
+  peers: number;
+  first_seen: string;
+  last_seen: string;
+  asset_id: string | null;
+  asset_name: string;
+}
+
+export interface TrafficSummary {
+  conversations: number;
+  hosts: number;
+  bytes: number;
+  first_seen: string | null;
+  last_seen: string | null;
+  by_proto: Record<string, number>;
+  events_by_protocol: Record<string, number>;
+}
+
+/** Zeek connection states, in words. Unknown states are shown as Zeek wrote them. */
+export const CONN_STATE: Record<string, string> = {
+  S0: "no reply",
+  S1: "established, not closed",
+  SF: "completed",
+  REJ: "rejected",
+  S2: "established, originator closed",
+  S3: "established, responder closed",
+  RSTO: "established, originator reset",
+  RSTR: "established, responder reset",
+  RSTOS0: "originator SYN then reset",
+  RSTRH: "responder SYN-ACK then reset",
+  SH: "originator SYN then FIN",
+  SHR: "responder SYN-ACK then FIN",
+  OTH: "midstream, no handshake seen",
+};
