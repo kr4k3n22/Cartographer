@@ -42,6 +42,12 @@ class Settings(BaseSettings):
     # Workspace-side caps; the scanner enforces its own as well.
     scan_max_addresses: int = Field(default=4096, gt=0, le=1_048_576)
     scan_max_rate: int = Field(default=300, gt=0, le=10_000)
+    # AI features (ADR 0015). Off unless the operator turns them on and starts the AI relay
+    # (Compose profile "ai"); an administrator then picks the provider in the app.
+    ai_enabled: bool = False
+    ai_relay_url: str = "http://cartographer-ai:8300"
+    # Seconds the worker waits for one answer. Local models on a CPU can be slow.
+    ai_timeout: float = Field(default=300, gt=0, le=1800)
 
 
 @lru_cache

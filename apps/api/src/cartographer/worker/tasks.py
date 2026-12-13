@@ -3,7 +3,7 @@
 import uuid
 from typing import Any
 
-from cartographer.core import baseline, discovery, ingest, ip_reference
+from cartographer.core import ai, baseline, discovery, ingest, ip_reference
 from cartographer.core.db import new_session
 from cartographer.core.models import ScanJob
 from cartographer.worker.app import celery_app
@@ -54,3 +54,11 @@ def run_scan(self: Any, job_id: str, user_id: str) -> str:
             raise self.retry(countdown=30)
         assert isinstance(result, ScanJob)
         return result.status
+
+
+@celery_app.task(name="cartographer.run_ai_request")  # type: ignore[untyped-decorator]
+def run_ai_request(request_id: str, user_id: str) -> str:
+    """Send one AI request to the model as the analyst who asked, so row-level security
+    applies."""
+    with new_session(uuid.UUID(user_id)) as db:
+        return ai.run(db, uuid.UUID(request_id)).status

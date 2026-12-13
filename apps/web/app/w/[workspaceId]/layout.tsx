@@ -14,7 +14,7 @@ const SECTIONS = [
   ["Collect", [["/evidence", "Evidence"], ["/traffic", "Traffic"], ["/sources", "Live sources"], ["/discovery", "Discovery"]]],
   ["Review", [["/review", "Review"], ["/resolution", "Resolution"]]],
   ["Analyze", [["/baselines", "Baselines"], ["/detections", "Detections"], ["/hunting", "Hunting"], ["/hunts", "Hunts"]]],
-  ["Workspace", [["/members", "Members"], ["/audit", "Audit log"]]],
+  ["Workspace", [["/members", "Members"], ["/ai", "AI"], ["/audit", "Audit log"]]],
 ] as const;
 
 function isActive(pathname: string, base: string, suffix: string): boolean {

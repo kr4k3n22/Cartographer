@@ -34,7 +34,10 @@ with light and dark palettes, chosen under Appearance and kept in the browser. T
 in the time zone chosen on the account (the browser's by default) and stored in UTC. Optional
 active discovery runs Nmap from a scanner image the operator builds, only inside ranges a
 workspace administrator authorized, for people granted scanning, with an authorization reference;
-results go to Review like an uploaded scan. AI is not implemented yet. See [ROADMAP.md](ROADMAP.md).
+results go to Review like an uploaded scan. AI features are optional and off by default: an
+operator-run relay forwards to an OpenAI-compatible model (Ollama or another self-hosted server,
+or a paid provider with an explicit opt-in), and the first feature explains Sysmon command lines
+as labelled, logged suggestions (ADR 0015). See [ROADMAP.md](ROADMAP.md).
 
 ## Quick start
 

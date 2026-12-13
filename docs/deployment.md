@@ -1,4 +1,4 @@
-# Deployment (through M5)
+# Deployment (through M5 and the AI gateway)
 
 ## Prerequisites
 
@@ -45,6 +45,8 @@ it prints nothing sensitive.
 | cartographer-postgres | Authoritative data | backend (internal) | `postgres-data` volume |
 | cartographer-redis | Job queue (Valkey) | backend (internal) | `queue-data` volume |
 | cartographer-scanner | Optional Nmap scanner, profile `discovery`, built locally | backend + `scan` | none |
+| cartographer-ai | Optional AI relay to an OpenAI-compatible model, profile `ai` | backend + `ai` | none |
+| cartographer-ollama | Optional local model server, profile `ollama`, built locally | `ai` | `ollama-models` volume |
 
 The `backend` network is marked internal, so those containers cannot reach the internet or the
 host's LAN. Only the web container is reachable from the host.
@@ -163,6 +165,12 @@ adding `NET_RAW` and dropping `no-new-privileges` for this container, which is n
 To turn discovery off, set `CARTOGRAPHER_DISCOVERY_ENABLED=false` and stop the scanner with
 `docker compose --profile discovery stop cartographer-scanner`. Earlier results stay as evidence.
 
+## AI features (optional)
+
+Off by default. The AI relay (profile `ai`) is the only container that talks to a language
+model, and an optional Ollama server comes with the profile `ollama`. Setup, remote providers,
+API keys and the request log are covered in [ai-setup.md](ai-setup.md) and ADR 0015.
+
 ## Troubleshooting
 
 - `set CARTOGRAPHER_DB_PASSWORD in .env`: the `.env` file is missing a required value.
@@ -176,4 +184,4 @@ To turn discovery off, set `CARTOGRAPHER_DISCOVERY_ENABLED=false` and stop the s
 ## Not yet covered
 
 Offline installation from saved images, backup and restore, TLS termination and the optional
-profiles (TShark, AI) arrive in later milestones.
+TShark profile arrive in later milestones.

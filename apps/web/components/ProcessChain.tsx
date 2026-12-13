@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { api, baseName, endpointSummary, ENDPOINT_KIND_LABEL, type EndpointEvent, type ProcessTree } from "@/lib/api";
 import { Time } from "@/components/Time";
+import { ExplainCommand } from "@/components/AiAnswer";
 
 
 function ProcessLine({ e, depth, current }: { e: EndpointEvent; depth: number; current?: boolean }) {
@@ -51,6 +52,7 @@ export function ProcessChain({ base, guid, onClose }: { base: string; guid: stri
             {t.process && <ProcessLine e={t.process} depth={t.ancestors.length} current />}
             {t.children.map((c) => <ProcessLine key={c.id} e={c} depth={t.ancestors.length + 1} />)}
           </ul>
+          {t.process && <ExplainCommand base={base} eventId={t.process.id} />}
           {t.children.length === 200 && <p className="muted">Only the first 200 child processes are shown.</p>}
           <h4 style={{ margin: 0 }}>What this process did</h4>
           {t.activity.length === 0 ? (

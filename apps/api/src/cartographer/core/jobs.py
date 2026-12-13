@@ -53,3 +53,15 @@ def enqueue_scan(job_id: uuid.UUID, user_id: uuid.UUID) -> bool:
         log.warning("Could not enqueue scan job %s", job_id, exc_info=True)
         return False
     return True
+
+
+def enqueue_ai(request_id: uuid.UUID, user_id: uuid.UUID) -> bool:
+    """Send an AI request to the worker. False if the queue is unreachable."""
+    try:
+        celery_app.send_task(
+            "cartographer.run_ai_request", args=[str(request_id), str(user_id)], retry=False
+        )
+    except Exception:
+        log.warning("Could not enqueue AI request %s", request_id, exc_info=True)
+        return False
+    return True

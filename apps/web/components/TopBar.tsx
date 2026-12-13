@@ -24,6 +24,7 @@ export function TopBar({ children }: { children?: ReactNode }) {
       <div className="grow row">{children}</div>
       {me.user.is_system_admin && <Link href="/users" className="muted small">Accounts</Link>}
       {me.user.is_system_admin && <Link href="/reference" className="muted small">ASN and country data</Link>}
+      {me.user.is_system_admin && <Link href="/ai" className="muted small">AI provider</Link>}
       <TimeZoneMenu />
       <AppearanceMenu />
       <Link href="/account" className="muted">{me.user.display_name}</Link>

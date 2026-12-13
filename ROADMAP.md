@@ -15,7 +15,7 @@ this file tracks progress.
 | Baseline engine | Per-host and peer-group profiles, time patterns, drift, tuning, snapshots | Deviations link to evidence and are labelled as inference | Merged (ADR 0008). ASN/country (operator-loaded database) and JA3/JA4 facets next |
 | Detections | LOLBin, process chain, credential access, proxy and tunnel rules with ATT&CK ids; process chains; tuning | Matches link to records and are labelled as inference | In review (ADR 0009) |
 | Next, before M5 | Interface overhaul with dark/light mode and 10 themes (done); hunting views for admin protocols, edge devices, rare/periodic and ATT&CK coverage (done); hunt notebooks; display time zones (ADR 0013) | See the shared roadmap document | Merged |
-| M5 Authorized active discovery | Opt-in scanner (locally built Nmap image), scope enforcement | Out-of-scope targets refused | In review (ADR 0014) |
-| M6 Evidence-grounded AI | Local gateway, explanations, citation validation | Demo step 9; core works with AI off | Not started |
+| M5 Authorized active discovery | Opt-in scanner (locally built Nmap image), scope enforcement | Out-of-scope targets refused | Merged (ADR 0014) |
+| M6 Evidence-grounded AI | Local gateway, explanations, citation validation | Demo step 9; core works with AI off | Gateway and command-line explanations in review (ADR 0015); blast radius, connection purpose and citation checks next |
 | M7 Investigations core | Findings, hypotheses, ATT&CK, timeline, reports | Demo steps 11 and 12 | Not started |
 | M8 Release hardening, 1.0 | Offline bundle, backup and restore, security tests, benchmarks | All 13 demo steps offline | Not started |

@@ -42,6 +42,14 @@ builds it. Nmap is distributed under the Nmap Public Source License (NPSL 0.95) 
 Project and Ubuntu; this project does not distribute Nmap or publish that image. Cartographer
 runs Nmap as a separate program and reads its XML output.
 
+## Ollama (optional local model server, built by the operator)
+
+The optional `cartographer-ollama` image (Compose profile `ollama`) is built locally from the
+upstream `ollama/ollama` image (MIT, Ollama), adding only a non-root user and a model folder.
+This project does not publish that image. Models pulled into it come under their own licences,
+which the operator accepts when pulling them. Cartographer talks to it over HTTP through the AI
+relay and links none of its code.
+
 ## Planned components (later milestones)
 
 TShark/Wireshark (GPL-2.0, separate container, source offer in the offline

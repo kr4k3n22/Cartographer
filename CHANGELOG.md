@@ -3,6 +3,27 @@
 ## Unreleased
 
 ### Added
+- AI gateway (ADR 0015, migration 0015_ai), off by default:
+  - New AI relay container (Compose profile `ai`, standard-library Python). It is the only route
+    to a language model:
+    - It speaks the OpenAI-compatible API, so it works with Ollama, vLLM, LM Studio, llama.cpp
+      or a paid provider.
+    - It forwards only to URLs listed in `CARTOGRAPHER_AI_ALLOWED_URLS`.
+    - It refuses public addresses unless `CARTOGRAPHER_AI_ALLOW_REMOTE=true` is set and an
+      administrator confirmed that data will leave the network.
+    - It keeps the API key out of the database and sends it only over HTTPS.
+  - Optional Ollama server (profile `ollama`), built locally from the upstream image. It runs as
+    non-root, with a read-only root filesystem and cloud features off.
+  - Administration:
+    - System administrators set the provider and model on the new AI provider page, with a
+      model list and a test button.
+    - Workspace administrators turn AI on per workspace.
+  - First feature: "Explain with AI" on a process chain. It sends the process start's program,
+    command line, parent, account and computer, as untrusted JSON data, and shows the answer as
+    a labelled, unverified suggestion.
+  - Every request is kept in a per-workspace log (row-level security, no delete), with exactly
+    what was sent and what came back, and is audited.
+  - Setup guide: `docs/ai-setup.md`.
 - Authorized active discovery (Collect, Discovery), off by default:
   - The operator turns it on (`CARTOGRAPHER_DISCOVERY_ENABLED`), builds the scanner image
     locally from Ubuntu's Nmap package (Compose profile `discovery`; never published) and lists

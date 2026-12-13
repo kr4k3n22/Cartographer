@@ -20,6 +20,9 @@ x-backend-env: &backend-env
   CARTOGRAPHER_COOKIE_SECURE: ${CARTOGRAPHER_COOKIE_SECURE:-false}
   # Active discovery stays off unless the operator turns it on and starts the scanner (ADR 0014).
   CARTOGRAPHER_DISCOVERY_ENABLED: ${CARTOGRAPHER_DISCOVERY_ENABLED:-false}
+  # AI features stay off unless the operator turns them on and starts the AI relay (ADR 0015).
+  CARTOGRAPHER_AI_ENABLED: ${CARTOGRAPHER_AI_ENABLED:-false}
+  CARTOGRAPHER_AI_TIMEOUT: ${CARTOGRAPHER_AI_TIMEOUT:-300}
 
 services:
   cartographer-postgres:
@@ -208,6 +211,61 @@ services:
     deploy:
       resources:
         limits: { memory: 1g, pids: 512 }
+  # AI relay: the only route from Cartographer to a language model. Opt-in with the Compose
+  # profile "ai". It forwards to the OpenAI-compatible base URLs listed in
+  # CARTOGRAPHER_AI_ALLOWED_URLS and nothing else, refuses public addresses unless
+  # CARTOGRAPHER_AI_ALLOW_REMOTE is true, and holds the provider's API key so it never reaches
+  # the database (ADR 0015). It has no database credentials.
+  cartographer-ai:
+    <<: *hardening
+    profiles: [ai]
+    image: cartographer-ai:${CARTOGRAPHER_VERSION:-dev}
+    build: { context: ./apps/ai }
+    environment:
+      CARTOGRAPHER_AI_ALLOWED_URLS: ${CARTOGRAPHER_AI_ALLOWED_URLS:-}
+      CARTOGRAPHER_AI_ALLOW_REMOTE: ${CARTOGRAPHER_AI_ALLOW_REMOTE:-false}
+      CARTOGRAPHER_AI_API_KEY: ${CARTOGRAPHER_AI_API_KEY:-}
+      CARTOGRAPHER_AI_TIMEOUT: ${CARTOGRAPHER_AI_TIMEOUT:-300}
+    tmpfs: [/tmp]
+    networks: [backend, ai]
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8300/health', timeout=3).status == 200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    deploy:
+      resources:
+        limits: { memory: 256m, pids: 128 }
+
+  # Optional local model server (Ollama, MIT), profile "ollama". Reached by the relay at
+  # http://cartographer-ollama:11434/v1 over the "ai" network; the API, worker and browser
+  # cannot reach it directly. Models are pulled by the operator (docs/install.md) and kept in
+  # the ollama-models volume.
+  cartographer-ollama:
+    <<: *hardening
+    profiles: [ollama]
+    # Upstream ollama/ollama with a non-root user added (apps/ollama/Dockerfile).
+    image: cartographer-ollama:${CARTOGRAPHER_VERSION:-dev}
+    build:
+      context: ./apps/ollama
+      args: { OLLAMA_VERSION: "${CARTOGRAPHER_OLLAMA_VERSION:-0.40.22}" }
+    environment:
+      # No Ollama cloud features: inference stays on this server.
+      OLLAMA_NO_CLOUD: "1"
+    tmpfs: [/tmp]
+    volumes:
+      - ollama-models:/models
+    networks: [ai]
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 10s
+    deploy:
+      resources:
+        limits: { memory: 16g, pids: 512 }
 
 networks:
   backend:
@@ -215,9 +273,12 @@ networks:
   frontend: {}
   # Only the scanner joins this one, and only under the "discovery" profile.
   scan: {}
+  # The AI relay and the optional Ollama server, under the "ai" and "ollama" profiles.
+  ai: {}
 
 volumes:
   postgres-data:
   queue-data:
   evidence-data:
   packets-scratch:
+  ollama-models:
