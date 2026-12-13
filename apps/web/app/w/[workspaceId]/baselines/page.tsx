@@ -8,9 +8,9 @@ import {
   deviationText,
   FACET_TEXT,
   hourOfWeek,
+  type LocalOffset,
   isRuleFacet,
   label,
-  utcFromInput,
   type Baseline,
   type BaselineComparison,
   type BaselineEntry,
@@ -22,20 +22,19 @@ import {
   type Suppression,
 } from "@/lib/api";
 import { useWorkspace } from "@/lib/workspace";
+import { Time } from "@/components/Time";
+import { useTime } from "@/lib/timezone";
 
 const PAGE = 100;
 
-function when(ts: string | null): string {
-  return ts ? new Date(ts).toLocaleString() : "";
-}
 
 function facetName(facet: string): string {
   const [who, verb] = FACET_TEXT[facet] ?? ["", label(facet)];
   return facet === "new_host" ? "new address" : `${who} ${verb}`;
 }
 
-function entryValue(e: { facet: string; value: string }): string {
-  return e.facet === "hour" ? hourOfWeek(e.value) : e.value;
+function entryValue(e: { facet: string; value: string }, local?: LocalOffset): string {
+  return e.facet === "hour" ? hourOfWeek(e.value, local) : e.value;
 }
 
 function LevelBadge({ level }: { level: Level }) {
@@ -55,6 +54,7 @@ function SuppressForm({
   dev: Deviation;
   onDone: () => void;
 }) {
+  const t = useTime();
   const [reason, setReason] = useState("");
   const [scope, setScope] = useState<"exact" | "subject" | "value">("exact");
   const [error, setError] = useState("");
@@ -84,7 +84,7 @@ function SuppressForm({
           <select value={scope} onChange={(e) => setScope(e.target.value as typeof scope)}>
             <option value="exact">this value for {dev.subject}</option>
             <option value="subject">any {facetName(dev.facet)} value for {dev.subject}</option>
-            <option value="value">{entryValue(dev)} for any {FACET_TEXT[dev.facet]?.[0] ?? "subject"}</option>
+            <option value="value">{entryValue(dev, t.offset)} for any {FACET_TEXT[dev.facet]?.[0] ?? "subject"}</option>
           </select>
         </label>
       )}
@@ -99,6 +99,7 @@ function SuppressForm({
 }
 
 function Deviations({ base, wsId, baseline, canEdit }: { base: string; wsId: string; baseline: Baseline; canEdit: boolean }) {
+  const t = useTime();
   const qc = useQueryClient();
   const [form, setForm] = useState({ start: "", end: "" });
   const [range, setRange] = useState<{ start: string; end: string } | null>(null);
@@ -126,7 +127,7 @@ function Deviations({ base, wsId, baseline, canEdit }: { base: string; wsId: str
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    setRange({ start: utcFromInput(form.start), end: utcFromInput(form.end) });
+    setRange({ start: t.toUtc(form.start), end: t.toUtc(form.end) });
     setOffset(0);
   }
   const d = devs.data;
@@ -138,10 +139,10 @@ function Deviations({ base, wsId, baseline, canEdit }: { base: string; wsId: str
         from the stored records; the attention level and the peer-group note are heuristics, not findings.
       </p>
       <form className="row" onSubmit={submit} aria-label="Comparison window">
-        <label className="field">From (UTC)
+        <label className="field">From ({t.short})
           <input type="datetime-local" required value={form.start} onChange={(e) => setForm({ ...form, start: e.target.value })} />
         </label>
-        <label className="field">To (UTC)
+        <label className="field">To ({t.short})
           <input type="datetime-local" required value={form.end} onChange={(e) => setForm({ ...form, end: e.target.value })} />
         </label>
         <button className="primary">Compare</button>
@@ -196,13 +197,13 @@ function Deviations({ base, wsId, baseline, canEdit }: { base: string; wsId: str
                 <tr key={key} className={x.suppressed_by ? "muted" : ""}>
                   <td><LevelBadge level={x.level} /> <span className="badge" title="Computed by comparison, not observed directly">inferred</span></td>
                   <td>
-                    <span className="mono">{deviationText(x)}</span>
+                    <span className="mono">{deviationText(x, t.offset)}</span>
                     {x.suppressed_by && <span className="badge">marked as expected</span>}
                   </td>
                   <td>{x.asset_id ? x.asset_name : <span className="muted">none</span>}</td>
                   <td>{x.count.toLocaleString()}</td>
-                  <td className="small">{when(x.first_seen)}</td>
-                  <td className="small">{when(x.last_seen)}</td>
+                  <td className="small"><Time value={x.first_seen} /></td>
+                  <td className="small"><Time value={x.last_seen} /></td>
                   <td className="small">
                     {x.reason}
                     {x.evidence_ids.length > 0 && (
@@ -255,6 +256,7 @@ function Deviations({ base, wsId, baseline, canEdit }: { base: string; wsId: str
 }
 
 function NetworkSummary({ base, baseline }: { base: string; baseline: Baseline }) {
+  const t = useTime();
   const summary = useQuery({
     queryKey: ["baseline-summary", baseline.id],
     queryFn: () => api<Record<string, SummaryFacet>>(`${base}/baselines/${baseline.id}/summary`),
@@ -280,10 +282,10 @@ function NetworkSummary({ base, baseline }: { base: string; baseline: Baseline }
               <strong>{facetName(f)}</strong>
               <span className="muted">{s.subjects.toLocaleString()} {who === "address" ? "addresses" : `${who}s`}, {s.entries.toLocaleString()} entries</span>
               <ol className="mono" style={{ margin: 0, paddingLeft: 20 }}>
-                {s.top.map((t) => (
-                  <li key={t.value}>
-                    {f === "hour" ? hourOfWeek(t.value) : t.value}{" "}
-                    <span className="muted">{t.subjects} {t.subjects === 1 ? who : who === "address" ? "addresses" : `${who}s`}</span>
+                {s.top.map((top) => (
+                  <li key={top.value}>
+                    {f === "hour" ? hourOfWeek(top.value, t.offset) : top.value}{" "}
+                    <span className="muted">{top.subjects} {top.subjects === 1 ? who : who === "address" ? "addresses" : `${who}s`}</span>
                   </li>
                 ))}
               </ol>
@@ -296,6 +298,7 @@ function NetworkSummary({ base, baseline }: { base: string; baseline: Baseline }
 }
 
 function Entries({ base, baseline }: { base: string; baseline: Baseline }) {
+  const t = useTime();
   const facets = Object.entries(baseline.stats.entries ?? {}).filter(([, n]) => n > 0);
   const [facet, setFacet] = useState(facets[0]?.[0] ?? "");
   const [subject, setSubject] = useState("");
@@ -327,10 +330,10 @@ function Entries({ base, baseline }: { base: string; baseline: Baseline }) {
           {entries.data?.items.map((e) => (
             <tr key={`${e.subject}|${e.value}`}>
               <td className="mono">{e.subject}</td>
-              <td className="mono">{entryValue(e)}</td>
+              <td className="mono">{entryValue(e, t.offset)}</td>
               <td>{e.count.toLocaleString()}</td>
-              <td>{when(e.first_seen)}</td>
-              <td>{when(e.last_seen)}</td>
+              <td><Time value={e.first_seen} /></td>
+              <td><Time value={e.last_seen} /></td>
             </tr>
           ))}
         </tbody>
@@ -343,6 +346,7 @@ function Entries({ base, baseline }: { base: string; baseline: Baseline }) {
 }
 
 function Compare({ base, baselines, current }: { base: string; baselines: Baseline[]; current: Baseline }) {
+  const t = useTime();
   const others = baselines.filter((b) => b.id !== current.id && b.status === "ready");
   const [other, setOther] = useState("");
   const cmp = useQuery({
@@ -358,7 +362,7 @@ function Compare({ base, baselines, current }: { base: string; baselines: Baseli
       <label className="field">Earlier baseline
         <select value={other} onChange={(e) => setOther(e.target.value)}>
           <option value="">choose…</option>
-          {others.map((b) => <option key={b.id} value={b.id}>{b.name} ({new Date(b.train_start).toLocaleDateString()} to {new Date(b.train_end).toLocaleDateString()})</option>)}
+          {others.map((b) => <option key={b.id} value={b.id}>{b.name} ({t.date(b.train_start)} to {t.date(b.train_end)})</option>)}
         </select>
       </label>
       {cmp.error && <p className="error">{cmp.error.message}</p>}
@@ -371,7 +375,7 @@ function Compare({ base, baselines, current }: { base: string; baselines: Baseli
                 {Object.keys(counts).length === 0 ? "nothing" : Object.entries(counts).map(([f, n]) => `${facetName(f)}: ${n}`).join(", ")}
               </span>
               <ul className="plain mono">
-                {rows.slice(0, 100).map((e) => <li key={`${e.facet}|${e.subject}|${e.value}`}>{deviationText(e)}</li>)}
+                {rows.slice(0, 100).map((e) => <li key={`${e.facet}|${e.subject}|${e.value}`}>{deviationText(e, t.offset)}</li>)}
               </ul>
             </div>
           ))}
@@ -382,6 +386,7 @@ function Compare({ base, baselines, current }: { base: string; baselines: Baseli
 }
 
 function Suppressions({ base, wsId, canEdit }: { base: string; wsId: string; canEdit: boolean }) {
+  const t = useTime();
   const qc = useQueryClient();
   const rows = useQuery({
     queryKey: ["suppressions", wsId],
@@ -410,10 +415,10 @@ function Suppressions({ base, wsId, canEdit }: { base: string; wsId: string; can
             <tr key={s.id}>
               <td>{facetName(s.facet)}</td>
               <td className="mono">{s.subject || <span className="muted">any</span>}</td>
-              <td className="mono">{s.value ? entryValue(s) : <span className="muted">any</span>}</td>
+              <td className="mono">{s.value ? entryValue(s, t.offset) : <span className="muted">any</span>}</td>
               <td>{s.reason}</td>
-              <td>{s.created_by_name} <span className="muted">{when(s.created_at)}</span></td>
-              <td>{s.expires_at ? when(s.expires_at) : "never"}</td>
+              <td>{s.created_by_name} <span className="muted"><Time value={s.created_at} /></span></td>
+              <td>{s.expires_at ? <Time value={s.expires_at} /> : "never"}</td>
               <td>{canEdit && <button className="danger" onClick={() => remove.mutate(s.id)}>Remove</button>}</td>
             </tr>
           ))}
@@ -424,6 +429,7 @@ function Suppressions({ base, wsId, canEdit }: { base: string; wsId: string; can
 }
 
 export default function BaselinesPage() {
+  const t = useTime();
   const ws = useWorkspace();
   const qc = useQueryClient();
   const base = `/workspaces/${ws.id}`;
@@ -440,7 +446,7 @@ export default function BaselinesPage() {
     mutationFn: () =>
       api<Baseline>(`${base}/baselines`, {
         method: "POST",
-        body: { name: form.name.trim(), train_start: utcFromInput(form.start), train_end: utcFromInput(form.end) },
+        body: { name: form.name.trim(), train_start: t.toUtc(form.start), train_end: t.toUtc(form.end) },
       }),
     onSuccess: (b) => { setSelected(b.id); setForm({ name: "", start: "", end: "" }); setError(""); void done(); },
     onError: (e) => setError(e.message),
@@ -468,16 +474,16 @@ export default function BaselinesPage() {
       </p>
       {error && <p className="error" role="alert">{error}</p>}
       <table className="grid">
-        <thead><tr><th>Name</th><th>Training window (UTC)</th><th>Status</th><th>Addresses</th><th>Created</th><th /></tr></thead>
+        <thead><tr><th>Name</th><th>Training window</th><th>Status</th><th>Addresses</th><th>Created</th><th /></tr></thead>
         <tbody>
           {baselines.data?.length === 0 && <tr><td colSpan={6} className="muted">No baselines yet.</td></tr>}
           {baselines.data?.map((b) => (
             <tr key={b.id} className={selected === b.id ? "selected" : ""}>
               <td><button className="link" onClick={() => setSelected(b.id)}>{b.name}</button></td>
-              <td className="small">{when(b.train_start)} to {when(b.train_end)}</td>
+              <td className="small"><Time value={b.train_start} /> to <Time value={b.train_end} /></td>
               <td>{b.status}{b.error && <div className="error small">{b.error}</div>}</td>
               <td>{b.stats.addresses ?? ""}</td>
-              <td className="small">{b.created_by_name} {when(b.created_at)}</td>
+              <td className="small">{b.created_by_name} <Time value={b.created_at} /></td>
               <td className="row">
                 {ws.canEdit && b.status === "failed" && <button onClick={() => retry.mutate(b.id)}>Retry</button>}
                 {ws.canEdit && <button className="danger" onClick={() => remove.mutate(b.id)}>Delete</button>}
@@ -491,10 +497,10 @@ export default function BaselinesPage() {
           <label className="field">Name
             <input required maxLength={200} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Normal week, November" />
           </label>
-          <label className="field">Training from (UTC)
+          <label className="field">Training from ({t.short})
             <input type="datetime-local" required value={form.start} onChange={(e) => setForm({ ...form, start: e.target.value })} />
           </label>
-          <label className="field">to (UTC)
+          <label className="field">to ({t.short})
             <input type="datetime-local" required value={form.end} onChange={(e) => setForm({ ...form, end: e.target.value })} />
           </label>
           <button className="primary" disabled={create.isPending}>Build baseline</button>

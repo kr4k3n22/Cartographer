@@ -29,6 +29,8 @@ import {
   type Segment,
   type SourceKind,
 } from "@/lib/api";
+import { Time } from "@/components/Time";
+import { useTime } from "@/lib/timezone";
 
 export function SourceBadge({ source }: { source: SourceKind }) {
   const text: Record<SourceKind, string> = {
@@ -70,7 +72,7 @@ function AssetEvidence({ workspaceId, assetId }: { workspaceId: string; assetId:
         <li key={o.id}>
           <div>
             <SourceBadge source={o.source_kind} /> {o.evidence_filename}
-            <span className="muted">{o.observed_at ? `, ${new Date(o.observed_at).toLocaleString()}` : ""}</span>
+            <span className="muted">{o.observed_at ? <>, <Time value={o.observed_at} /></> : ""}</span>
           </div>
           {o.services.length > 0 && (
             <div className="mono">{o.services.map(serviceText).join(" · ")}</div>
@@ -81,9 +83,6 @@ function AssetEvidence({ workspaceId, assetId }: { workspaceId: string; assetId:
   );
 }
 
-function when(ts: string): string {
-  return new Date(ts).toLocaleString();
-}
 
 function NoteRevisions({ workspaceId, noteId }: { workspaceId: string; noteId: string }) {
   const revs = useQuery({
@@ -96,8 +95,8 @@ function NoteRevisions({ workspaceId, noteId }: { workspaceId: string; noteId: s
       {revs.data.map((r) => (
         <li key={r.version}>
           <div className="muted">
-            Version {r.version}, written by {r.written_by_name || "unknown"} {when(r.written_at)}, replaced by{" "}
-            {r.replaced_by_name || "unknown"} {when(r.replaced_at)}
+            Version {r.version}, written by {r.written_by_name || "unknown"} <Time value={r.written_at} />, replaced by{" "}
+            {r.replaced_by_name || "unknown"} <Time value={r.replaced_at} />
           </div>
           <div className="note-body">{r.body}</div>
         </li>
@@ -107,6 +106,7 @@ function NoteRevisions({ workspaceId, noteId }: { workspaceId: string; noteId: s
 }
 
 function NoteItem({ workspaceId, note, onChanged }: { workspaceId: string; note: AssetNote; onChanged: () => void }) {
+  const t = useTime();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(note.body);
   const [showRevs, setShowRevs] = useState(false);
@@ -129,7 +129,7 @@ function NoteItem({ workspaceId, note, onChanged }: { workspaceId: string; note:
       <div className="row">
         <SourceBadge source="analyst_assertion" />
         {note.pinned && <span className="badge">pinned</span>}
-        <span className="muted grow">{noteByline(note, when)}</span>
+        <span className="muted grow">{noteByline(note, (ts) => t.fmt(ts))}</span>
       </div>
       {editing ? (
         <form
@@ -230,7 +230,7 @@ function History({ workspaceId, objectId }: { workspaceId: string; objectId: str
     <ul className="list small">
       {history.data?.items.map((e) => (
         <li key={e.id}>
-          <span className="muted">{new Date(e.occurred_at).toLocaleString()}</span>
+          <span className="muted"><Time value={e.occurred_at} /></span>
           <span>{label(e.action.split(".")[1] ?? e.action)}</span>
           <span className="muted">by {e.username}</span>
         </li>

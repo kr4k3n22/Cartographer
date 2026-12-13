@@ -4,15 +4,15 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
 import { accountSource, api, FACET_TEXT, hourOfWeek, type DeviceProfile as Profile } from "@/lib/api";
+import { Time } from "@/components/Time";
+import { useTime } from "@/lib/timezone";
 
-function when(ts: string | null): string {
-  return ts ? new Date(ts).toLocaleString() : "";
-}
 
 const SHOWN = 8;
 
 /** One device's part of the newest baseline, and the accounts records tie to it. */
 export function DeviceProfile({ workspaceId, assetId }: { workspaceId: string; assetId: string }) {
+  const t = useTime();
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const profile = useQuery({
     queryKey: ["device-profile", workspaceId, assetId],
@@ -45,8 +45,8 @@ export function DeviceProfile({ workspaceId, assetId }: { workspaceId: string; a
                 <td className="mono">{a.account}</td>
                 <td>{accountSource(a)}</td>
                 <td>{a.count.toLocaleString()}</td>
-                <td title={`First seen ${when(a.first_seen)}`}>
-                  {when(a.last_seen)}
+                <td title={`First seen ${t.fmt(a.first_seen)}`}>
+                  <Time value={a.last_seen} />
                   {a.evidence_ids[0] && (
                     <div><Link href={`/w/${workspaceId}/traffic?evidence=${a.evidence_ids[0]}`}>evidence</Link></div>
                   )}
@@ -73,7 +73,7 @@ export function DeviceProfile({ workspaceId, assetId }: { workspaceId: string; a
         <>
           <p className="muted" style={{ margin: 0 }}>
             From <Link href={`/w/${workspaceId}/baselines`}>{p.baseline.name}</Link>, trained{" "}
-            {new Date(p.baseline.train_start).toLocaleDateString()} to {new Date(p.baseline.train_end).toLocaleDateString()}.
+            <Time date value={p.baseline.train_start} /> to <Time date value={p.baseline.train_end} />.
           </p>
           {Object.keys(p.facets).length === 0 && (
             <p className="muted" style={{ margin: 0 }}>This device did nothing the baseline recorded in its training window.</p>
@@ -89,7 +89,7 @@ export function DeviceProfile({ workspaceId, assetId }: { workspaceId: string; a
                 <ul className="plain mono">
                   {items.map((e) => (
                     <li key={`${e.subject}|${e.value}`}>
-                      {accountsHere ? e.subject : facet === "hour" ? hourOfWeek(e.value) : e.value}{" "}
+                      {accountsHere ? e.subject : facet === "hour" ? hourOfWeek(e.value, t.offset) : e.value}{" "}
                       <span className="muted">×{e.count.toLocaleString()}</span>
                     </li>
                   ))}

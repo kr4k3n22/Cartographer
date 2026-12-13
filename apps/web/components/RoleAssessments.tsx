@@ -11,6 +11,7 @@ import {
   type Page,
   type RoleAssessment,
 } from "@/lib/api";
+import { Time } from "@/components/Time";
 
 const EXPLAIN =
   "Scores come from fixed rules over the stored records: services this device answered and how many clients used them, " +
@@ -32,7 +33,7 @@ export function RoleDetail({ a, workspaceId }: { a: RoleAssessment; workspaceId:
       <div>
         <strong>Acts as a server: {scorePercent(a.server_score)}</strong>{" "}
         <span className="badge" title="Computed by rules, not observed directly">inferred</span>
-        <span className="muted"> from records {new Date(a.window_start).toLocaleDateString()} to {new Date(a.window_end).toLocaleDateString()}</span>
+        <span className="muted"> from records <Time date value={a.window_start} /> to <Time date value={a.window_end} /></span>
       </div>
       <span className="muted">
         Answered {plural(a.basis.services_answered ?? 0, "service")} for {plural(a.basis.inbound_clients ?? 0, "client")};

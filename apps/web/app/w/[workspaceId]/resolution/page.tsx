@@ -18,6 +18,7 @@ import {
   type UndoResult,
 } from "@/lib/api";
 import { useWorkspace } from "@/lib/workspace";
+import { Time } from "@/components/Time";
 
 function EvidenceList({ title, items, a, b }: { title: string; items: CandidateEvidence[]; a: string; b: string }) {
   if (items.length === 0) return null;
@@ -102,7 +103,7 @@ function CandidateCard({
       <p className="small muted">{c.rationale}</p>
       {c.decision && (
         <p className="small">
-          Marked not the same{c.decision.reason ? `: ${c.decision.reason}` : ""} ({new Date(c.decision.created_at).toLocaleString()}).
+          Marked not the same{c.decision.reason ? `: ${c.decision.reason}` : ""} (<Time value={c.decision.created_at} />).
         </p>
       )}
       {canEdit && !c.decision && (
@@ -232,7 +233,7 @@ function History({ canEdit, onDone }: { canEdit: boolean; onDone: (msg: string) 
         <tbody>
           {actions.data?.map((a) => (
             <tr key={a.id}>
-              <td className="muted">{new Date(a.created_at).toLocaleString()}</td>
+              <td className="muted"><Time value={a.created_at} /></td>
               <td>
                 {a.kind === "merge" ? (
                   <>Merged <strong>{a.source_name}</strong> into <strong>{a.target_name}</strong></>
@@ -245,7 +246,7 @@ function History({ canEdit, onDone }: { canEdit: boolean; onDone: (msg: string) 
               <td className="muted">by {a.created_by_name}</td>
               <td>
                 {a.undone_at ? (
-                  <span className="muted">undone {new Date(a.undone_at).toLocaleString()}</span>
+                  <span className="muted">undone <Time value={a.undone_at} /></span>
                 ) : (
                   canEdit && (
                     <button disabled={undo.isPending} onClick={() => { setError(""); undo.mutate(a.id); }}>

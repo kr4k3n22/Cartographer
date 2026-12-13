@@ -2,16 +2,14 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { api, baseName, endpointSummary, ENDPOINT_KIND_LABEL, type EndpointEvent, type ProcessTree } from "@/lib/api";
+import { Time } from "@/components/Time";
 
-function when(ts: string): string {
-  return new Date(ts).toLocaleString();
-}
 
 function ProcessLine({ e, depth, current }: { e: EndpointEvent; depth: number; current?: boolean }) {
   return (
     <li style={{ paddingLeft: depth * 16 }} className={current ? "selected" : ""}>
       <span className="mono">{baseName(e.image) || "unknown image"}</span>{" "}
-      <span className="small muted">{when(e.ts)}{e.user_name ? `, ${e.user_name}` : ""}</span>
+      <span className="small muted"><Time value={e.ts} />{e.user_name ? `, ${e.user_name}` : ""}</span>
       {e.command_line && (
         <div style={{ paddingLeft: 16 }}>
           <code className="small" style={{ whiteSpace: "pre-wrap", wordBreak: "break-all" }}>{e.command_line}</code>
@@ -63,7 +61,7 @@ export function ProcessChain({ base, guid, onClose }: { base: string; guid: stri
               <tbody>
                 {t.activity.map((e) => (
                   <tr key={e.id}>
-                    <td>{when(e.ts)}</td>
+                    <td><Time value={e.ts} /></td>
                     <td><span className="badge">{ENDPOINT_KIND_LABEL[e.kind]}</span></td>
                     <td>{endpointSummary(e)}</td>
                   </tr>

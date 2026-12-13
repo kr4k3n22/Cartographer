@@ -3,6 +3,12 @@
 ## Unreleased
 
 ### Added
+- Time zone selector (top bar and Your account). Every time in the UI is shown in the chosen
+  zone as `2026-12-12 23:07:31 EST`, and the date-and-time fields on Evidence, Traffic,
+  Baselines, Detections and Hunting are read in that zone and sent as UTC. The default is the
+  browser's zone. The choice is saved on the account, so it follows the analyst between
+  browsers; data stays in UTC. Hour-of-week baseline buckets stay UTC and are also shown in the
+  chosen zone. Changes are audited. ADR 0013, migration 0013_user_time_zone.
 - Hunt notebooks (Analyze, Hunts):
   - A hunt has a title, a hypothesis and ATT&CK technique IDs, then entries: notes, and hunting
     views saved with "Save to hunt" on the Hunting page. A saved view is computed by the server

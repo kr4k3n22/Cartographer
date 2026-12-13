@@ -151,6 +151,9 @@ class User(Base):
     # A service account behind a live ingest source. It cannot sign in; it exists so batches
     # are stored, parsed and audited under their own identity with row-level security.
     is_service: Mapped[bool] = mapped_column(server_default=text("false"), nullable=False)
+    # IANA zone the web UI shows times in, such as "America/New_York". Empty means the browser's
+    # own zone. Stored values are always UTC; this is display only.
+    time_zone: Mapped[str] = mapped_column(String(64), server_default="", nullable=False)
     failed_logins: Mapped[int] = mapped_column(Integer, server_default=text("0"), nullable=False)
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = _created()

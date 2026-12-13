@@ -15,7 +15,6 @@ import {
   FORMAT_LABEL,
   formatBytes,
   TRAFFIC_FORMATS,
-  utcFromInput,
   type Communication,
   type Conversation,
   type ConversationDetail,
@@ -30,6 +29,8 @@ import {
 } from "@/lib/api";
 import { ProcessChain } from "@/components/ProcessChain";
 import { useWorkspace } from "@/lib/workspace";
+import { Time } from "@/components/Time";
+import { useTime } from "@/lib/timezone";
 
 type View = "hosts" | "communications" | "sessions" | "events" | "endpoint" | "graph" | "compare";
 const VIEWS: [View, string][] = [
@@ -83,9 +84,6 @@ function EndpointDetail({ base, e, onProcess }: { base: string; e: EndpointEvent
   );
 }
 
-function when(ts: string | null): string {
-  return ts ? new Date(ts).toLocaleString() : "";
-}
 
 function bytes(n: number | null): string {
   return n === null ? "unknown" : formatBytes(n);
@@ -122,7 +120,7 @@ function SessionDetail({ base, id, onClose }: { base: string; id: string; onClos
         <button type="button" onClick={onClose}>Close</button>
       </div>
       <dl className="facts">
-        <dt>Started</dt><dd>{when(c.ts)}</dd>
+        <dt>Started</dt><dd><Time value={c.ts} /></dd>
         <dt>Duration</dt><dd>{c.duration === null ? "unknown" : `${c.duration.toFixed(3)} s`}</dd>
         <dt>Service</dt><dd>{c.service || <span className="muted">not identified by the source</span>}</dd>
         <dt>State</dt><dd>{CONN_STATE[c.conn_state] ?? c.conn_state} <span className="muted mono small">{c.conn_state} {c.history}</span></dd>
@@ -140,7 +138,7 @@ function SessionDetail({ base, id, onClose }: { base: string; id: string; onClos
       )}
       {c.record_count > 1 && (
         <p className="small">
-          This row stands for {c.record_count.toLocaleString()} records aggregated by the source, from {c.ts} to {c.last_ts ?? "?"}.
+          This row stands for {c.record_count.toLocaleString()} records aggregated by the source, from <Time value={c.ts} /> to {c.last_ts ? <Time value={c.last_ts} /> : "?"}.
         </p>
       )}
       <dl className="facts">
@@ -149,7 +147,7 @@ function SessionDetail({ base, id, onClose }: { base: string; id: string; onClos
           {packets.filename} <span className="mono small muted">{packets.sha256.slice(0, 16)}…</span>{" "}
           <a href={`/api/v1${base}/evidence/${packets.evidence_id}/content`} download>Download</a>
         </dd>
-        <dt>Time window (UTC)</dt><dd className="mono">{packets.start} to {packets.end}</dd>
+        <dt>Time window</dt><dd><Time value={packets.start} /> to <Time value={packets.end} /></dd>
         <dt>tcpdump filter</dt><dd className="row"><code>{packets.bpf_filter}</code><Copy text={packets.bpf_filter} /></dd>
         <dt>Wireshark filter</dt><dd className="row"><code>{packets.display_filter}</code><Copy text={packets.display_filter} /></dd>
       </dl>
@@ -161,7 +159,7 @@ function SessionDetail({ base, id, onClose }: { base: string; id: string; onClos
           {events.map((e) => (
             <li key={e.id}>
               <span className="badge">{e.protocol}</span> {e.summary}{" "}
-              <span className="small muted">{when(e.ts)}</span>
+              <span className="small muted"><Time value={e.ts} /></span>
             </li>
           ))}
         </ul>
@@ -171,6 +169,7 @@ function SessionDetail({ base, id, onClose }: { base: string; id: string; onClos
 }
 
 function Traffic() {
+  const t = useTime();
   const ws = useWorkspace();
   const params = useSearchParams();
   const base = `/workspaces/${ws.id}`;
@@ -210,8 +209,8 @@ function Traffic() {
   const scope = {
     evidence_id: evidenceId,
     ingest_source_id: ingestSourceId,
-    start: utcFromInput(range.start),
-    end: utcFromInput(range.end),
+    start: t.toUtc(range.start),
+    end: t.toUtc(range.end),
     include_derived: includeDerived ? "true" : "",
   };
   const scopeKey = [sourceValue, range.start, range.end, includeDerived];
@@ -330,10 +329,10 @@ function Traffic() {
           onSubmit={(e) => { e.preventDefault(); setRange(rangeInput); setOffset(0); setSelected(null); }}
           aria-label="Time range"
         >
-          <label className="field">From (UTC)
+          <label className="field">From ({t.short})
             <input type="datetime-local" value={rangeInput.start} onChange={(e) => setRangeInput({ ...rangeInput, start: e.target.value })} />
           </label>
-          <label className="field">To (UTC)
+          <label className="field">To ({t.short})
             <input type="datetime-local" value={rangeInput.end} onChange={(e) => setRangeInput({ ...rangeInput, end: e.target.value })} />
           </label>
           <button>Apply</button>
@@ -355,7 +354,7 @@ function Traffic() {
           {Object.entries(s.events_by_protocol).map(([p, n]) => (
             <span key={p} className="card">{n.toLocaleString()} {p.toUpperCase()}</span>
           ))}
-          {s.first_seen && <span className="muted">{when(s.first_seen)} to {when(s.last_seen)}</span>}
+          {s.first_seen && <span className="muted"><Time value={s.first_seen} /> to <Time value={s.last_seen} /></span>}
         </div>
       )}
       {s && s.excluded_records > 0 && (
@@ -399,8 +398,8 @@ function Traffic() {
                 <td>{formatBytes(h.bytes_sent)}</td>
                 <td>{formatBytes(h.bytes_received)}</td>
                 <td>{h.peers}</td>
-                <td className="small">{when(h.first_seen)}</td>
-                <td className="small">{when(h.last_seen)}</td>
+                <td className="small"><Time value={h.first_seen} /></td>
+                <td className="small"><Time value={h.last_seen} /></td>
               </tr>
             ))}
           </tbody>
@@ -424,8 +423,8 @@ function Traffic() {
                 <td>{c.answered}</td>
                 <td>{formatBytes(c.orig_bytes)}</td>
                 <td>{formatBytes(c.resp_bytes)}</td>
-                <td className="small">{when(c.first_seen)}</td>
-                <td className="small">{when(c.last_seen)}</td>
+                <td className="small"><Time value={c.first_seen} /></td>
+                <td className="small"><Time value={c.last_seen} /></td>
               </tr>
             ))}
           </tbody>
@@ -453,7 +452,7 @@ function Traffic() {
               {sessions.data?.items.map((c) => (
                 <tr key={c.id} className={selected === c.id ? "selected" : ""}>
                   <td className="small">
-                    <button className="link" onClick={() => setSelected(c.id)}>{when(c.ts)}</button>
+                    <button className="link" onClick={() => setSelected(c.id)}><Time value={c.ts} /></button>
                     {c.record_count > 1 && <span className="badge" title="Aggregated row: number of source records">×{c.record_count.toLocaleString()}</span>}
                   </td>
                   <td className="mono">{c.orig_h}:{c.orig_p}</td>
@@ -490,7 +489,7 @@ function Traffic() {
               {events.data?.items.length === 0 && <tr><td colSpan={5} className="muted">No events match.</td></tr>}
               {events.data?.items.map((e) => (
                 <tr key={e.id}>
-                  <td className="small">{when(e.ts)}</td>
+                  <td className="small"><Time value={e.ts} /></td>
                   <td><span className="badge">{e.protocol}</span></td>
                   <td className="mono">{e.orig_h}</td>
                   <td className="mono">{e.resp_h}{e.resp_p !== null ? `:${e.resp_p}` : ""}</td>
@@ -535,7 +534,7 @@ function Traffic() {
               {endpoint.data?.items.map((e) => (
                 <tr key={e.id} className={openEvent === e.id ? "selected" : ""}>
                   <td className="small">
-                    <button className="link" onClick={() => setOpenEvent(openEvent === e.id ? null : e.id)}>{when(e.ts)}</button>
+                    <button className="link" onClick={() => setOpenEvent(openEvent === e.id ? null : e.id)}><Time value={e.ts} /></button>
                   </td>
                   <td>{e.computer}</td>
                   <td><span className="badge">{ENDPOINT_KIND_LABEL[e.kind]}</span></td>

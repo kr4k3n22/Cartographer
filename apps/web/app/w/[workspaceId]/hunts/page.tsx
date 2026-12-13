@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { api, huntState, parseTechniques, type Hunt, type HuntDetail, type Page } from "@/lib/api";
 import { useWorkspace } from "@/lib/workspace";
+import { Time } from "@/components/Time";
 
 export default function HuntsPage() {
   const ws = useWorkspace();
@@ -72,7 +73,7 @@ export default function HuntsPage() {
                 <td className="mono small">{h.techniques.join(", ")}</td>
                 <td>{h.entries}</td>
                 <td>{h.status === "open" ? <span className="badge">open</span> : huntState(h)}</td>
-                <td className="small">{h.created_by_name}, {new Date(h.created_at).toLocaleString()}</td>
+                <td className="small">{h.created_by_name}, <Time value={h.created_at} /></td>
               </tr>
             ))}
           </tbody>
