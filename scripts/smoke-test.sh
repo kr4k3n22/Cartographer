@@ -208,6 +208,22 @@ assert p["total"] >= 1 and all(0 <= i["server_score"] <= 1 for i in p["items"]),
 ' || fail "list role assessments"
 echo "ok: server roles assessed from stored traffic"
 
+# Hunting views read the stored connections; coverage lists techniques by tactic.
+for view in admin edge rare; do
+  api GET "/workspaces/$ws/hunting/$view" | python3 -c '
+import json, sys
+r = json.load(sys.stdin)
+assert isinstance(r["records"], int) and r["truncated"] is False, r
+' || fail "hunting view $view"
+done
+api GET "/workspaces/$ws/hunting/coverage" | python3 -c '
+import json, sys
+r = json.load(sys.stdin)
+ids = {t["technique"] for t in r["techniques"]}
+assert {"T1021.001", "T1003.001"} <= ids and "MITRE" in r["attribution"], r
+' || fail "ATT&CK coverage"
+echo "ok: hunting views and ATT&CK coverage"
+
 # Live ingestion: a Sysmon source pushes a gzip batch through the web origin with its token.
 src="$(api POST "/workspaces/$ws/ingest-sources" '{"name":"Smoke Sysmon","kind":"sysmon"}')"
 ingest_token="$(printf '%s' "$src" | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')" || fail "create live source: $src"

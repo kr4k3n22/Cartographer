@@ -1296,3 +1296,71 @@ export function signalBasis(s: Pick<RoleSignal, "kind" | "clients" | "records">)
   if (s.records) parts.push(`${s.records} ${s.kind === "service" ? "session" : "record"}${s.records === 1 ? "" : "s"}`);
   return parts.join(", ");
 }
+
+// --- Hunting views -------------------------------------------------------------------------
+
+export type HuntWho = { address: string; asset_id: string | null; asset_name: string | null; asset_type: string | null };
+export type HuntCounts = {
+  count: number; first_seen: string | null; last_seen: string | null; bytes: number; evidence_ids: string[];
+};
+export type HuntWindow = { start: string; end: string; records: number; truncated: boolean };
+export type AdminPair = HuntCounts & {
+  source: HuntWho; target: HuntWho; port: number; protocol: string; technique: string; new: boolean;
+  source_external: boolean;
+};
+export type AdminActivity = HuntWindow & {
+  earlier_start: string; earlier_records: number; pairs: AdminPair[]; total: number;
+  fan_out: { source: HuntWho; targets: number }[]; fan_out_at: number;
+};
+export type ExposedHost = HuntCounts & { host: HuntWho; port: number; external_sources: number; edge_device: boolean };
+export type EdgeOutbound = HuntCounts & { device: HuntWho; destination: string; port: number };
+export type EdgeManagement = HuntCounts & { source: HuntWho; device: HuntWho; port: number };
+export type EdgeExposure = HuntWindow & {
+  edge_devices: number; exposed: ExposedHost[]; edge_outbound: EdgeOutbound[]; edge_management: EdgeManagement[];
+};
+export type RareDestination = HuntCounts & { destination: string; sources: HuntWho[]; ports: number[] };
+export type PeriodicFlow = HuntCounts & {
+  source: HuntWho; destination: string; port: number; regularity: number; median_gap_seconds: number;
+  gap_cv: number; bytes_per_connection: number; destination_sources: number;
+};
+export type RareAndSlow = HuntWindow & {
+  rare: RareDestination[]; rare_total: number; periodic: PeriodicFlow[]; periodic_total: number;
+  external_destinations: number; min_connections: number; min_span_hours: number; max_gap_cv: number;
+};
+export type CoverageState = "rule_with_data" | "view_with_data" | "no_data";
+export type CoverageRow = {
+  technique: string; name: string; tactic: string; state: CoverageState;
+  rules: { id: string; title: string; data_present: boolean; hits: number }[];
+  views: { id: string; title: string; data_present: boolean }[];
+};
+export type Coverage = { start: string; end: string; techniques: CoverageRow[]; attribution: string };
+
+/** "web-01 (10.30.0.10)" when the address belongs to an asset, else the address. */
+export function whoText(w: HuntWho): string {
+  return w.asset_name ? `${w.asset_name} (${w.address})` : w.address;
+}
+
+/** A gap in seconds as a short duration: "45 s", "15 min", "2.5 h", "3 d". */
+export function gapText(seconds: number): string {
+  if (seconds < 90) return `${Math.round(seconds)} s`;
+  if (seconds < 90 * 60) return `${Math.round(seconds / 60)} min`;
+  if (seconds < 36 * 3600) return `${Number((seconds / 3600).toFixed(1))} h`;
+  return `${Number((seconds / 86400).toFixed(1))} d`;
+}
+
+export const COVERAGE_STATE: Record<CoverageState, string> = {
+  rule_with_data: "Rule, data present",
+  view_with_data: "Hunting view only, data present",
+  no_data: "Covered, but no matching data here",
+};
+
+/** Techniques grouped by tactic, keeping the server's order. */
+export function byTactic(rows: CoverageRow[]): [string, CoverageRow[]][] {
+  const out: [string, CoverageRow[]][] = [];
+  for (const r of rows) {
+    const last = out[out.length - 1];
+    if (last && last[0] === r.tactic) last[1].push(r);
+    else out.push([r.tactic, [r]]);
+  }
+  return out;
+}

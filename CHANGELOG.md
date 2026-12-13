@@ -3,6 +3,20 @@
 ## Unreleased
 
 ### Added
+- Hunting views (Analyze, Hunting), read-only over stored connection records, each row linking
+  to its records:
+  - Admin protocols: who used RDP, SSH, SMB, WinRM, RPC, VNC or Telnet on whom, with pairs not
+    seen in the previous window of the same length marked new, sources that reached five or
+    more hosts, and sources from outside addresses.
+  - Edge exposure: internal hosts that answered outside sources, connections edge-type devices
+    (routers, firewalls, VPN concentrators and similar) started to outside addresses, and
+    internal hosts that reached their management ports.
+  - Rare and periodic: outside destinations only one host contacted, and connections from one
+    host to one destination at steady intervals, with the interval and a regularity figure
+    labelled as a heuristic.
+  - ATT&CK coverage: techniques the detection rules and hunting views look for, grouped by
+    tactic, whether the workspace has the data each needs, and rule matches in the window.
+  - ADR 0011. No new tables.
 - Interface overhaul and themes:
   - Workspace sections moved from a row of tabs to a grouped side navigation (Map, Collect,
     Review, Analyze, Workspace), with a slimmer top bar showing the workspace name.

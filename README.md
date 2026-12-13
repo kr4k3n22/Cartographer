@@ -25,7 +25,10 @@ access activity over the stored Sysmon and Zeek records and shows the process ch
 match. Operators can load their own ASN or country database to add networks and countries to
 baselines; none is shipped or downloaded. Each device gets a
 server score and likely roles (web, database, VoIP and so on) from the services it answered,
-which an analyst accepts or rejects on the Review tab. The interface has ten color themes, each
+which an analyst accepts or rejects on the Review tab. The Hunting page groups connection
+records into leads: admin protocol use between hosts, internet-facing hosts and edge devices,
+rare destinations, connections on a steady clock, and ATT&CK coverage of the rules and views. The
+interface has ten color themes, each
 with light and dark palettes, chosen under Appearance and kept in the browser. Active
 discovery and AI are not implemented yet. See [ROADMAP.md](ROADMAP.md).
 

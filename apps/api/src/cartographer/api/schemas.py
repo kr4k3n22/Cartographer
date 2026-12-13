@@ -1285,3 +1285,135 @@ class RoleAssessmentOut(Model):
 class RoleDecision(Model):
     asset_type: Slug | None = None
     note: str = Field(default="", max_length=2000)
+
+
+# Hunting views. Every row is a lead built from record counts, not a finding.
+
+
+class HuntWho(Model):
+    address: str
+    asset_id: uuid.UUID | None
+    asset_name: str | None
+    asset_type: str | None
+
+
+class HuntCounts(Model):
+    count: int
+    first_seen: datetime | None
+    last_seen: datetime | None
+    bytes: int
+    evidence_ids: list[uuid.UUID]
+
+
+class HuntWindow(Model):
+    start: datetime
+    end: datetime
+    records: int
+    truncated: bool
+
+
+class AdminPair(HuntCounts):
+    source: HuntWho
+    target: HuntWho
+    port: int
+    protocol: str
+    technique: str
+    new: bool
+    source_external: bool
+
+
+class AdminFanOut(Model):
+    source: HuntWho
+    targets: int
+
+
+class AdminActivity(HuntWindow):
+    earlier_start: datetime
+    earlier_records: int
+    pairs: list[AdminPair]
+    total: int
+    fan_out: list[AdminFanOut]
+    fan_out_at: int
+
+
+class ExposedHost(HuntCounts):
+    host: HuntWho
+    port: int
+    external_sources: int
+    edge_device: bool
+
+
+class EdgeOutbound(HuntCounts):
+    device: HuntWho
+    destination: str
+    port: int
+
+
+class EdgeManagement(HuntCounts):
+    source: HuntWho
+    device: HuntWho
+    port: int
+
+
+class EdgeExposure(HuntWindow):
+    edge_devices: int
+    exposed: list[ExposedHost]
+    edge_outbound: list[EdgeOutbound]
+    edge_management: list[EdgeManagement]
+
+
+class RareDestination(HuntCounts):
+    destination: str
+    sources: list[HuntWho]
+    ports: list[int]
+
+
+class PeriodicFlow(HuntCounts):
+    source: HuntWho
+    destination: str
+    port: int
+    regularity: float
+    median_gap_seconds: float
+    gap_cv: float
+    bytes_per_connection: int
+    destination_sources: int
+
+
+class RareAndSlow(HuntWindow):
+    rare: list[RareDestination]
+    rare_total: int
+    periodic: list[PeriodicFlow]
+    periodic_total: int
+    external_destinations: int
+    min_connections: int
+    min_span_hours: float
+    max_gap_cv: float
+
+
+class CoverageRule(Model):
+    id: str
+    title: str
+    data_present: bool
+    hits: int
+
+
+class CoverageView(Model):
+    id: str
+    title: str
+    data_present: bool
+
+
+class CoverageRow(Model):
+    technique: str
+    name: str
+    tactic: str
+    state: str
+    rules: list[CoverageRule]
+    views: list[CoverageView]
+
+
+class Coverage(Model):
+    start: datetime
+    end: datetime
+    techniques: list[CoverageRow]
+    attribution: str

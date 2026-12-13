@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  byTactic,
+  gapText,
+  whoText,
+  type CoverageRow,
   scorePercent,
   signalBasis,
   accountSource,
@@ -286,5 +290,24 @@ describe("role assessments", () => {
     expect(signalBasis({ kind: "service", clients: 13, records: 1 })).toBe("13 clients, 1 session");
     expect(signalBasis({ kind: "protocol", clients: 0, records: 12 })).toBe("12 records");
     expect(signalBasis({ kind: "scan", clients: 0, records: 0 })).toBe("seen open in a scan, not in traffic");
+  });
+});
+
+describe("hunting helpers", () => {
+  it("formats gaps", () => {
+    expect(gapText(30)).toBe("30 s");
+    expect(gapText(900)).toBe("15 min");
+    expect(gapText(9000)).toBe("2.5 h");
+    expect(gapText(3 * 86400)).toBe("3 d");
+  });
+  it("names hosts", () => {
+    expect(whoText({ address: "10.0.0.1", asset_id: null, asset_name: null, asset_type: null })).toBe("10.0.0.1");
+    expect(whoText({ address: "10.0.0.1", asset_id: "a", asset_name: "fw", asset_type: "firewall" })).toBe("fw (10.0.0.1)");
+  });
+  it("groups techniques by tactic in order", () => {
+    const row = (technique: string, tactic: string): CoverageRow =>
+      ({ technique, tactic, name: "", state: "no_data", rules: [], views: [] });
+    const groups = byTactic([row("T1", "Execution"), row("T2", "Execution"), row("T3", "Exfiltration")]);
+    expect(groups.map(([t, rs]) => [t, rs.length])).toEqual([["Execution", 2], ["Exfiltration", 1]]);
   });
 });
