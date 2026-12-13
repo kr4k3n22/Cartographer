@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  accountSource,
   referenceProvides,
   baseName,
   CONN_STATE,
@@ -236,5 +237,16 @@ describe("reference data", () => {
     expect(referenceProvides({ provides_asn: true, provides_country: true })).toBe("ASN and country");
     expect(referenceProvides({ provides_asn: false, provides_country: true })).toBe("country");
     expect(referenceProvides({ provides_asn: false, provides_country: false })).toBe("nothing usable");
+  });
+});
+
+describe("device profile", () => {
+  it("says how an account was seen without claiming a logon", () => {
+    expect(accountSource({ source: "kerberos", detail: "2 services" })).toBe(
+      "requested Kerberos tickets from this device's address (2 services)",
+    );
+    expect(accountSource({ source: "sysmon", detail: "dns_query, process_create" })).toBe(
+      "named in Sysmon events from this computer (dns query, process create)",
+    );
   });
 });

@@ -17,6 +17,7 @@ import {
   type DeviationPage,
   type Level,
   type Page,
+  type SummaryFacet,
   type Suppression,
 } from "@/lib/api";
 import { useWorkspace } from "@/lib/workspace";
@@ -252,6 +253,47 @@ function Deviations({ base, wsId, baseline, canEdit }: { base: string; wsId: str
   );
 }
 
+function NetworkSummary({ base, baseline }: { base: string; baseline: Baseline }) {
+  const summary = useQuery({
+    queryKey: ["baseline-summary", baseline.id],
+    queryFn: () => api<Record<string, SummaryFacet>>(`${base}/baselines/${baseline.id}/summary`),
+  });
+  const facets = Object.keys(FACET_TEXT).filter((f) => summary.data?.[f]);
+  if (summary.error) return <p className="error small">{summary.error.message}</p>;
+  if (!summary.data) return null;
+  return (
+    <section className="stack" aria-label="Network overview">
+      <h3 style={{ marginBottom: 0 }}>Network overview</h3>
+      <p className="small muted" style={{ margin: 0 }}>
+        What the whole network did in the training window, by kind. Values are ranked by how many subjects share them.
+        Open an asset on the map or the Assets tab to see its own part of this baseline.
+      </p>
+      {facets.length === 0 && <p className="muted small">The training window had no records to learn from.</p>}
+      <div className="summary-grid" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 12 }}>
+        {facets.map((f) => {
+          const s = summary.data[f];
+          if (!s) return null;
+          const [who] = FACET_TEXT[f] ?? ["subject"];
+          return (
+            <div key={f} className="card small stack" style={{ gap: 4 }}>
+              <strong>{facetName(f)}</strong>
+              <span className="muted">{s.subjects.toLocaleString()} {who === "address" ? "addresses" : `${who}s`}, {s.entries.toLocaleString()} entries</span>
+              <ol className="mono" style={{ margin: 0, paddingLeft: 20 }}>
+                {s.top.map((t) => (
+                  <li key={t.value}>
+                    {f === "hour" ? hourOfWeek(t.value) : t.value}{" "}
+                    <span className="muted">{t.subjects} {t.subjects === 1 ? who : who === "address" ? "addresses" : `${who}s`}</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 function Entries({ base, baseline }: { base: string; baseline: Baseline }) {
   const facets = Object.entries(baseline.stats.entries ?? {}).filter(([, n]) => n > 0);
   const [facet, setFacet] = useState(facets[0]?.[0] ?? "");
@@ -466,6 +508,7 @@ export default function BaselinesPage() {
             {current.stats.truncated_facets && current.stats.truncated_facets.length > 0 &&
               ` Too many values to keep all of: ${current.stats.truncated_facets.map(facetName).join(", ")}; rarer values were left out and may show up as new.`}
           </p>
+          <NetworkSummary key={`s-${current.id}`} base={base} baseline={current} />
           <Deviations key={current.id} base={base} wsId={ws.id} baseline={current} canEdit={ws.canEdit} />
           <Entries key={`e-${current.id}`} base={base} baseline={current} />
           <Compare base={base} baselines={baselines.data ?? []} current={current} />

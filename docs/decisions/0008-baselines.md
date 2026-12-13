@@ -103,3 +103,17 @@ The project owner chose:
   strict format check. JA4S, JA4H, JA4X and the other JA4+ methods (FoxIO License 1.1) are never
   read. Facets: `tls_ja3` and `tls_ja4` per client address, `tls_ja3s` per server address. The
   bundled packet analyzer does not compute fingerprints yet; captures analysed there carry none.
+
+## Device and network views (added 2026-12-13)
+
+- `GET /workspaces/{id}/assets/{asset}/profile` returns the asset's part of a baseline (the
+  newest ready one unless `baseline_id` is given): host facets for its current IP identifiers,
+  `process_port` and `account_host` entries matching its host names (also by first label, since
+  Sysmon may log the short or full name). It also lists accounts seen on the device: Sysmon user
+  names from events logged by its computer names, and Kerberos clients that sent requests from
+  its addresses. Sysmon does not record logon sessions, so the interface calls these accounts
+  seen in records, not signed-in users. Built-in and computer accounts are marked.
+- `GET /workspaces/{id}/baselines/{baseline}/summary` gives, per facet, the number of entries
+  and subjects and the ten values shared by the most subjects. It is the network-wide view on
+  the Baselines tab.
+- Both read under the requesting user's row-level security, like every other baseline query.

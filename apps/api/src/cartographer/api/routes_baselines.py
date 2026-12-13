@@ -11,17 +11,22 @@ from sqlalchemy.orm import Session
 
 from cartographer.api.deps import CanEdit, CanRead, Db, WorkspaceAccess
 from cartographer.api.schemas import (
+    AccountSeenOut,
     BaselineComparison,
     BaselineCreate,
     BaselineEntryOut,
     BaselineOut,
+    BaselineRef,
     DeviationOut,
     DeviationPage,
+    DeviceProfile,
     Page,
+    ProfileFacet,
+    SummaryFacet,
     SuppressionCreate,
     SuppressionOut,
 )
-from cartographer.core import audit, baseline, jobs
+from cartographer.core import audit, baseline, jobs, profile
 from cartographer.core.models import (
     Asset,
     AssetIdentifier,
@@ -405,3 +410,53 @@ def delete_suppression(suppression_id: uuid.UUID, access: CanEdit, db: Db) -> No
     )
     db.delete(row)
     db.commit()
+
+
+@router.get(
+    "/workspaces/{workspace_id}/baselines/{baseline_id}/summary",
+    response_model=dict[str, SummaryFacet],
+)
+def baseline_summary(baseline_id: uuid.UUID, access: CanRead, db: Db) -> dict[str, Any]:
+    """Network-wide view: per kind of behaviour, how many subjects and the most shared values."""
+    item = _ready(db, access.id, baseline_id)
+    return profile.network_summary(db, item.id)
+
+
+@router.get("/workspaces/{workspace_id}/assets/{asset_id}/profile", response_model=DeviceProfile)
+def device_profile(
+    asset_id: uuid.UUID,
+    access: CanRead,
+    db: Db,
+    baseline_id: uuid.UUID | None = None,
+    start: datetime | None = None,
+    end: datetime | None = None,
+) -> DeviceProfile:
+    """One device's part of a baseline (the newest ready one unless named) and the accounts seen
+    on it in records."""
+    asset = db.get(Asset, asset_id)
+    if asset is None or asset.workspace_id != access.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Asset not found.")
+    if start and end and _utc(start) >= _utc(end):
+        raise _unprocessable("start must be before end.")
+    if baseline_id is not None:
+        chosen: Baseline | None = _ready(db, access.id, baseline_id)
+    else:
+        chosen = db.scalars(
+            select(Baseline)
+            .where(Baseline.workspace_id == access.id, Baseline.status == BaselineStatus.READY)
+            .order_by(Baseline.train_end.desc(), Baseline.created_at.desc())
+            .limit(1)
+        ).first()
+    ident = profile.identity(db, asset)
+    facets = profile.device_baseline(db, chosen.id, ident) if chosen else {}
+    accounts = profile.accounts_seen(
+        db, access.id, ident, _utc(start) if start else None, _utc(end) if end else None
+    )
+    return DeviceProfile(
+        asset_id=asset.id,
+        addresses=ident.addresses,
+        names=ident.names,
+        baseline=BaselineRef.model_validate(chosen) if chosen else None,
+        facets={k: ProfileFacet.model_validate(v) for k, v in facets.items()},
+        accounts=[AccountSeenOut.model_validate(a) for a in accounts],
+    )

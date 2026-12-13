@@ -3,6 +3,16 @@
 ## Unreleased
 
 ### Added
+- Baselines per device and for the whole network:
+  - Each asset's panel shows "Accounts seen on this device": accounts named in Sysmon events
+    from its computer names and Kerberos requests from its addresses, with counts, last seen and
+    evidence. Built-in and computer accounts are listed separately. The panel says these are
+    accounts seen in records, not logon sessions.
+  - The same panel shows the device's part of the newest baseline: who it talked to, ports,
+    services, hours, DNS, TLS, networks, processes that connected out, and the accounts that
+    ran processes on it.
+  - A network overview on each baseline: per kind of behaviour, how many subjects there are and
+    the values most of them share.
 - Network, country and TLS fingerprint facets for baselines:
   - ASN and country data loaded by the operator: place a MaxMind DB, IPtoASN TSV or DB-IP Lite
     CSV file in the read-only reference folder and load it from "ASN and country data"

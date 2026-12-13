@@ -1110,3 +1110,45 @@ export function referenceProvides(s: Pick<IpReferenceSet, "provides_asn" | "prov
   const parts = [s.provides_asn && "ASN", s.provides_country && "country"].filter(Boolean);
   return parts.length ? parts.join(" and ") : "nothing usable";
 }
+
+export interface ProfileEntry {
+  subject: string;
+  value: string;
+  count: number;
+  first_seen: string | null;
+  last_seen: string | null;
+}
+
+/** An account found in records tied to a device (Sysmon user, Kerberos client). Not a logon session. */
+export interface AccountSeen {
+  account: string;
+  source: "sysmon" | "kerberos" | string;
+  count: number;
+  first_seen: string | null;
+  last_seen: string | null;
+  system: boolean;
+  evidence_ids: string[];
+  detail: string;
+}
+
+export interface DeviceProfile {
+  asset_id: string;
+  addresses: string[];
+  names: string[];
+  baseline: { id: string; name: string; train_start: string; train_end: string } | null;
+  facets: Record<string, { total: number; items: ProfileEntry[] }>;
+  accounts: AccountSeen[];
+}
+
+export interface SummaryFacet {
+  entries: number;
+  subjects: number;
+  top: { value: string; subjects: number; count: number }[];
+}
+
+/** How an account was seen, in words, for the device panel. */
+export function accountSource(a: Pick<AccountSeen, "source" | "detail">): string {
+  if (a.source === "kerberos") return `requested Kerberos tickets from this device's address (${a.detail})`;
+  if (a.source === "sysmon") return `named in Sysmon events from this computer${a.detail ? ` (${a.detail.replace(/_/g, " ")})` : ""}`;
+  return a.source;
+}

@@ -1130,3 +1130,57 @@ class IpReferenceLoad(Model):
 
 class IpReferenceUpdate(Model):
     active: bool
+
+
+class ProfileEntry(Model):
+    subject: str
+    value: str
+    count: int
+    first_seen: datetime | None
+    last_seen: datetime | None
+
+
+class ProfileFacet(Model):
+    total: int
+    items: list[ProfileEntry]
+
+
+class AccountSeenOut(Model):
+    """An account found in records tied to this device. Not a logon session."""
+
+    account: str
+    source: str
+    count: int
+    first_seen: datetime | None
+    last_seen: datetime | None
+    system: bool
+    evidence_ids: list[uuid.UUID]
+    detail: str
+
+
+class BaselineRef(Model):
+    id: uuid.UUID
+    name: str
+    train_start: datetime
+    train_end: datetime
+
+
+class DeviceProfile(Model):
+    asset_id: uuid.UUID
+    addresses: list[str]
+    names: list[str]
+    baseline: BaselineRef | None
+    facets: dict[str, ProfileFacet]
+    accounts: list[AccountSeenOut]
+
+
+class SummaryValue(Model):
+    value: str
+    subjects: int
+    count: int
+
+
+class SummaryFacet(Model):
+    entries: int
+    subjects: int
+    top: list[SummaryValue]
