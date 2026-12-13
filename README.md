@@ -4,8 +4,10 @@ CARTOGRAPH is a self-hosted network intelligence platform for defensive analysts
 evidence-linked model of an unfamiliar network from manual notes, packet captures, logs, exports
 and authorized scans, and keeps track of where every fact came from.
 
-**Status: M0 (foundations).** The core services start, talk to each other and pass health checks.
-Mapping, imports and analysis are not implemented yet. See [ROADMAP.md](ROADMAP.md).
+**Status: M1 (manual mapping).** You can sign in, create workspaces, record assets, segments and
+relationships by hand, lay them out on an editable map, search, import and export inventory CSV,
+and review an audit log. Evidence imports, packet captures, discovery and AI are not implemented
+yet. See [ROADMAP.md](ROADMAP.md).
 
 ## Quick start
 
@@ -18,11 +20,19 @@ cp .env.example .env      # then set CARTOGRAPH_DB_PASSWORD and CARTOGRAPH_QUEUE
 docker compose up -d --build
 ```
 
-Open <http://127.0.0.1:8080>. The page lists each core service and whether it is reachable.
 Compose refuses to start until both passwords in `.env` are set; there are no default passwords.
 
-To check a running stack end to end (health, worker round trip, no outbound network, persistence
-across restart):
+On first start, get the one-time setup token and create the administrator account:
+
+```sh
+docker compose logs cartograph-migrate | grep "setup token"
+```
+
+Open <http://127.0.0.1:8080>, which redirects to the setup page, and enter the token. Service
+health is at <http://127.0.0.1:8080/status>.
+
+To check the stack end to end (health, first-run setup, sign-in, workspace and asset creation,
+worker round trip, no outbound network, persistence across restart) in a throwaway compose project:
 
 ```sh
 scripts/smoke-test.sh

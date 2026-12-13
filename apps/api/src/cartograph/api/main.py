@@ -3,8 +3,16 @@
 from fastapi import FastAPI
 
 from cartograph import __version__
+from cartograph.api import (
+    routes_auth,
+    routes_inventory,
+    routes_maps,
+    routes_search_csv,
+    routes_users,
+    routes_workspaces,
+)
 from cartograph.api.health import router as health_router
-from cartograph.api.security import SecurityHeadersMiddleware
+from cartograph.api.security import CorrelationIdMiddleware, SecurityHeadersMiddleware
 from cartograph.core.settings import get_settings
 
 
@@ -19,7 +27,17 @@ def create_app() -> FastAPI:
         redoc_url=None,
     )
     app.add_middleware(SecurityHeadersMiddleware)
+    app.add_middleware(CorrelationIdMiddleware)
     app.include_router(health_router, prefix="/api/v1")
+    for module in (
+        routes_auth,
+        routes_users,
+        routes_workspaces,
+        routes_inventory,
+        routes_maps,
+        routes_search_csv,
+    ):
+        app.include_router(module.router, prefix="/api/v1")
     return app
 
 

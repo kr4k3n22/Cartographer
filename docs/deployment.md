@@ -1,4 +1,4 @@
-# Deployment (M0)
+# Deployment (M1)
 
 ## Prerequisites
 
@@ -9,11 +9,29 @@ of free memory. No other host software.
 
 1. `cp .env.example .env` and set `CARTOGRAPH_DB_PASSWORD` and `CARTOGRAPH_QUEUE_PASSWORD`.
 2. `docker compose up -d --build`.
-3. Open `http://127.0.0.1:8080` (change with `CARTOGRAPH_BIND_ADDRESS` and `CARTOGRAPH_HTTP_PORT`).
+3. Read the one-time setup token: `docker compose logs cartograph-migrate | grep "setup token"`.
+   It is valid for 24 hours and works once.
+4. Open `http://127.0.0.1:8080` (change with `CARTOGRAPH_BIND_ADDRESS` and `CARTOGRAPH_HTTP_PORT`).
+   With no administrator yet, the UI goes to the setup page. Enter the token, a username and a
+   password of at least 12 characters.
 
 Start order is enforced with health checks: Postgres and Valkey become healthy, then
 `cartograph-migrate` applies migrations and exits, then the API and worker start, then the web UI.
-An administrator account and setup wizard arrive with authentication in M1.
+`cartograph-migrate` also prints a setup token while no administrator exists. If the token expires,
+run `docker compose run --rm cartograph-migrate` to issue a new one. Once an administrator exists
+it prints nothing sensitive.
+
+## Accounts and sessions
+
+- Accounts are local (username and Argon2id password hash). A system administrator creates other
+  accounts on the Accounts page, then a workspace administrator adds them on the workspace's
+  Members tab as workspace admin, lead analyst, analyst or reviewer (read only).
+- Sessions are held in an HttpOnly, SameSite=Strict cookie and expire after 8 hours idle or 7 days.
+  Changing your password ends your other sessions; an administrator reset or deactivation ends all
+  of that user's sessions.
+- Ten failed sign-ins lock an account for 15 minutes.
+- If you put CARTOGRAPH behind a TLS reverse proxy, set `CARTOGRAPH_COOKIE_SECURE=true` so the
+  session cookie is only sent over HTTPS.
 
 ## Services
 

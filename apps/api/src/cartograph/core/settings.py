@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     dependency_timeout: float = Field(default=2.0, gt=0, le=30)
     # Online integrations stay off unless an administrator turns them on.
     allow_outbound_integrations: bool = False
+    # Set true when the UI is served over HTTPS (behind a TLS reverse proxy).
+    cookie_secure: bool = False
 
 
 @lru_cache

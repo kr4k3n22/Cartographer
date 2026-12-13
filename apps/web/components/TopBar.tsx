@@ -1,0 +1,28 @@
+"use client";
+
+import { useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import type { ReactNode } from "react";
+import { api } from "@/lib/api";
+import { useSession } from "@/lib/session";
+
+export function TopBar({ children }: { children?: ReactNode }) {
+  const me = useSession();
+  const router = useRouter();
+  const qc = useQueryClient();
+  async function signOut() {
+    await api("/auth/logout", { method: "POST" });
+    qc.clear();
+    router.replace("/login");
+  }
+  return (
+    <header className="topbar">
+      <Link href="/" className="brand">CARTOGRAPH</Link>
+      <div className="grow row">{children}</div>
+      {me.user.is_system_admin && <Link href="/users" className="muted small">Accounts</Link>}
+      <Link href="/account" className="muted">{me.user.display_name}</Link>
+      <button onClick={signOut}>Sign out</button>
+    </header>
+  );
+}

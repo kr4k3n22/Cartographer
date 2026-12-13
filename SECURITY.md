@@ -15,6 +15,17 @@ acknowledgment, and fixes for confirmed issues are released with a note in CHANG
   back the few it needs to drop privileges at start), `no-new-privileges`, and memory and process
   limits. Application containers run as UID 10001.
 - Strict Content-Security-Policy with no external origins.
-- Authentication does not exist yet. It arrives in M1. Do not expose an M0 deployment to a network.
+- Local accounts with Argon2id password hashes, a one-time setup token for the first
+  administrator, account lockout after repeated failures, idle and absolute session expiry, and
+  CSRF tokens on every state-changing request.
+- Workspace isolation is enforced twice: by membership checks in the API and by Postgres row-level
+  security on every workspace-scoped table, so a missed check in code still returns no rows.
+- Every change is written to an append-only audit table; a database trigger rejects updates and
+  deletes on it.
+- CSV export prefixes cells that start with `=`, `+`, `-`, `@` or a control character so
+  spreadsheets do not evaluate them.
+- There is no TLS termination in the stack yet. Keep it bound to 127.0.0.1, or put it behind your
+  own TLS reverse proxy and set `CARTOGRAPH_COOKIE_SECURE=true`. Single sign-on and MFA are not
+  implemented.
 
 This project has not had an independent security assessment and makes no compliance claims.
