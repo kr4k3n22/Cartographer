@@ -1,0 +1,250 @@
+/**
+ * Typed client for the CARTOGRAPH API. All requests go to /api/* on this origin; the web
+ * server forwards them to the API container. Writes carry the CSRF token from /auth/me.
+ */
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+let csrfToken = "";
+
+export function setCsrfToken(token: string): void {
+  csrfToken = token;
+}
+
+function messageFrom(body: unknown, status: number): string {
+  if (body && typeof body === "object" && "detail" in body) {
+    const detail = (body as { detail: unknown }).detail;
+    if (typeof detail === "string") return detail;
+    if (Array.isArray(detail)) {
+      return detail
+        .map((d: { loc?: unknown[]; msg?: string }) =>
+          `${(d.loc ?? []).slice(1).join(".")}: ${d.msg ?? "invalid"}`.replace(/^: /, ""),
+        )
+        .join("; ");
+    }
+  }
+  return `Request failed (${status})`;
+}
+
+export async function api<T>(
+  path: string,
+  init: { method?: string; body?: unknown; query?: Record<string, string | number | undefined> } = {},
+): Promise<T> {
+  const method = init.method ?? "GET";
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(init.query ?? {})) {
+    if (v !== undefined && v !== "") params.set(k, String(v));
+  }
+  const qs = params.size ? `?${params}` : "";
+  const headers: Record<string, string> = {};
+  if (init.body !== undefined) headers["Content-Type"] = "application/json";
+  if (method !== "GET") headers["X-CSRF-Token"] = csrfToken;
+  const response = await fetch(`/api/v1${path}${qs}`, {
+    method,
+    headers,
+    credentials: "same-origin",
+    body: init.body === undefined ? null : JSON.stringify(init.body),
+  });
+  if (response.status === 204) return undefined as T;
+  const text = await response.text();
+  const body: unknown = text ? JSON.parse(text) : undefined;
+  if (!response.ok) throw new ApiError(response.status, messageFrom(body, response.status));
+  return body as T;
+}
+
+// --- types mirroring apps/api/src/cartograph/api/schemas.py ---------------------------------
+
+export type Role = "workspace_admin" | "lead_analyst" | "analyst" | "reviewer";
+export type SourceKind = "analyst_assertion" | "inventory_import" | "observation" | "inference";
+
+export interface User {
+  id: string;
+  username: string;
+  display_name: string;
+  is_system_admin: boolean;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface Me {
+  user: User;
+  csrf_token: string;
+}
+
+export interface Workspace {
+  id: string;
+  name: string;
+  description: string;
+  organization: string;
+  environment: string;
+  handling_marking: string;
+  status: string;
+  version: number;
+  role: Role | null;
+}
+
+export interface Segment {
+  id: string;
+  kind: "subnet" | "vlan" | "segment" | "dmz" | "external";
+  name: string;
+  cidr: string | null;
+  vlan_id: number | null;
+  parent_id: string | null;
+  description: string;
+  source_kind: SourceKind;
+  version: number;
+}
+
+export interface Identifier {
+  id: string;
+  kind: string;
+  value: string;
+  valid_from: string | null;
+  valid_to: string | null;
+  source_kind: SourceKind;
+  source_ref: string;
+  created_at: string;
+}
+
+export interface AssetSummary {
+  id: string;
+  name: string;
+  asset_type: string;
+  assessment_state: string;
+  lifecycle_state: string;
+  criticality: string;
+  tags: string[];
+  source_kind: SourceKind;
+  version: number;
+  updated_at: string;
+  primary_ip: string | null;
+  segment_ids: string[];
+}
+
+export interface Asset extends AssetSummary {
+  description: string;
+  custom_fields: Record<string, unknown>;
+  identifiers: Identifier[];
+  created_at: string;
+}
+
+export interface Relationship {
+  id: string;
+  source_asset_id: string;
+  target_asset_id: string;
+  rel_type: string;
+  direction: "directed" | "bidirectional" | "undirected";
+  label: string;
+  protocol: string;
+  port: number | null;
+  description: string;
+  confidence: string;
+  verification: string;
+  source_kind: SourceKind;
+  version: number;
+}
+
+export interface MapInfo {
+  id: string;
+  name: string;
+  description: string;
+  version: number;
+}
+
+export interface MapNode {
+  id: string;
+  asset_id: string | null;
+  segment_id: string | null;
+  x: number;
+  y: number;
+  width: number | null;
+  height: number | null;
+}
+
+export interface MapDetail {
+  map: MapInfo;
+  nodes: MapNode[];
+  assets: AssetSummary[];
+  segments: Segment[];
+  relationships: Relationship[];
+}
+
+export interface Page<T> {
+  items: T[];
+  total: number;
+  offset: number;
+  limit: number;
+}
+
+export interface AuditEvent {
+  id: string;
+  occurred_at: string;
+  username: string;
+  action: string;
+  object_type: string;
+  object_id: string | null;
+  prior: Record<string, unknown> | null;
+  new: Record<string, unknown> | null;
+  outcome: string;
+}
+
+export interface Member {
+  user_id: string;
+  username: string;
+  display_name: string;
+  role: Role;
+}
+
+export interface CsvRow {
+  row: number;
+  status: "ok" | "warning" | "error";
+  name: string;
+  messages: string[];
+  asset_id: string | null;
+}
+
+export interface CsvResult {
+  dry_run: boolean;
+  rows: CsvRow[];
+  created: number;
+  errors: number;
+  warnings: number;
+}
+
+export const ASSET_TYPES = [
+  "server", "workstation", "laptop", "domain_controller", "dns_server", "dhcp_server",
+  "web_server", "mail_server", "database_server", "file_server", "application_server",
+  "hypervisor", "virtual_machine", "container", "router", "switch", "firewall",
+  "access_point", "vpn_concentrator", "load_balancer", "proxy", "security_appliance",
+  "storage", "printer", "iot", "plc", "hmi", "ot_device", "mobile_device",
+  "external_service", "unknown",
+];
+export const ASSESSMENT = [
+  "unknown", "unassessed", "assessed", "suspected_compromise", "confirmed_compromise", "remediated",
+];
+export const LIFECYCLE = ["unknown", "active", "isolated", "offline", "retired"];
+export const CRITICALITY = ["unknown", "low", "medium", "high", "critical"];
+export const CONFIDENCE = ["unknown", "low", "moderate", "high"];
+export const VERIFICATION = [
+  "asserted", "observed", "inferred", "suspected", "confirmed", "disproven", "unresolved",
+];
+export const IDENTIFIER_KINDS = [
+  "ipv4", "ipv6", "mac", "hostname", "fqdn", "netbios", "serial", "cloud_id", "other",
+];
+export const REL_TYPES = [
+  "connected_to", "communicates_with", "routes_through", "resolves_to", "hosted_on", "member_of",
+  "authenticates_to", "administers", "depends_on", "accesses_share", "rdp_connection",
+  "smb_connection", "ssh_connection", "http_connection", "sends_email", "backs_up_to",
+];
+export const SEGMENT_KINDS = ["subnet", "vlan", "segment", "dmz", "external"];
+
+export function label(value: string): string {
+  return value.replace(/_/g, " ");
+}

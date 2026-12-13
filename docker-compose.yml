@@ -17,6 +17,7 @@ x-backend-env: &backend-env
   CARTOGRAPH_ENVIRONMENT: ${CARTOGRAPH_ENVIRONMENT:-production}
   CARTOGRAPH_DATABASE_URL: postgresql://cartograph:${CARTOGRAPH_DB_PASSWORD:?set CARTOGRAPH_DB_PASSWORD in .env}@cartograph-postgres:5432/cartograph
   CARTOGRAPH_QUEUE_URL: redis://:${CARTOGRAPH_QUEUE_PASSWORD:?set CARTOGRAPH_QUEUE_PASSWORD in .env}@cartograph-redis:6379/0
+  CARTOGRAPH_COOKIE_SECURE: ${CARTOGRAPH_COOKIE_SECURE:-false}
 
 services:
   cartograph-postgres:

@@ -1,56 +1,98 @@
-import { parseReadiness, type Readiness } from "@/lib/readiness";
+"use client";
 
-// Render on every request so the status reflects the services right now.
-export const dynamic = "force-dynamic";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
+import { useState, type FormEvent } from "react";
+import { TopBar } from "@/components/TopBar";
+import { api, label, type Workspace } from "@/lib/api";
+import { RequireSession, useSession } from "@/lib/session";
 
-const apiOrigin = process.env.CARTOGRAPH_API_INTERNAL_URL ?? "http://cartograph-api:8000";
+function Workspaces() {
+  const me = useSession();
+  const qc = useQueryClient();
+  const [error, setError] = useState("");
+  const list = useQuery({ queryKey: ["workspaces"], queryFn: () => api<Workspace[]>("/workspaces") });
+  const create = useMutation({
+    mutationFn: (body: Record<string, FormDataEntryValue | null>) =>
+      api<Workspace>("/workspaces", { method: "POST", body }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["workspaces"] }),
+    onError: (e) => setError(e.message),
+  });
 
-async function loadReadiness(): Promise<Readiness | null> {
-  try {
-    const response = await fetch(`${apiOrigin}/api/v1/ready`, {
-      cache: "no-store",
-      signal: AbortSignal.timeout(5000),
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    const form = new FormData(event.currentTarget);
+    create.mutate({
+      name: form.get("name"),
+      organization: form.get("organization"),
+      environment: form.get("environment"),
+      handling_marking: form.get("handling_marking"),
+      description: form.get("description"),
     });
-    return parseReadiness(await response.json());
-  } catch {
-    return null;
+    event.currentTarget.reset();
   }
+
+  return (
+    <>
+      <TopBar>
+        <Link href="/status" className="muted small">Service status</Link>
+      </TopBar>
+      <main className="pad">
+        <h1>Workspaces</h1>
+        {list.isLoading && <p className="muted">Loading…</p>}
+        {list.data?.length === 0 && (
+          <p className="muted">
+            You are not a member of any workspace yet.
+            {me.user.is_system_admin ? " Create one below." : " Ask a workspace administrator to add you."}
+          </p>
+        )}
+        {!!list.data?.length && (
+          <table className="grid">
+            <thead>
+              <tr><th>Name</th><th>Organization</th><th>Environment</th><th>Handling</th><th>Your role</th><th>Status</th></tr>
+            </thead>
+            <tbody>
+              {list.data.map((w) => (
+                <tr key={w.id}>
+                  <td><Link href={`/w/${w.id}`}>{w.name}</Link></td>
+                  <td>{w.organization}</td>
+                  <td>{w.environment}</td>
+                  <td>{w.handling_marking}</td>
+                  <td>{w.role ? label(w.role) : ""}</td>
+                  <td>{w.status}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        {me.user.is_system_admin && (
+          <>
+            <h2>New workspace</h2>
+            <form className="card stack" style={{ maxWidth: 520 }} onSubmit={submit}>
+              <label className="field">Name<input name="name" required maxLength={200} /></label>
+              <div className="row">
+                <label className="field grow">Organization<input name="organization" maxLength={200} /></label>
+                <label className="field grow">Environment<input name="environment" maxLength={100} /></label>
+              </div>
+              <label className="field">
+                Handling marking (descriptive only)<input name="handling_marking" maxLength={200} />
+              </label>
+              <label className="field">Description<textarea name="description" rows={2} /></label>
+              {error && <p className="error" role="alert">{error}</p>}
+              <div><button className="primary" disabled={create.isPending}>Create workspace</button></div>
+            </form>
+          </>
+        )}
+      </main>
+    </>
+  );
 }
 
-export default async function StatusPage() {
-  const readiness = await loadReadiness();
+export default function HomePage() {
   return (
-    <main>
-      <h1>CARTOGRAPH</h1>
-      <p>
-        Foundations build (M0). Mapping, imports and analysis are not implemented yet; this page
-        only reports whether the core services are reachable.
-      </p>
-      <h2>Service status</h2>
-      {readiness === null ? (
-        <p role="status">API unreachable.</p>
-      ) : (
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Service</th>
-              <th scope="col">State</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td>API</td>
-              <td>ok</td>
-            </tr>
-            {Object.entries(readiness.checks).map(([name, state]) => (
-              <tr key={name}>
-                <td>{name}</td>
-                <td>{state === "ok" ? "ok" : "unavailable"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </main>
+    <RequireSession>
+      <Workspaces />
+    </RequireSession>
   );
 }
