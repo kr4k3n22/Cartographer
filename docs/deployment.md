@@ -85,6 +85,14 @@ evidence records point at files by hash.
   `docker compose ps cartographer-packets` and `docker compose logs cartographer-packets`, then
   use Retry on the Evidence tab.
 
+## Entity resolution
+
+- Merges and splits are stored in the database with everything needed to undo them, so a
+  database backup is enough to keep that history. Nothing is merged without an analyst.
+- Candidate lists are computed on request from current identifiers. In a workspace with tens of
+  thousands of assets that share many values, the list is capped at 20,000 matching pairs before
+  weighing; narrow it with the asset filter (API `asset_id`) if needed.
+
 ## Troubleshooting
 
 - `set CARTOGRAPHER_DB_PASSWORD in .env`: the `.env` file is missing a required value.

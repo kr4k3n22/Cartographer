@@ -20,6 +20,7 @@ import {
   type HostObservation,
   type Page,
   type Relationship,
+  type ResolutionAction,
   type Segment,
   type SourceKind,
 } from "@/lib/api";
@@ -94,6 +95,83 @@ function History({ workspaceId, objectId }: { workspaceId: string; objectId: str
   );
 }
 
+function SplitAsset({
+  workspaceId,
+  asset,
+  onSplit,
+}: {
+  workspaceId: string;
+  asset: Asset;
+  onSplit: (action: ResolutionAction) => void;
+}) {
+  const [idents, setIdents] = useState<Set<string>>(new Set());
+  const [observations, setObservations] = useState<Set<string>>(new Set());
+  const [name, setName] = useState("");
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState("");
+  const obs = useQuery({
+    queryKey: ["asset-evidence", workspaceId, asset.id],
+    queryFn: () => api<HostObservation[]>(`/workspaces/${workspaceId}/assets/${asset.id}/observations`),
+  });
+  const split = useMutation({
+    mutationFn: () =>
+      api<ResolutionAction>(`/workspaces/${workspaceId}/assets/${asset.id}/split`, {
+        method: "POST",
+        body: { name, reason, identifier_ids: [...idents], host_observation_ids: [...observations] },
+      }),
+    onSuccess: onSplit,
+    onError: (e) => setError(e.message),
+  });
+  const toggle = (set: Set<string>, update: (s: Set<string>) => void, id: string) => {
+    const next = new Set(set);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    update(next);
+  };
+  return (
+    <details>
+      <summary>Split this asset</summary>
+      <div className="stack small" style={{ marginTop: 8 }}>
+        <p className="muted">
+          When one record turns out to describe two devices, move the identifiers and observations that belong to the
+          other device onto a new asset. The split is recorded and can be undone from the Resolution tab.
+        </p>
+        <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0 }}>
+          <legend>Identifiers to move</legend>
+          {asset.identifiers.map((i) => (
+            <label key={i.id} className="row">
+              <input type="checkbox" checked={idents.has(i.id)} onChange={() => toggle(idents, setIdents, i.id)} />
+              <span>{i.kind}</span> <span className="mono">{i.value}</span>
+            </label>
+          ))}
+        </fieldset>
+        {obs.data && obs.data.length > 0 && (
+          <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0 }}>
+            <legend>Observations to move</legend>
+            {obs.data.map((o) => (
+              <label key={o.id} className="row">
+                <input type="checkbox" checked={observations.has(o.id)} onChange={() => toggle(observations, setObservations, o.id)} />
+                <span>{o.label}</span> <span className="muted">{o.evidence_filename}</span>
+              </label>
+            ))}
+          </fieldset>
+        )}
+        <label className="field">Name of the new asset<input value={name} onChange={(e) => setName(e.target.value)} /></label>
+        <label className="field">Reason<input value={reason} onChange={(e) => setReason(e.target.value)} /></label>
+        <div>
+          <button
+            disabled={split.isPending || !name.trim() || !reason.trim() || idents.size + observations.size === 0}
+            onClick={() => { setError(""); split.mutate(); }}
+          >
+            Split off a new asset
+          </button>
+        </div>
+        {error && <p className="error" role="alert">{error}</p>}
+      </div>
+    </details>
+  );
+}
+
 export function AssetPanel({
   workspaceId,
   assetId,
@@ -101,6 +179,8 @@ export function AssetPanel({
   segments,
   onRemoveFromMap,
   onDeleted,
+  onChanged,
+  onSplit,
 }: {
   workspaceId: string;
   assetId: string;
@@ -108,6 +188,8 @@ export function AssetPanel({
   segments: Segment[];
   onRemoveFromMap?: () => void;
   onDeleted: () => void;
+  onChanged?: () => void;
+  onSplit?: (newAssetId: string) => void;
 }) {
   const qc = useQueryClient();
   const [error, setError] = useState("");
@@ -121,6 +203,10 @@ export function AssetPanel({
     void qc.invalidateQueries({ queryKey: ["map"] });
     void qc.invalidateQueries({ queryKey: ["assets", workspaceId] });
     void qc.invalidateQueries({ queryKey: ["audit", workspaceId, assetId] });
+    void qc.invalidateQueries({ queryKey: ["asset-evidence", workspaceId, assetId] });
+    void qc.invalidateQueries({ queryKey: ["resolution-candidates", workspaceId] });
+    void qc.invalidateQueries({ queryKey: ["resolution-actions", workspaceId] });
+    onChanged?.();
   };
   const save = useMutation({
     mutationFn: (body: Record<string, unknown>) =>
@@ -250,6 +336,18 @@ export function AssetPanel({
 
       <h3>History</h3>
       <History workspaceId={workspaceId} objectId={a.id} />
+
+      {canEdit && (
+        <SplitAsset
+          key={`${a.id}-${a.version}`}
+          workspaceId={workspaceId}
+          asset={a}
+          onSplit={(action) => {
+            refresh();
+            onSplit?.(action.target_asset_id);
+          }}
+        />
+      )}
 
       {canEdit && (
         <div className="row" style={{ marginTop: 12 }}>

@@ -63,6 +63,7 @@ NAMES = {
 }
 ADDRESSES = {IdentifierKind.IPV4: "IPv4 address", IdentifierKind.IPV6: "IPv6 address"}
 LABELS = {**STRONG, **NAMES, **ADDRESSES}
+PLURAL = {IdentifierKind.MAC: "MAC addresses", IdentifierKind.FQDN: "FQDNs"}
 # Types that say nothing about what a device is, so a difference is not a conflict.
 _VAGUE_TYPES = {"unknown", "other", "host", ""}
 _RANK = {Confidence.LOW: 1, Confidence.MODERATE: 2, Confidence.HIGH: 3}
@@ -106,6 +107,11 @@ def _current(idents: Iterable[AssetIdentifier]) -> dict[IdentifierKind, list[Ass
     return out
 
 
+def _short(e: Evidence) -> str:
+    text = e.detail.split(" (")[0]
+    return text[:1].lower() + text[1:]
+
+
 def evaluate(
     a: Asset,
     b: Asset,
@@ -129,7 +135,7 @@ def evaluate(
                 detail += " (addresses are reassigned and shared, so this alone is weak)"
             supporting.append(Evidence(kind.value, detail, shared, shared, sources))
         elif va and vb and kind not in ADDRESSES:
-            note = f"Different {label}s"
+            note = f"Different {PLURAL.get(kind, label + 's')}"
             if kind == IdentifierKind.MAC:
                 note += " (could also be a second interface)"
             conflicting.append(Evidence(kind.value, note, sorted(va), sorted(vb)))
@@ -152,13 +158,13 @@ def evaluate(
 
     parts = []
     if supporting:
-        parts.append("Shared: " + ", ".join(e.detail.split(" (")[0].lower() for e in supporting))
+        parts.append("Shared: " + ", ".join(_short(e) for e in supporting))
     if conflicting:
-        parts.append("Against: " + ", ".join(e.detail.split(" (")[0].lower() for e in conflicting))
+        parts.append("Against: " + ", ".join(_short(e) for e in conflicting))
     if ip_only:
-        parts.append("Only an IP address is shared. Check other evidence before merging.")
+        parts.append("Only an IP address is shared, so check other evidence before merging")
     if not supporting:
-        parts.append("Nothing current is shared.")
+        parts.append("Nothing current is shared")
     return Candidate(a, b, confidence, ip_only, supporting, conflicting, ". ".join(parts) + ".")
 
 

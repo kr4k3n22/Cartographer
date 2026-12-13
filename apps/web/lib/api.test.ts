@@ -3,6 +3,8 @@ import {
   CONN_STATE,
   FORMAT_LABEL,
   formatBytes,
+  movedSummary,
+  notRestoredText,
   resolveProfile,
   serviceText,
   utcFromInput,
@@ -80,5 +82,20 @@ describe("utcFromInput", () => {
   it("reads a datetime-local value as UTC", () => {
     expect(utcFromInput("2025-12-12T08:30")).toBe("2025-12-12T08:30:00Z");
     expect(utcFromInput("")).toBe("");
+  });
+});
+
+describe("resolution summaries", () => {
+  it("counts what a merge moved, singular where it should be", () => {
+    expect(movedSummary({ identifiers: 3, relationships_removed: 1, tags_added: 2, observations: 0 })).toBe(
+      "3 identifiers, 1 relationship removed, 2 tags added",
+    );
+    expect(movedSummary({})).toBe("nothing besides the record itself");
+  });
+  it("explains rows an undo left in place", () => {
+    expect(notRestoredText({})).toBe("");
+    expect(notRestoredText({ identifiers: ["a", "b"], map_nodes: ["c"] })).toBe(
+      "Left in place because later changes touched them: 2 identifiers, 1 map position.",
+    );
   });
 });

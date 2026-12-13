@@ -111,6 +111,26 @@ assert c["changed"]["items"][0]["b_records"] == 40, c
 ' || fail "unexpected window comparison: $cmp_out"
 echo "ok: Zeek log and Splunk export imported; time windows compared"
 
+# Entity resolution: a shared MAC is proposed, merged, and the merge undone.
+for n in smoke-dup-a smoke-dup-b; do
+  api POST "/workspaces/$ws/assets" \
+    "{\"name\":\"$n\",\"asset_type\":\"plc\",\"identifiers\":[{\"kind\":\"mac\",\"value\":\"02:00:00:5e:00:01\"}]}" \
+    | grep -q "\"$n\"" || fail "create $n"
+done
+pair="$(api GET "/workspaces/$ws/resolution/candidates" | python3 -c '
+import json, sys
+c = [x for x in json.load(sys.stdin) if x["asset_a"]["name"].startswith("smoke-dup")]
+assert len(c) == 1 and c[0]["confidence"] == "high", c
+print(c[0]["asset_a"]["id"], c[0]["asset_b"]["id"])')" || fail "merge candidate not proposed"
+read -r dup_a dup_b <<<"$pair"
+action="$(api POST "/workspaces/$ws/resolution/merge" "{\"source_asset_id\":\"$dup_a\",\"target_asset_id\":\"$dup_b\",\"reason\":\"smoke test\"}" \
+  | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')" || fail "merge"
+[ "$(curl -s --noproxy '*' -b "$jar" -o /dev/null -w '%{http_code}' "$base/api/v1/workspaces/$ws/assets/$dup_a")" = "404" ] \
+  || fail "merged asset still listed"
+api POST "/workspaces/$ws/resolution/actions/$action/undo" | grep -q '"not_restored":{}' || fail "undo merge"
+api GET "/workspaces/$ws/assets/$dup_a" | grep -q '"smoke-dup' || fail "merged asset not restored"
+echo "ok: duplicate proposed with evidence, merged, and merge undone"
+
 # A 25 MB file goes up in chunks (the web server buffers single bodies) and must arrive intact.
 big="$(mktemp)"
 head -c 26214400 /dev/urandom > "$big"
@@ -157,6 +177,6 @@ api GET "/workspaces/$ws/evidence/$ev/content" | cmp -s - apps/api/tests/fixture
 echo "ok: data, session and audit trail persist across restart"
 
 [ "$(compose exec -T cartographer-postgres psql -U cartographer -d cartographer -qtAc \
-  "SELECT version_num FROM alembic_version")" = "0005_m4_history" ] || fail "migrations not applied"
+  "SELECT version_num FROM alembic_version")" = "0006_m4_resolution" ] || fail "migrations not applied"
 echo "ok: migrations at head"
 echo "smoke test passed"

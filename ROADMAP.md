@@ -9,7 +9,7 @@ this file tracks progress.
 | M1 Manual mapping core | Auth, workspaces, assets, relationships, editable map, search, CSV, audit | Map survives restart; isolation tests pass | Merged |
 | M2 Evidence framework and file imports | Evidence store, jobs, parser framework, CSV and Nmap XML | Idempotent re-import; attribute provenance | Merged |
 | M3 Packet capture reconstruction | Zeek and TShark containers, sessions, packet references | Demo steps 3 to 5 | Merged (Zeek only; TShark deferred, ADR 0004) |
-| M4 Historical imports and correlation | SPL/Zeek libraries, mapping profiles, entity resolution | Demo steps 6 and 10 | Part 1 in review (Zeek logs, flow CSV, SPL templates, lineage, window comparison; ADR 0005). Part 2, entity resolution, next |
+| M4 Historical imports and correlation | SPL/Zeek libraries, mapping profiles, entity resolution | Demo steps 6 and 10 | Part 1 in review (Zeek logs, flow CSV, SPL templates, lineage, window comparison; ADR 0005). Part 2 in review (entity resolution: candidates, merge, split, undo; ADR 0006) |
 | M5 Authorized active discovery | Opt-in scanner (locally built Nmap image), scope enforcement | Out-of-scope targets refused | Not started |
 | M6 Evidence-grounded AI | Local gateway, explanations, citation validation | Demo step 9; core works with AI off | Not started |
 | M7 Investigations core | Findings, hypotheses, ATT&CK, timeline, reports | Demo steps 11 and 12 | Not started |
