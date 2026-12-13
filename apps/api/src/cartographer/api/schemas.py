@@ -1093,40 +1093,62 @@ class SuppressionOut(Model):
     expires_at: datetime | None
 
 
-class ReferenceFileOut(Model):
-    name: str
-    size: int
-    file_format: str | None
-    format_label: str
+# --- detections -------------------------------------------------------------------------------
 
 
-class IpReferenceSetOut(Model):
-    id: uuid.UUID
-    filename: str
-    file_format: str
-    sha256: str
-    size: int
-    attribution: str
-    status: str
-    error: str
-    provides_asn: bool
-    provides_country: bool
-    networks: int
-    active: bool
-    loaded_at: datetime
-    loaded_by: uuid.UUID
+class DetectionRuleOut(Model):
+    id: str
+    title: str
+    techniques: list[str]
+    level: str
+    needs: str
+    description: str
+    data_present: bool
 
 
-class IpReferenceOverview(Model):
-    folder: str
-    files: list[ReferenceFileOut]
-    sets: list[IpReferenceSetOut]
+class DetectionHitOut(Model):
+    """Records that match a rule. The match is a fact about the records; that the behaviour
+    is malicious is not claimed."""
+
+    rule: str
+    title: str
+    techniques: list[str]
+    ts: datetime
+    last_ts: datetime | None
+    subject: str
+    summary: str
+    level: str
+    evidence_id: uuid.UUID | None
+    record_kind: str
+    record_id: uuid.UUID | None
+    computer: str
+    address: str
+    image: str
+    command_line: str
+    parent_image: str
+    parent_command_line: str
+    user_name: str
+    process_guid: str
+    count: int
+    related: list[uuid.UUID]
+    suppressed_by: uuid.UUID | None
 
 
-class IpReferenceLoad(Model):
-    filename: str = Field(min_length=1, max_length=255)
-    attribution: str = Field(default="", max_length=2000)
+class DetectionPage(Model):
+    start: datetime
+    end: datetime
+    items: list[DetectionHitOut]
+    total: int
+    offset: int
+    limit: int
+    suppressed: int
+    by_rule: dict[str, int]
+    truncated_rules: list[str]
 
 
-class IpReferenceUpdate(Model):
-    active: bool
+class ProcessTree(Model):
+    process: EndpointEventOut | None
+    ancestors: list[EndpointEventOut]
+    missing_parent: bool
+    children: list[EndpointEventOut]
+    activity: list[EndpointEventOut]

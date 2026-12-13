@@ -8,6 +8,7 @@ import {
   deviationText,
   FACET_TEXT,
   hourOfWeek,
+  isRuleFacet,
   label,
   utcFromInput,
   type Baseline,
@@ -340,7 +341,11 @@ function Compare({ base, baselines, current }: { base: string; baselines: Baseli
 
 function Suppressions({ base, wsId, canEdit }: { base: string; wsId: string; canEdit: boolean }) {
   const qc = useQueryClient();
-  const rows = useQuery({ queryKey: ["suppressions", wsId], queryFn: () => api<Suppression[]>(`${base}/baseline-suppressions`) });
+  const rows = useQuery({
+    queryKey: ["suppressions", wsId],
+    queryFn: () => api<Suppression[]>(`${base}/baseline-suppressions`),
+    select: (items) => items.filter((s) => !isRuleFacet(s.facet)),
+  });
   const remove = useMutation({
     mutationFn: (id: string) => api(`${base}/baseline-suppressions/${id}`, { method: "DELETE" }),
     onSuccess: () => {

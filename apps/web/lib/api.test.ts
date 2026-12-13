@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  referenceProvides,
+  hitSuppression,
+  isRuleFacet,
   baseName,
   CONN_STATE,
   deviationText,
@@ -231,10 +232,26 @@ describe("baseline wording", () => {
   });
 });
 
-describe("reference data", () => {
-  it("names what a loaded set provides", () => {
-    expect(referenceProvides({ provides_asn: true, provides_country: true })).toBe("ASN and country");
-    expect(referenceProvides({ provides_asn: false, provides_country: true })).toBe("country");
-    expect(referenceProvides({ provides_asn: false, provides_country: false })).toBe("nothing usable");
+describe("detection suppressions", () => {
+  const hit = { rule: "lsass_access", subject: "WS-07.corp.test", image: "C:\\Temp\\Tool.EXE" };
+  it("hides one process on one host", () => {
+    expect(hitSuppression(hit, "exact", " backup agent ")).toEqual({
+      facet: "rule:lsass_access",
+      subject: "WS-07.corp.test",
+      value: "tool.exe",
+      reason: "backup agent",
+    });
+  });
+  it("hides a host or a process name on its own", () => {
+    expect(hitSuppression(hit, "subject", "x")).toMatchObject({ subject: "WS-07.corp.test", value: "" });
+    expect(hitSuppression(hit, "process", "x")).toMatchObject({ subject: "", value: "tool.exe" });
+  });
+  it("keeps the host for hits with no process", () => {
+    const net = { rule: "dcsync", subject: "10.20.1.30", image: "" };
+    expect(hitSuppression(net, "process", "x")).toMatchObject({ subject: "10.20.1.30", value: "" });
+  });
+  it("tells rule suppressions from baseline ones", () => {
+    expect(isRuleFacet("rule:dcsync")).toBe(true);
+    expect(isRuleFacet("peer_out")).toBe(false);
   });
 });
