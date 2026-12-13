@@ -4,11 +4,15 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState, type FormEvent } from "react";
+import { TrafficCompare } from "@/components/TrafficCompare";
 import { TrafficGraph } from "@/components/TrafficGraph";
 import {
   api,
   CONN_STATE,
+  FORMAT_LABEL,
   formatBytes,
+  TRAFFIC_FORMATS,
+  utcFromInput,
   type Communication,
   type Conversation,
   type ConversationDetail,
@@ -20,13 +24,14 @@ import {
 } from "@/lib/api";
 import { useWorkspace } from "@/lib/workspace";
 
-type View = "hosts" | "communications" | "sessions" | "events" | "graph";
+type View = "hosts" | "communications" | "sessions" | "events" | "graph" | "compare";
 const VIEWS: [View, string][] = [
   ["hosts", "Hosts"],
   ["communications", "Communications"],
   ["sessions", "Sessions"],
   ["events", "Protocol events"],
   ["graph", "Graph"],
+  ["compare", "Compare windows"],
 ];
 const PAGE = 100;
 
@@ -71,16 +76,27 @@ function SessionDetail({ base, id, onClose }: { base: string; id: string; onClos
       <dl className="facts">
         <dt>Started</dt><dd>{when(c.ts)}</dd>
         <dt>Duration</dt><dd>{c.duration === null ? "unknown" : `${c.duration.toFixed(3)} s`}</dd>
-        <dt>Service</dt><dd>{c.service || <span className="muted">not identified by Zeek</span>}</dd>
+        <dt>Service</dt><dd>{c.service || <span className="muted">not identified by the source</span>}</dd>
         <dt>State</dt><dd>{CONN_STATE[c.conn_state] ?? c.conn_state} <span className="muted mono small">{c.conn_state} {c.history}</span></dd>
         <dt>Sent by originator</dt><dd>{bytes(c.orig_bytes)} in {c.orig_pkts ?? "?"} packets</dd>
         <dt>Sent by responder</dt><dd>{bytes(c.resp_bytes)} in {c.resp_pkts ?? "?"} packets</dd>
         {(c.orig_l2 || c.resp_l2) && (<><dt>Link-layer</dt><dd className="mono">{c.orig_l2 || "?"} → {c.resp_l2 || "?"}</dd></>)}
         <dt>Zeek uid</dt><dd className="mono">{c.uid}</dd>
       </dl>
-      <h3>Packets in the original capture</h3>
+      <h3>{packets.is_capture ? "Packets in the original capture" : "Original evidence"}</h3>
+      {!packets.is_capture && (
+        <p className="small muted">
+          This record came from a log or export, not a packet capture. The filters below select the same traffic in a
+          capture of it, if one exists. Mark the log as derived from its capture on the Evidence tab to link them.
+        </p>
+      )}
+      {c.record_count > 1 && (
+        <p className="small">
+          This row stands for {c.record_count.toLocaleString()} records aggregated by the source, from {c.ts} to {c.last_ts ?? "?"}.
+        </p>
+      )}
       <dl className="facts">
-        <dt>Capture</dt>
+        <dt>{packets.is_capture ? "Capture" : "File"}</dt>
         <dd>
           {packets.filename} <span className="mono small muted">{packets.sha256.slice(0, 16)}…</span>{" "}
           <a href={`/api/v1${base}/evidence/${packets.evidence_id}/content`} download>Download</a>
@@ -120,24 +136,33 @@ function Traffic() {
   const [search, setSearch] = useState("");
   const [offset, setOffset] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
+  const [range, setRange] = useState({ start: "", end: "" });
+  const [rangeInput, setRangeInput] = useState({ start: "", end: "" });
+  const [includeDerived, setIncludeDerived] = useState(false);
 
   const captures = useQuery({
     queryKey: ["evidence", ws.id],
     queryFn: () => api<Evidence[]>(`${base}/evidence`),
-    select: (items) => items.filter((e) => e.detected_format === "pcap"),
+    select: (items) => items.filter((e) => TRAFFIC_FORMATS.includes(e.latest_job?.parser ?? e.detected_format)),
   });
-  const scope = { evidence_id: evidenceId };
+  const scope = {
+    evidence_id: evidenceId,
+    start: utcFromInput(range.start),
+    end: utcFromInput(range.end),
+    include_derived: includeDerived ? "true" : "",
+  };
+  const scopeKey = [evidenceId, range.start, range.end, includeDerived];
   const summary = useQuery({
-    queryKey: ["traffic-summary", ws.id, evidenceId],
+    queryKey: ["traffic-summary", ws.id, ...scopeKey],
     queryFn: () => api<TrafficSummary>(`${base}/traffic/summary`, { query: scope }),
   });
   const hosts = useQuery({
-    queryKey: ["traffic-hosts", ws.id, evidenceId],
+    queryKey: ["traffic-hosts", ws.id, ...scopeKey],
     queryFn: () => api<TrafficHost[]>(`${base}/traffic/hosts`, { query: { ...scope, limit: 1000 } }),
     enabled: view === "hosts" || view === "graph",
   });
   const comms = useQuery({
-    queryKey: ["traffic-comms", ws.id, evidenceId, view === "graph" ? "" : host],
+    queryKey: ["traffic-comms", ws.id, ...scopeKey, view === "graph" ? "" : host],
     queryFn: () =>
       api<Communication[]>(`${base}/traffic/communications`, {
         query: { ...scope, host: view === "graph" ? "" : host, limit: 1000 },
@@ -145,7 +170,7 @@ function Traffic() {
     enabled: view === "communications" || view === "graph",
   });
   const sessions = useQuery({
-    queryKey: ["traffic-sessions", ws.id, evidenceId, host, proto, port, offset],
+    queryKey: ["traffic-sessions", ws.id, ...scopeKey, host, proto, port, offset],
     queryFn: () =>
       api<Page<Conversation>>(`${base}/traffic/conversations`, {
         query: { ...scope, host, proto, port, offset, limit: PAGE },
@@ -153,7 +178,7 @@ function Traffic() {
     enabled: view === "sessions",
   });
   const events = useQuery({
-    queryKey: ["traffic-events", ws.id, evidenceId, host, eventProtocol, search, offset],
+    queryKey: ["traffic-events", ws.id, ...scopeKey, host, eventProtocol, search, offset],
     queryFn: () =>
       api<Page<ProtocolEvent>>(`${base}/traffic/events`, {
         query: { ...scope, host, protocol: eventProtocol, q: search, offset, limit: PAGE },
@@ -186,22 +211,22 @@ function Traffic() {
     <main className="pad">
       <h1>Traffic</h1>
       <p className="muted">
-        Conversations and protocol transactions that Zeek reconstructed from uploaded packet captures.
-        These are observations from the capture. Hosts reach the inventory only through the Review tab.
+        Conversations and protocol transactions from packet captures (reconstructed by Zeek), Zeek logs and flow
+        exports. These are observations from the sources. Hosts reach the inventory only through the Review tab.
       </p>
       {noCaptures && (
         <p>
-          No packet captures in this workspace yet. Upload a .pcap or .pcapng file on the{" "}
+          No traffic sources in this workspace yet. Upload a capture, a Zeek log or a flow CSV on the{" "}
           <Link href={`/w/${ws.id}/evidence`}>Evidence</Link> tab.
         </p>
       )}
       <div className="row">
-        <label className="field">Capture
+        <label className="field">Source
           <select value={evidenceId} onChange={(e) => { setEvidenceId(e.target.value); setOffset(0); setSelected(null); }}>
-            <option value="">All captures</option>
+            <option value="">All sources</option>
             {captures.data?.map((c) => (
               <option key={c.id} value={c.id}>
-                {c.filename}{c.latest_job?.status !== "succeeded" ? ` (${c.latest_job?.status ?? "not parsed"})` : ""}
+                {c.filename} ({FORMAT_LABEL[c.latest_job?.parser ?? c.detected_format]}){c.latest_job?.status !== "succeeded" ? ` (${c.latest_job?.status ?? "not parsed"})` : ""}
               </option>
             ))}
           </select>
@@ -213,11 +238,31 @@ function Traffic() {
           <button>Filter</button>
           {host && <button type="button" onClick={() => { setHost(""); setHostInput(""); setOffset(0); }}>Clear</button>}
         </form>
+        <form
+          className="row"
+          onSubmit={(e) => { e.preventDefault(); setRange(rangeInput); setOffset(0); setSelected(null); }}
+          aria-label="Time range"
+        >
+          <label className="field">From (UTC)
+            <input type="datetime-local" value={rangeInput.start} onChange={(e) => setRangeInput({ ...rangeInput, start: e.target.value })} />
+          </label>
+          <label className="field">To (UTC)
+            <input type="datetime-local" value={rangeInput.end} onChange={(e) => setRangeInput({ ...rangeInput, end: e.target.value })} />
+          </label>
+          <button>Apply</button>
+          {(range.start || range.end) && (
+            <button type="button" onClick={() => { setRange({ start: "", end: "" }); setRangeInput({ start: "", end: "" }); }}>All time</button>
+          )}
+        </form>
+        <label className="row small">
+          <input type="checkbox" checked={includeDerived} onChange={(e) => setIncludeDerived(e.target.checked)} />
+          Include derived evidence
+        </label>
       </div>
 
       {s && (
         <div className="row small" style={{ marginTop: 8 }} aria-label="Capture summary">
-          <span className="card">{s.conversations.toLocaleString()} sessions</span>
+          <span className="card" title={`${s.rows.toLocaleString()} stored rows`}>{s.conversations.toLocaleString()} sessions</span>
           <span className="card">{s.hosts.toLocaleString()} addresses</span>
           <span className="card">{formatBytes(s.bytes)} payload</span>
           {Object.entries(s.events_by_protocol).map(([p, n]) => (
@@ -225,6 +270,17 @@ function Traffic() {
           ))}
           {s.first_seen && <span className="muted">{when(s.first_seen)} to {when(s.last_seen)}</span>}
         </div>
+      )}
+      {s && s.excluded_records > 0 && (
+        <p className="small">
+          {s.excluded_records.toLocaleString()} records from evidence derived from other imported evidence are left out so
+          they are not counted twice. Tick Include derived evidence to see them.
+        </p>
+      )}
+      {s && s.sources.length > 1 && (
+        <p className="small muted">
+          From {s.sources.map((x) => `${x.filename} (${x.records.toLocaleString()})`).join(", ")}.
+        </p>
       )}
 
       <nav className="tabs" aria-label="Traffic views" style={{ marginTop: 12 }}>
@@ -305,7 +361,10 @@ function Traffic() {
               {sessions.data?.items.length === 0 && <tr><td colSpan={8} className="muted">No sessions match.</td></tr>}
               {sessions.data?.items.map((c) => (
                 <tr key={c.id} className={selected === c.id ? "selected" : ""}>
-                  <td className="small"><button className="link" onClick={() => setSelected(c.id)}>{when(c.ts)}</button></td>
+                  <td className="small">
+                    <button className="link" onClick={() => setSelected(c.id)}>{when(c.ts)}</button>
+                    {c.record_count > 1 && <span className="badge" title="Aggregated row: number of source records">×{c.record_count.toLocaleString()}</span>}
+                  </td>
                   <td className="mono">{c.orig_h}:{c.orig_p}</td>
                   <td className="mono">{c.resp_h}:{c.resp_p}/{c.proto}</td>
                   <td>{c.service || <span className="muted">unknown</span>}</td>
@@ -360,6 +419,10 @@ function Traffic() {
           </span>
           <button disabled={offset + PAGE >= page.total} onClick={() => setOffset(offset + PAGE)}>Next</button>
         </div>
+      )}
+
+      {view === "compare" && (
+        <TrafficCompare base={base} evidenceId={evidenceId} host={host} includeDerived={includeDerived} />
       )}
 
       {view === "graph" && hosts.data && comms.data && (

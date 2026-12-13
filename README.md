@@ -4,13 +4,16 @@ Cartographer is a self-hosted network intelligence platform for defensive analys
 evidence-linked model of an unfamiliar network from manual notes, packet captures, logs, exports
 and authorized scans, and keeps track of where every fact came from.
 
-**Status: M3 (packet captures).** You can sign in, create workspaces, record assets,
+**Status: M4 part 1 (historical imports).** You can sign in, create workspaces, record assets,
 segments and relationships by hand, lay them out on an editable map, search, and review an audit
 log. Evidence files are stored unchanged by SHA-256; Nmap XML and inventory CSV files are parsed
 into observations that an analyst accepts, links or rejects before they touch the inventory.
 Packet captures (pcap and pcapng) are reconstructed by Zeek into sessions and DNS, HTTP, TLS, DHCP
 and SMB events, shown on the Traffic tab with tcpdump and Wireshark filters for each session.
-Historical correlation, discovery and AI are not implemented yet. See [ROADMAP.md](ROADMAP.md).
+Zeek logs (TSV or JSON, gzip or plain) and flow CSV exports from Splunk or firewalls are imported
+into the same tables, with reusable column mappings and a library of Splunk export queries. Evidence
+can be marked as derived from other evidence so records are not counted twice, and the Traffic tab
+compares two time windows. Entity resolution, discovery and AI are not implemented yet. See [ROADMAP.md](ROADMAP.md).
 
 ## Quick start
 

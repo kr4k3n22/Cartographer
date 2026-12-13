@@ -5,13 +5,18 @@ JSON lines. From them it stores conversations (conn.log) and protocol transactio
 TLS, DHCP, SMB), and proposes one host observation per local address with the services that
 answered. Everything Zeek reports is untrusted text: values are length-capped and never
 interpreted.
+
+`ingest` takes any iterator of Zeek-shaped records, so uploaded Zeek logs and flow CSV exports
+(see zeek_log and flow_csv) are stored the same way. Records from those sources may carry
+`_count` (how many source records one row stands for) and `_last_ts`, and may lack Zeek's
+local_orig/local_resp, in which case private and reserved addresses count as local.
 """
 
 import ipaddress
 import json
 import urllib.error
 import urllib.request
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -32,6 +37,16 @@ MAX_HOSTS = 50_000
 ANSWERED = {"SF", "S1", "S2", "S3", "RSTO", "RSTR"}
 
 
+def answered_row(row: dict[str, Any]) -> bool:
+    """Whether the responder answered. Zeek's connection state decides when there is one;
+    sources without it (flow exports) count a responder as answering when it sent data."""
+    if row["conn_state"]:
+        return row["conn_state"] in ANSWERED or (
+            row["proto"] == "udp" and (row["resp_pkts"] or 0) > 0
+        )
+    return (row["resp_bytes"] or 0) > 0 or (row["resp_pkts"] or 0) > 0
+
+
 def _ts(value: Any) -> datetime:
     try:
         return datetime.fromtimestamp(float(value), tz=UTC)
@@ -48,6 +63,14 @@ def _ip(value: Any) -> str:
         return str(ipaddress.ip_address(str(value)))
     except ValueError:
         return ""
+
+
+def is_local(ip: str) -> bool:
+    try:
+        addr = ipaddress.ip_address(ip)
+    except ValueError:
+        return False
+    return addr.is_private or addr.is_link_local
 
 
 def _mac(value: Any) -> str:
@@ -144,14 +167,20 @@ def _summary(log: str, r: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     return f"SMB {d['action']} {d['path']}\\{d['name']}".strip(), d
 
 
-def ingest(db: Session, job: ImportJob, item: EvidenceItem) -> ParseResult:
-    """Read the analyzer's output into conversations and protocol events (flushed, not
-    committed) and return one proposed host per local address."""
+def ingest(
+    db: Session,
+    job: ImportJob,
+    item: EvidenceItem,
+    source: Iterable[dict[str, Any]] | None = None,
+) -> ParseResult:
+    """Read Zeek-shaped records (by default, the analyzer's output for this capture) into
+    conversations and protocol events (flushed, not committed) and return one proposed host
+    per local address. The source must end with a `_summary` record."""
     hosts: dict[str, _Host] = {}
     external: set[str] = set()
     conv_batch: list[dict[str, Any]] = []
     event_batch: list[dict[str, Any]] = []
-    counts = {"conversations": 0, "protocol_events": 0, "weird": 0}
+    counts = {"conversations": 0, "protocol_events": 0, "weird": 0, "source_records": 0}
     warnings: list[str] = []
     first: datetime | None = None
     last: datetime | None = None
@@ -179,7 +208,7 @@ def ingest(db: Session, job: ImportJob, item: EvidenceItem) -> ParseResult:
             db.execute(insert(ProtocolEvent), event_batch)
             event_batch.clear()
 
-    for rec in records(item.sha256):
+    for rec in records(item.sha256) if source is None else source:
         if "_summary" in rec:
             summary = rec["_summary"] if isinstance(rec["_summary"], dict) else {}
             continue
@@ -194,9 +223,16 @@ def ingest(db: Session, job: ImportJob, item: EvidenceItem) -> ParseResult:
                 continue
             first = when if first is None else min(first, when)
             last = when if last is None else max(last, when)
+            count = _int(rec.get("_count")) or 1
+            if count < 1:
+                count = 1
             counts["conversations"] += 1
+            counts["source_records"] += count
             if counts["conversations"] > MAX_CONVERSATIONS:
                 continue
+            last_ts = _ts(rec["_last_ts"]) if rec.get("_last_ts") is not None else None
+            if last_ts is not None:
+                last = last_ts if last is None else max(last, last_ts)
             row: dict[str, Any] = {
                 **base,
                 "uid": cap(rec.get("uid"), 32),
@@ -220,11 +256,13 @@ def ingest(db: Session, job: ImportJob, item: EvidenceItem) -> ParseResult:
                 "history": cap(rec.get("history"), 64),
                 "orig_l2": _mac(rec.get("orig_l2_addr")),
                 "resp_l2": _mac(rec.get("resp_l2_addr")),
+                "record_count": count,
+                "last_ts": last_ts,
             }
             conv_batch.append(row)
             for ip, local, mac, is_orig in (
-                (orig, rec.get("local_orig"), row["orig_l2"], True),
-                (resp, rec.get("local_resp"), row["resp_l2"], False),
+                (orig, rec.get("local_orig", is_local(orig)), row["orig_l2"], True),
+                (resp, rec.get("local_resp", is_local(resp)), row["resp_l2"], False),
             ):
                 if not local:
                     external.add(ip)
@@ -232,20 +270,20 @@ def ingest(db: Session, job: ImportJob, item: EvidenceItem) -> ParseResult:
                 h = host(ip, when)
                 if h is None:
                     continue
+                if last_ts is not None:
+                    h.seen(last_ts)
                 if mac:
                     h.macs.add(mac)
                 if is_orig:
-                    h.as_orig += 1
+                    h.as_orig += count
                     h.bytes_out += row["orig_bytes"] or 0
                     h.peers.add(resp)
                 else:
-                    h.as_resp += 1
+                    h.as_resp += count
                     h.bytes_in += row["orig_bytes"] or 0
                     h.peers.add(orig)
             r = hosts.get(resp)
-            answered = row["conn_state"] in ANSWERED or (
-                row["proto"] == "udp" and (row["resp_pkts"] or 0) > 0
-            )
+            answered = answered_row(row)
             if r is not None and answered and row["proto"] in ("tcp", "udp"):
                 key = (row["proto"], row["resp_p"])
                 if key not in r.services:
@@ -283,7 +321,11 @@ def ingest(db: Session, job: ImportJob, item: EvidenceItem) -> ParseResult:
             flush()
     flush()
     if not summary:
-        raise ParseError("The packet analyzer stopped before finishing the capture.")
+        raise ParseError(
+            "The packet analyzer stopped before finishing the capture."
+            if source is None
+            else "The file ended before the parser finished reading it."
+        )
     if counts["conversations"] > MAX_CONVERSATIONS:
         warnings.append(
             f"Stored the first {MAX_CONVERSATIONS} of {counts['conversations']} conversations."
@@ -291,7 +333,11 @@ def ingest(db: Session, job: ImportJob, item: EvidenceItem) -> ParseResult:
     if len(hosts) >= MAX_HOSTS:
         warnings.append(f"Proposed hosts were limited to {MAX_HOSTS}.")
     if counts["conversations"] == 0:
-        warnings.append("Zeek found no IP conversations in this capture.")
+        warnings.append(
+            "Zeek found no IP conversations in this capture."
+            if source is None
+            else "No IP conversations were found in this file."
+        )
 
     # A MAC is only proposed for an address when the two map one to one in this capture.
     # A router's MAC appears with every remote address behind it and is left out.
@@ -339,7 +385,11 @@ def ingest(db: Session, job: ImportJob, item: EvidenceItem) -> ParseResult:
         "external_hosts": len(external),
         "capture_start": first.isoformat() if first else None,
         "capture_end": last.isoformat() if last else None,
-        "zeek_version": summary.get("zeek", ""),
-        "zeek_records": summary.get("records", {}),
     }
+    if source is None:
+        stats["zeek_version"] = summary.get("zeek", "")
+        stats["zeek_records"] = summary.get("records", {})
+    else:
+        stats.update({k: v for k, v in summary.items() if k != "warnings"})
+        warnings.extend(str(w) for w in summary.get("warnings", [])[:50])
     return ParseResult(hosts=parsed, stats=stats, warnings=warnings)

@@ -438,6 +438,8 @@ class EvidenceFormat(enum.StrEnum):
     NMAP_XML = "nmap_xml"
     INVENTORY_CSV = "inventory_csv"
     PCAP = "pcap"
+    ZEEK_LOG = "zeek_log"
+    FLOW_CSV = "flow_csv"
     UNKNOWN = "unknown"
 
 
@@ -480,8 +482,16 @@ class EvidenceItem(Base):
     collected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     uploaded_at: Mapped[datetime] = _created()
     uploaded_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    # Lineage: set when this file was produced from another evidence item (Zeek logs run over a
+    # capture already uploaded, a Splunk export of logs already imported). Traffic counts leave
+    # out records from a derived item once its parent has been imported, so nothing is counted
+    # twice. Descriptive metadata, so it can be corrected after upload.
+    derived_from_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("evidence_items.id", ondelete="SET NULL")
+    )
     __table_args__ = (
         CheckConstraint("sha256 ~ '^[0-9a-f]{64}$'", name="ck_evidence_sha256"),
+        CheckConstraint("derived_from_id <> id", name="ck_evidence_not_own_parent"),
         Index("ix_evidence_ws", "workspace_id", "uploaded_at"),
         Index("ix_evidence_ws_sha", "workspace_id", "sha256"),
     )
@@ -533,6 +543,8 @@ class ImportJob(Base):
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    # Choices made when the job was queued, such as the column mapping for a flow CSV.
+    options: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}", nullable=False)
     __table_args__ = (Index("ix_jobs_ws", "workspace_id", "created_at"),)
 
 
@@ -650,7 +662,12 @@ class Conversation(Base):
     history: Mapped[str] = mapped_column(String(64), server_default="", nullable=False)
     orig_l2: Mapped[str] = mapped_column(String(17), server_default="", nullable=False)
     resp_l2: Mapped[str] = mapped_column(String(17), server_default="", nullable=False)
+    # How many source records this row stands for. 1 for a Zeek connection; more for a row of an
+    # aggregated export (a Splunk stats or tstats count), which then also has last_ts.
+    record_count: Mapped[int] = mapped_column(BigInteger, server_default="1", nullable=False)
+    last_ts: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     __table_args__ = (
+        CheckConstraint("record_count >= 1", name="ck_conv_record_count"),
         Index("ix_conv_ws_ev_ts", "workspace_id", "evidence_id", "ts"),
         Index("ix_conv_ws_orig", "workspace_id", "orig_h"),
         Index("ix_conv_ws_resp", "workspace_id", "resp_h"),
@@ -684,6 +701,23 @@ class ProtocolEvent(Base):
         Index("ix_pev_ws_ev_proto", "workspace_id", "evidence_id", "protocol", "ts"),
         Index("ix_pev_ev_uid", "evidence_id", "uid"),
     )
+
+
+class ImportProfile(Base):
+    """A saved column mapping for flow CSV exports, reusable across files in a workspace."""
+
+    __tablename__ = "import_profiles"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    # Cartographer field name -> CSV column name.
+    mapping: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = _created()
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    __table_args__ = (UniqueConstraint("workspace_id", "name", name="uq_import_profile_name"),)
 
 
 # --- audit ----------------------------------------------------------------------------------
@@ -727,4 +761,5 @@ WORKSPACE_SCOPED_TABLES = (
     "service_observations",
     "conversations",
     "protocol_events",
+    "import_profiles",
 )

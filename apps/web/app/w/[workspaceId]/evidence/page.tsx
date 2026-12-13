@@ -3,13 +3,17 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { Fragment, useRef, useState, type FormEvent } from "react";
+import { FlowImport } from "@/components/FlowImport";
 import {
   api,
+  CSV_FORMATS,
   FORMAT_LABEL,
   formatBytes,
+  TRAFFIC_FORMATS,
   uploadEvidence,
   type Evidence,
   type ImportJob,
+  type ImportTemplate,
 } from "@/lib/api";
 import { useWorkspace } from "@/lib/workspace";
 
@@ -28,6 +32,71 @@ function JobStatus({ job }: { job: ImportJob | null }) {
   );
 }
 
+function Templates({ workspaceId }: { workspaceId: string }) {
+  const list = useQuery({
+    queryKey: ["import-templates", workspaceId],
+    queryFn: () => api<ImportTemplate[]>(`/workspaces/${workspaceId}/import-templates`),
+  });
+  const [copied, setCopied] = useState("");
+  return (
+    <details className="card" style={{ marginTop: 16 }}>
+      <summary><strong>Export templates for Splunk</strong></summary>
+      <p className="small muted">
+        Run one of these in your own Splunk with your own access, export the results as CSV and
+        upload the file here. Cartographer reads it with the matching profile. Adjust index
+        names, sourcetypes and time ranges for your environment. Cartographer never connects to
+        Splunk.
+      </p>
+      <div className="stack">
+        {list.data?.map((t) => (
+          <section key={t.id} className="stack small">
+            <div className="row">
+              <strong>{t.title}</strong>
+              <button
+                type="button"
+                onClick={() => void navigator.clipboard?.writeText(t.query).then(() => setCopied(t.id))}
+              >
+                {copied === t.id ? "Copied" : "Copy query"}
+              </button>
+            </div>
+            <span>{t.purpose}</span>
+            <pre className="mono small query">{t.query}</pre>
+            <span className="muted">{t.notes}</span>
+          </section>
+        ))}
+      </div>
+    </details>
+  );
+}
+
+function Lineage({ item, all, canEdit, base, onSaved }: {
+  item: Evidence;
+  all: Evidence[];
+  canEdit: boolean;
+  base: string;
+  onSaved: () => void;
+}) {
+  const [value, setValue] = useState(item.derived_from_id ?? "");
+  const [error, setError] = useState("");
+  const save = useMutation({
+    mutationFn: () => api<Evidence>(`${base}/${item.id}`, { method: "PATCH", body: { derived_from_id: value || null } }),
+    onSuccess: () => { setError(""); onSaved(); },
+    onError: (e) => setError(e.message),
+  });
+  const parent = all.find((e) => e.id === item.derived_from_id);
+  if (!canEdit) return <>{parent ? parent.filename : <span className="muted">not derived from other evidence</span>}</>;
+  return (
+    <span className="row">
+      <select value={value} onChange={(e) => setValue(e.target.value)} aria-label="Derived from">
+        <option value="">not derived from other evidence</option>
+        {all.filter((e) => e.id !== item.id).map((e) => <option key={e.id} value={e.id}>{e.filename}</option>)}
+      </select>
+      <button type="button" onClick={() => save.mutate()} disabled={save.isPending || value === (item.derived_from_id ?? "")}>Save</button>
+      {error && <span className="error">{error}</span>}
+    </span>
+  );
+}
+
 export default function EvidencePage() {
   const ws = useWorkspace();
   const qc = useQueryClient();
@@ -35,6 +104,8 @@ export default function EvidencePage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [open, setOpen] = useState<string | null>(null);
+  const [mapping, setMapping] = useState<string | null>(null);
+  const [derivedFrom, setDerivedFrom] = useState("");
   const [progress, setProgress] = useState<{ sent: number; total: number } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const list = useQuery({
@@ -56,12 +127,18 @@ export default function EvidencePage() {
         setProgress({ sent, total }),
       ),
     onSettled: () => setProgress(null),
-    onSuccess: (r) => {
+    onSuccess: async (r) => {
+      if (derivedFrom && !r.duplicate) {
+        await api(`${base}/${r.evidence.id}`, { method: "PATCH", body: { derived_from_id: derivedFrom } }).catch(
+          (e: Error) => setError(`Stored, but the lineage was not saved: ${e.message}`),
+        );
+      }
+      setDerivedFrom("");
       setNotice(
         r.duplicate
           ? `${r.evidence.filename} is already stored here (same SHA-256). Nothing was added.`
           : r.evidence.detected_format === "unknown"
-            ? `Stored ${r.evidence.filename}. Cartographer has no parser for this format yet, so it is kept as evidence only.`
+            ? `Stored ${r.evidence.filename}. Cartographer did not recognize the format, so it is kept as evidence only. If it is a CSV of connections, use Import as flows.`
             : r.queued
               ? `Stored ${r.evidence.filename} and queued it for parsing.`
               : `Stored ${r.evidence.filename}, but the job queue did not answer. Use Parse to try again.`,
@@ -108,7 +185,7 @@ export default function EvidencePage() {
       </p>
       {ws.canEdit && (
         <form className="card stack" style={{ maxWidth: 640 }} onSubmit={submit}>
-          <label className="field">File (Nmap XML, inventory CSV and packet captures are parsed; any other file is stored only)
+          <label className="field">File (Nmap XML, inventory CSV, packet captures, Zeek logs and flow CSV exports are parsed; any other file is stored only)
             <input ref={fileInput} type="file" name="file" required />
           </label>
           <label className="field">What it is<input name="description" maxLength={2000} placeholder="Perimeter scan of the plant network" /></label>
@@ -116,6 +193,12 @@ export default function EvidencePage() {
             <input name="source_description" maxLength={2000} placeholder="Run by the site team from the jump host, handed over on USB" />
           </label>
           <label className="field">Collected at (optional)<input name="collected_at" type="datetime-local" /></label>
+          <label className="field">Derived from (optional: set when this file was produced from evidence already here, so its records are not counted twice)
+            <select value={derivedFrom} onChange={(e) => setDerivedFrom(e.target.value)}>
+              <option value="">not derived from other evidence</option>
+              {list.data?.map((e) => <option key={e.id} value={e.id}>{e.filename}</option>)}
+            </select>
+          </label>
           <div className="row">
             <button className="primary" disabled={upload.isPending}>{upload.isPending ? "Uploading…" : "Upload"}</button>
             {progress && (
@@ -160,9 +243,15 @@ export default function EvidencePage() {
                 </td>
                 <td className="row">
                   <a href={`/api/v1${base}/${e.id}/content`} download>Download</a>
-                  {e.detected_format === "pcap" && e.latest_job?.status === "succeeded" && (
+                  {TRAFFIC_FORMATS.includes(e.latest_job?.parser ?? e.detected_format) && e.latest_job?.status === "succeeded" && (
                     <Link href={`/w/${ws.id}/traffic?evidence=${e.id}`}>Traffic</Link>
                   )}
+                  {ws.canEdit && CSV_FORMATS.includes(e.detected_format) &&
+                    (e.detected_format !== "unknown" || /\.(csv|txt)$/i.test(e.filename)) &&
+                    e.latest_job?.status !== "succeeded" &&
+                    e.latest_job?.status !== "running" && (
+                      <button onClick={() => setMapping(mapping === e.id ? null : e.id)}>Import as flows</button>
+                    )}
                   {ws.canEdit && e.detected_format !== "unknown" &&
                     (!e.latest_job || e.latest_job.status === "failed" || e.latest_job.status === "queued") && (
                       <button onClick={() => parse.mutate(e.id)} disabled={parse.isPending}>
@@ -171,6 +260,13 @@ export default function EvidencePage() {
                     )}
                 </td>
               </tr>
+              {mapping === e.id && (
+                <tr>
+                  <td colSpan={8}>
+                    <FlowImport workspaceId={ws.id} item={e} onDone={() => { setMapping(null); refresh(); }} />
+                  </td>
+                </tr>
+              )}
               {open === e.id && (
                 <tr>
                   <td colSpan={8}>
@@ -179,10 +275,13 @@ export default function EvidencePage() {
                       <dt>Bytes</dt><dd>{e.size_bytes.toLocaleString()}</dd>
                       <dt>Description</dt><dd>{e.description || <span className="muted">none</span>}</dd>
                       <dt>Source</dt><dd>{e.source_description || <span className="muted">not recorded</span>}</dd>
+                      <dt>Derived from</dt>
+                      <dd><Lineage item={e} all={list.data ?? []} canEdit={ws.canEdit} base={base} onSaved={refresh} /></dd>
                       <dt>Collected</dt><dd>{e.collected_at ? new Date(e.collected_at).toLocaleString() : <span className="muted">not recorded</span>}</dd>
                       {e.latest_job && (
                         <>
                           <dt>Parser</dt><dd>{e.latest_job.parser_version}</dd>
+                          {e.latest_job.options.profile_name && (<><dt>Mapping</dt><dd>{e.latest_job.options.profile_name}</dd></>)}
                           {e.latest_job.error && (<><dt>Error</dt><dd className="error">{e.latest_job.error}</dd></>)}
                           <dt>Results</dt>
                           <dd className="mono small">
@@ -204,6 +303,7 @@ export default function EvidencePage() {
           ))}
         </tbody>
       </table>
+      <Templates workspaceId={ws.id} />
     </main>
   );
 }

@@ -3,6 +3,20 @@
 ## Unreleased
 
 ### Added
+- M4 part 1, historical imports and correlation:
+  - Zeek log import: conn, dns, http, ssl, dhcp and smb logs in Zeek's TSV or JSON format, plain
+    or gzip, detected by content. Records go into the same sessions and events tables as
+    captures, and local hosts are proposed for review.
+  - Flow CSV import with mapping profiles. Built-in profiles read Splunk CIM Network_Traffic
+    fields, Zeek conn fields as Splunk keeps them, and common firewall column names. Analysts can
+    map any CSV's columns and save the mapping for the workspace. Aggregated rows (a `count`
+    column) are stored once with their count and time range.
+  - Library of Splunk export queries matched to the built-in profiles, with copy buttons.
+  - Evidence lineage: mark a file as derived from other evidence. Traffic counts leave out
+    records from derived evidence once its parent is imported, and say how many were left out.
+  - Time range filters on every Traffic view, the sources behind each count, and a comparison of
+    two time windows (pairs new in B, not seen in B, and changed).
+  - ADR 0005 on historical imports, lineage and window comparison.
 - M3 packet capture reconstruction:
   - Packet analyzer container running unmodified Zeek 9.0.2, with no database access, evidence
     mounted read-only, and time and memory limits. The worker sends it a hash and reads back

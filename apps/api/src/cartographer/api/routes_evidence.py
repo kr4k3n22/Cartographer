@@ -22,11 +22,12 @@ from cartographer.api.schemas import (
     ImportJobOut,
     ObservationReview,
     Page,
+    ParseRequest,
     ServiceObservationOut,
     UploadSessionOut,
     UploadStart,
 )
-from cartographer.core import audit, evidence, ingest, inventory, jobs
+from cartographer.core import audit, evidence, imports, ingest, inventory, jobs
 from cartographer.core.models import (
     Asset,
     Criticality,
@@ -109,17 +110,34 @@ def _evidence_out(db: Session, items: list[EvidenceItem]) -> list[EvidenceOut]:
     return out
 
 
-def _start_job(db: Session, access: WorkspaceAccess, item: EvidenceItem) -> ImportJob:
+def _start_job(
+    db: Session,
+    access: WorkspaceAccess,
+    item: EvidenceItem,
+    fmt: EvidenceFormat | None = None,
+    options: dict[str, Any] | None = None,
+) -> ImportJob:
+    fmt = fmt or item.detected_format
+    if fmt == EvidenceFormat.FLOW_CSV and options is None:
+        options = imports.default_flow_options(item)
     job = ImportJob(
         workspace_id=access.id,
         evidence_id=item.id,
-        parser=item.detected_format,
-        parser_version=ingest.parser_version(item.detected_format),
+        parser=fmt,
+        parser_version=ingest.parser_version(fmt),
         created_by=access.actor.id,
+        options=options or {},
     )
     db.add(job)
     db.flush()
-    _log(db, access, "import.queued", "import_job", job.id, new={"evidence_id": str(item.id)})
+    _log(
+        db,
+        access,
+        "import.queued",
+        "import_job",
+        job.id,
+        new={"evidence_id": str(item.id), "parser": fmt.value, "options": job.options},
+    )
     return job
 
 
@@ -385,6 +403,11 @@ def update_evidence(
     item = _get_evidence(db, access.id, evidence_id)
     prior = audit.snapshot(item)
     changes = body.model_dump(exclude_unset=True)
+    if changes.get("derived_from_id") is not None:
+        try:
+            imports.check_parent(db, item, changes["derived_from_id"])
+        except imports.ImportChoiceError as exc:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     if changes.get("investigation_id") is not None:
         inv = db.get(Investigation, changes["investigation_id"])
         if inv is None or inv.workspace_id != access.id:
@@ -431,21 +454,47 @@ def list_jobs(evidence_id: uuid.UUID, access: CanRead, db: Db) -> list[ImportJob
 
 
 @router.post("/workspaces/{workspace_id}/evidence/{evidence_id}/parse", response_model=ImportJobOut)
-def parse_evidence(evidence_id: uuid.UUID, access: CanEdit, db: Db) -> ImportJob:
+def parse_evidence(
+    evidence_id: uuid.UUID, access: CanEdit, db: Db, body: ParseRequest | None = None
+) -> ImportJob:
     """Queue parsing, or retry after a failure. A succeeded import is not repeated, so the same
-    evidence never produces duplicate observations. A job still waiting is resubmitted."""
+    evidence never produces duplicate observations. A job still waiting is resubmitted.
+
+    A CSV can be imported as flows with a chosen mapping profile (`format: flow_csv`,
+    `profile`), including one Cartographer did not recognize on upload."""
     item = _get_evidence(db, access.id, evidence_id)
-    if item.detected_format == EvidenceFormat.UNKNOWN:
+    body = body or ParseRequest()
+    fmt = body.format or item.detected_format
+    if fmt != item.detected_format and not (
+        fmt == EvidenceFormat.FLOW_CSV and item.detected_format in imports.CSV_LIKE
+    ):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "Only a CSV file can be imported with a different format.",
+        )
+    if fmt == EvidenceFormat.UNKNOWN:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, "No parser for this file's format yet."
         )
+    options = None
+    if fmt == EvidenceFormat.FLOW_CSV and (body.profile or body.format):
+        try:
+            options = imports.flow_options(db, access.id, item, body.profile)
+        except imports.ImportChoiceError as exc:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     job = ingest.latest_jobs(db, [item.id]).get(item.id)
     if job is not None and job.status == JobStatus.SUCCEEDED:
         raise HTTPException(status.HTTP_409_CONFLICT, "This evidence was already imported.")
     if job is not None and job.status == JobStatus.RUNNING:
         raise HTTPException(status.HTTP_409_CONFLICT, "This evidence is being imported now.")
+    if job is not None and job.status == JobStatus.QUEUED and options is not None:
+        # A waiting job is replaced when the analyst chooses a different mapping.
+        job.status = JobStatus.FAILED
+        job.error = "Replaced by a new import request."
+        job.finished_at = datetime.now(UTC)
+        job = None
     if job is None or job.status == JobStatus.FAILED:
-        job = _start_job(db, access, item)
+        job = _start_job(db, access, item, fmt, options)
         db.commit()
     jobs.enqueue_ingest(job.id, job.created_by)
     return job

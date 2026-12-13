@@ -23,14 +23,19 @@ from cartographer.core.models import (
 from cartographer.core.parsers import (
     ParseError,
     ParseResult,
+    flow_csv,
     inventory_csv,
     nmap_xml,
     zeek_capture,
+    zeek_log,
 )
 
 PARSERS: dict[EvidenceFormat, tuple[str, Callable[[Path], ParseResult] | None, SourceKind]] = {
-    # Captures are read through the packet analyzer service, not a file parser.
+    # Traffic sources are stored as conversations and events by zeek_capture.ingest; captures
+    # are read through the packet analyzer service, logs and CSV exports from the file.
     EvidenceFormat.PCAP: (zeek_capture.VERSION, None, SourceKind.OBSERVATION),
+    EvidenceFormat.ZEEK_LOG: (zeek_log.VERSION, None, SourceKind.OBSERVATION),
+    EvidenceFormat.FLOW_CSV: (flow_csv.VERSION, None, SourceKind.OBSERVATION),
     EvidenceFormat.NMAP_XML: (nmap_xml.VERSION, nmap_xml.parse, SourceKind.OBSERVATION),
     EvidenceFormat.INVENTORY_CSV: (
         inventory_csv.VERSION,
@@ -77,10 +82,23 @@ def run_job(db: Session, job_id: uuid.UUID) -> ImportJob:
     try:
         if not evidence.verify(item.sha256):
             raise ParseError("Stored file no longer matches its recorded SHA-256.")
-        if parse is None:
+        if job.parser == EvidenceFormat.PCAP:
             job.stats = {"stage": "Zeek is reconstructing sessions"}
             db.commit()
             result = zeek_capture.ingest(db, job, item)
+        elif job.parser == EvidenceFormat.ZEEK_LOG:
+            path = evidence.path_for(item.sha256)
+            result = zeek_capture.ingest(db, job, item, zeek_log.records(path, item.filename))
+        elif job.parser == EvidenceFormat.FLOW_CSV:
+            mapping = job.options.get("mapping")
+            if not isinstance(mapping, dict):
+                raise ParseError("No column mapping was chosen for this CSV.")
+            source = flow_csv.records(
+                evidence.path_for(item.sha256), mapping, str(job.options.get("profile_name", ""))
+            )
+            result = zeek_capture.ingest(db, job, item, source)
+        elif parse is None:
+            raise ParseError("No parser for this format.")
         else:
             result = parse(evidence.path_for(item.sha256))
     except ParseError as exc:

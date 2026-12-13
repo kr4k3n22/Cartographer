@@ -458,6 +458,7 @@ class ImportJobOut(Model):
     evidence_id: uuid.UUID
     parser: EvidenceFormat
     parser_version: str
+    options: dict[str, Any] = {}
     status: JobStatus
     stats: dict[str, Any]
     warnings: list[str]
@@ -477,6 +478,7 @@ class EvidenceOut(Model):
     source_description: str
     collected_at: datetime | None
     investigation_id: uuid.UUID | None
+    derived_from_id: uuid.UUID | None = None
     uploaded_at: datetime
     uploaded_by: uuid.UUID
     uploaded_by_name: str = ""
@@ -495,6 +497,15 @@ class EvidenceUpdate(Model):
     source_description: Text | None = None
     collected_at: datetime | None = None
     investigation_id: uuid.UUID | None = None
+    derived_from_id: uuid.UUID | None = None
+
+
+class ParseRequest(Model):
+    """Optional choices when queuing an import. `profile` is a built-in profile id or the id
+    of a saved workspace profile, and applies to flow CSV imports."""
+
+    format: EvidenceFormat | None = None
+    profile: Annotated[str, StringConstraints(max_length=64)] | None = None
 
 
 class ServiceObservationOut(Model):
@@ -592,6 +603,8 @@ class ConversationOut(Model):
     history: str
     orig_l2: str
     resp_l2: str
+    record_count: int = 1
+    last_ts: datetime | None = None
 
 
 class ProtocolEventOut(Model):
@@ -613,6 +626,7 @@ class PacketReference(Model):
     evidence_id: uuid.UUID
     filename: str
     sha256: str
+    is_capture: bool = True
     bpf_filter: str
     display_filter: str
     start: datetime
@@ -654,11 +668,117 @@ class TrafficHost(Model):
     asset_name: str = ""
 
 
+class TrafficSource(Model):
+    """One evidence item that contributed records to a traffic view."""
+
+    evidence_id: uuid.UUID
+    filename: str
+    format: EvidenceFormat
+    records: int
+    rows: int
+    first_seen: datetime | None
+    last_seen: datetime | None
+    derived_from_id: uuid.UUID | None = None
+
+
 class TrafficSummary(Model):
+    """Counts over the selected sources and time range. `conversations` counts source records
+    (an aggregated export row counts as many records as it stands for); `rows` counts stored
+    rows. Records from evidence derived from other imported evidence are left out unless that
+    evidence is selected, and `excluded_records` says how many were left out."""
+
     conversations: int
+    rows: int
     hosts: int
     bytes: int
     first_seen: datetime | None
     last_seen: datetime | None
     by_proto: dict[str, int]
     events_by_protocol: dict[str, int]
+    excluded_records: int = 0
+    sources: list[TrafficSource] = []
+
+
+class WindowSummary(Model):
+    start: datetime
+    end: datetime
+    records: int
+    pairs: int
+    bytes: int
+    sources: list[TrafficSource]
+
+
+class PairChange(Model):
+    orig_h: str
+    resp_h: str
+    proto: str
+    resp_p: int
+    service: str
+    a_records: int
+    b_records: int
+    a_bytes: int
+    b_bytes: int
+    a_first: datetime | None
+    a_last: datetime | None
+    b_first: datetime | None
+    b_last: datetime | None
+
+
+class PairList(Model):
+    total: int
+    items: list[PairChange]
+
+
+class TrafficComparison(Model):
+    """Pairs (originator, responder, protocol, responder port) in two time windows. A pair not
+    seen in one window was not observed by the sources covering it; that is not proof the
+    communication stopped or had not started. Compare the sources of each window first."""
+
+    a: WindowSummary
+    b: WindowSummary
+    new_in_b: PairList
+    not_seen_in_b: PairList
+    changed: PairList
+    unchanged: int
+    truncated: bool
+
+
+# --- historical imports ---------------------------------------------------------------------
+
+ColumnName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+
+
+class ImportProfileOut(Model):
+    """A column mapping for flow CSV exports. Built-in profiles have a text id and list several
+    candidate column names per field; saved profiles have a UUID and one column per field."""
+
+    id: str
+    name: str
+    description: str
+    builtin: bool
+    mapping: dict[str, list[str]]
+
+
+class ImportProfileCreate(Model):
+    name: Name
+    description: Text = ""
+    mapping: dict[Annotated[str, StringConstraints(max_length=32)], ColumnName] = Field(
+        max_length=32
+    )
+
+
+class ImportTemplate(Model):
+    id: str
+    title: str
+    source: str
+    purpose: str
+    query: str
+    profile: str
+    notes: str
+
+
+class CsvColumns(Model):
+    columns: list[str]
+    detected_profile: str | None
+    fields: dict[str, str]
+    required: list[str]

@@ -1,4 +1,4 @@
-# Deployment (M3)
+# Deployment (M4)
 
 ## Prerequisites
 
@@ -68,8 +68,10 @@ evidence records point at files by hash.
   in 4 MiB chunks; API clients can send files up to 8 MiB in one request, larger ones in chunks
   (see ADR 0003).
 - Uploads need free space on the evidence volume for the file plus one in-progress copy.
-- Nmap XML (`-oX`), inventory CSV and packet captures (pcap, pcapng) are parsed. Other files are
-  stored and listed but not parsed.
+- Nmap XML (`-oX`), inventory CSV, packet captures (pcap, pcapng), Zeek logs (TSV or JSON,
+  plain or gzip) and flow CSV exports are parsed. Other files are stored and listed but not
+  parsed. A CSV that no built-in profile recognizes can be imported as flows with a column
+  mapping from the Evidence tab.
 
 ## Packet captures
 
