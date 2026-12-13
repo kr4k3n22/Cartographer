@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     evidence_dir: str = "/var/lib/cartographer/evidence"
     # Largest single upload accepted, in bytes (default 1 GiB).
     max_upload_bytes: int = Field(default=1024**3, gt=0)
+    # Largest batch a live ingest source may send in one request (the web proxy cuts at 10 MB).
+    ingest_max_batch_bytes: int = Field(default=8 * 1024**2, gt=0, le=9 * 1024**2)
     # Packet analyzer (Zeek) service, started with the Compose profile "packets".
     packets_url: str = "http://cartographer-packets:8100"
     # Seconds the worker waits for the analyzer to finish one capture.

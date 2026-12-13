@@ -1,4 +1,4 @@
-# Deployment (M4)
+# Deployment (M4 and live ingestion)
 
 ## Prerequisites
 
@@ -69,7 +69,7 @@ evidence records point at files by hash.
   (see ADR 0003).
 - Uploads need free space on the evidence volume for the file plus one in-progress copy.
 - Nmap XML (`-oX`), inventory CSV, packet captures (pcap, pcapng), Zeek logs (TSV or JSON,
-  plain or gzip) and flow CSV exports are parsed. Other files are stored and listed but not
+  plain or gzip), Sysmon event exports (JSON or NDJSON) and flow CSV exports are parsed. Other files are stored and listed but not
   parsed. A CSV that no built-in profile recognizes can be imported as flows with a column
   mapping from the Evidence tab.
 
@@ -84,6 +84,30 @@ evidence records point at files by hash.
 - If an import fails with "packet analyzer (cartographer-packets) is not reachable", run
   `docker compose ps cartographer-packets` and `docker compose logs cartographer-packets`, then
   use Retry on the Evidence tab.
+
+## Live sources (Zeek and Sysmon forwarders)
+
+- A workspace administrator adds a source on the Live sources tab, picks Zeek logs or Sysmon
+  events, and copies the token shown once. The page also shows a ready-made Vector config for
+  Zeek and a Fluent Bit config for Sysmon with the token filled in.
+- Forwarders send `POST /api/v1/ingest` to the web origin with `Authorization: Bearer <token>`.
+  The body is newline-delimited JSON or a JSON array, optionally gzip with
+  `Content-Encoding: gzip`, at most 8 MiB per batch (`CARTOGRAPHER_INGEST_MAX_BATCH_BYTES`).
+  Responses: 202 accepted (or a duplicate of an earlier batch), 401 bad or revoked token, 411 no
+  `Content-Length`, 413 too large, 415 unknown encoding, 422 empty or not gzip.
+- Zeek must write JSON logs (`redef LogAscii::use_json = T;`). conn, dns, http, ssl, dhcp, smb,
+  kerberos, dce_rpc, rdp and ssh records are read. Records wrapped in a `message` field, as
+  Vector and Fluent Bit send them, are unwrapped.
+- Sysmon events are read from Winlogbeat, Fluent Bit `winevtlog`, NXLog JSON or Windows event JSON.
+  Winlogbeat users can send through Logstash with an `http` output (`format => "json_batch"`).
+  Events 1, 3, 10, 11, 13 and 22 are kept; others are counted and skipped. A batch with nothing
+  this parser reads finishes with a warning, not a failure.
+- Each batch becomes an evidence file and an import job. Batches are listed per source on the
+  Live sources tab and left out of the Evidence tab list. Back up `evidence-data` with the
+  database as for uploads; at a steady rate, plan for the evidence volume to grow by the
+  compressed size of what forwarders send.
+- Use a TLS reverse proxy in front of the web container before forwarders send over the network,
+  since the token travels with every batch.
 
 ## Entity resolution
 

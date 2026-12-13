@@ -119,7 +119,7 @@ def login(body: LoginRequest, request: Request, response: Response, db: Db) -> M
             "Too many failed sign-in attempts. Try again later.",
         )
     ok = verify_password(user.password_hash if user else None, body.password)
-    if user is None or not ok or not user.is_active:
+    if user is None or not ok or not user.is_active or user.is_service:
         if user is not None:
             user.failed_logins += 1
             if user.failed_logins >= MAX_FAILED_LOGINS:

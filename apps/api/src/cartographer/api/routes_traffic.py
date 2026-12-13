@@ -22,6 +22,7 @@ from cartographer.api.schemas import (
     Communication,
     ConversationDetail,
     ConversationOut,
+    EndpointEventOut,
     PacketReference,
     Page,
     PairChange,
@@ -37,9 +38,11 @@ from cartographer.core.models import (
     Asset,
     AssetIdentifier,
     Conversation,
+    EndpointEvent,
     EvidenceFormat,
     EvidenceItem,
     IdentifierKind,
+    IngestSource,
     ProtocolEvent,
 )
 from cartographer.core.parsers.zeek_capture import ANSWERED
@@ -85,6 +88,8 @@ class Scope:
     start: datetime | None = None
     end: datetime | None = None
     include_derived: bool = False
+    # All batches received from one live source.
+    ingest_source_id: uuid.UUID | None = None
 
 
 def scope_params(
@@ -92,11 +97,16 @@ def scope_params(
     start: datetime | None = None,
     end: datetime | None = None,
     include_derived: bool = False,
+    ingest_source_id: uuid.UUID | None = None,
 ) -> Scope:
     start, end = _utc(start), _utc(end)
     if start is not None and end is not None and start >= end:
         raise _unprocessable("start must be before end.")
-    return Scope(evidence_id, start, end, include_derived)
+    return Scope(evidence_id, start, end, include_derived, ingest_source_id)
+
+
+def _live_batches(source_id: uuid.UUID) -> Select[uuid.UUID]:
+    return select(EvidenceItem.id).where(EvidenceItem.ingest_source_id == source_id)
 
 
 ScopeDep = Annotated[Scope, Depends(scope_params)]
@@ -128,6 +138,8 @@ def _conversations(
     derived_only: bool = False,
 ) -> Select[Conversation]:
     query = select(Conversation).where(Conversation.workspace_id == workspace_id)
+    if scope.ingest_source_id is not None:
+        query = query.where(Conversation.evidence_id.in_(_live_batches(scope.ingest_source_id)))
     if scope.evidence_id is not None:
         query = query.where(Conversation.evidence_id == scope.evidence_id)
     elif derived_only:
@@ -149,6 +161,8 @@ def _conversations(
 
 def _events(workspace_id: uuid.UUID, scope: Scope) -> Select[ProtocolEvent]:
     query = select(ProtocolEvent).where(ProtocolEvent.workspace_id == workspace_id)
+    if scope.ingest_source_id is not None:
+        query = query.where(ProtocolEvent.evidence_id.in_(_live_batches(scope.ingest_source_id)))
     if scope.evidence_id is not None:
         query = query.where(ProtocolEvent.evidence_id == scope.evidence_id)
     elif not scope.include_derived:
@@ -187,9 +201,33 @@ def _sources(db: Session, base: Any) -> list[TrafficSource]:
         for e in db.scalars(select(EvidenceItem).where(EvidenceItem.id.in_([r[0] for r in rows])))
     }
     out = []
+    # Batches from one live source are listed as one source, not one entry per batch.
+    live: dict[uuid.UUID, TrafficSource] = {}
     for ev_id, records, count, first, last in rows:
         item = items.get(ev_id)
         if item is None:
+            continue
+        if item.ingest_source_id is not None:
+            agg = live.get(item.ingest_source_id)
+            if agg is None:
+                agg = live[item.ingest_source_id] = TrafficSource(
+                    evidence_id=None,
+                    ingest_source_id=item.ingest_source_id,
+                    filename="",
+                    format=item.detected_format,
+                    records=0,
+                    rows=0,
+                    first_seen=first,
+                    last_seen=last,
+                    batches=0,
+                )
+            agg.records += int(records)
+            agg.rows += count
+            agg.batches += 1
+            if first is not None:
+                agg.first_seen = min(agg.first_seen or first, first)
+            if last is not None:
+                agg.last_seen = max(agg.last_seen or last, last)
             continue
         out.append(
             TrafficSource(
@@ -203,6 +241,15 @@ def _sources(db: Session, base: Any) -> list[TrafficSource]:
                 derived_from_id=item.derived_from_id,
             )
         )
+    if live:
+        names = dict(
+            db.execute(
+                select(IngestSource.id, IngestSource.name).where(IngestSource.id.in_(live))
+            ).all()
+        )
+        for source_id, agg in live.items():
+            agg.filename = f"{names.get(source_id, 'live source')} (live)"
+            out.append(agg)
     return sorted(out, key=lambda s: s.first_seen or datetime.min.replace(tzinfo=UTC))
 
 
@@ -419,11 +466,12 @@ def compare(
     evidence_id: uuid.UUID | None = None,
     host: Host = None,
     include_derived: bool = False,
+    ingest_source_id: uuid.UUID | None = None,
     limit: Limit = 200,
 ) -> TrafficComparison:
     """Compare communicating pairs between window A and window B: pairs seen only in B, pairs
     seen only in A, and pairs whose records or bytes at least doubled or halved."""
-    a = scope_params(evidence_id, a_start, a_end, include_derived)
+    a = scope_params(evidence_id, a_start, a_end, include_derived, ingest_source_id)
     b = replace(a, start=_utc(b_start), end=_utc(b_end))
     if b.start is not None and b.end is not None and b.start >= b.end:
         raise _unprocessable("b_start must be before b_end.")
@@ -579,7 +627,9 @@ def list_events(
     access: CanRead,
     db: Db,
     scope: ScopeDep,
-    protocol: Annotated[str | None, Query(pattern="^(dns|http|tls|dhcp|smb)$")] = None,
+    protocol: Annotated[
+        str | None, Query(pattern="^(dns|http|tls|dhcp|smb|kerberos|dce_rpc|rdp|ssh)$")
+    ] = None,
     host: Host = None,
     q: Annotated[str | None, Query(max_length=200)] = None,
     offset: Annotated[int, Query(ge=0)] = 0,
@@ -599,6 +649,73 @@ def list_events(
     )
     return Page(
         items=[ProtocolEventOut.model_validate(r) for r in rows],
+        total=total,
+        offset=offset,
+        limit=limit,
+    )
+
+
+@router.get(
+    "/workspaces/{workspace_id}/traffic/endpoint-events", response_model=Page[EndpointEventOut]
+)
+def list_endpoint_events(
+    access: CanRead,
+    db: Db,
+    scope: ScopeDep,
+    kind: Annotated[
+        str | None,
+        Query(
+            pattern="^(process_create|network_connect|process_access|file_create|registry_set"
+            "|dns_query)$"
+        ),
+    ] = None,
+    computer: Annotated[str | None, Query(max_length=253)] = None,
+    host: Host = None,
+    process_guid: Annotated[str | None, Query(max_length=64)] = None,
+    q: Annotated[str | None, Query(max_length=200)] = None,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+) -> Page[EndpointEventOut]:
+    """Sysmon events: process starts, connections with their process, process access, and
+    credential file and registry writes. Command lines are shown as text, never run."""
+    query = select(EndpointEvent).where(EndpointEvent.workspace_id == access.id)
+    if scope.ingest_source_id is not None:
+        query = query.where(EndpointEvent.evidence_id.in_(_live_batches(scope.ingest_source_id)))
+    if scope.evidence_id is not None:
+        query = query.where(EndpointEvent.evidence_id == scope.evidence_id)
+    if scope.start is not None:
+        query = query.where(EndpointEvent.ts >= scope.start)
+    if scope.end is not None:
+        query = query.where(EndpointEvent.ts < scope.end)
+    if kind is not None:
+        query = query.where(EndpointEvent.kind == kind)
+    if computer:
+        query = query.where(EndpointEvent.computer == computer.strip().lower())
+    if process_guid:
+        query = query.where(
+            or_(
+                EndpointEvent.process_guid == process_guid,
+                EndpointEvent.parent_process_guid == process_guid,
+            )
+        )
+    ip = _host(host)
+    if ip is not None:
+        query = query.where(or_(EndpointEvent.orig_h == ip, EndpointEvent.resp_h == ip))
+    if q:
+        query = query.where(
+            or_(
+                EndpointEvent.image.icontains(q, autoescape=True),
+                EndpointEvent.command_line.icontains(q, autoescape=True),
+                EndpointEvent.target.icontains(q, autoescape=True),
+                EndpointEvent.user_name.icontains(q, autoescape=True),
+            )
+        )
+    total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
+    rows = db.scalars(
+        query.order_by(EndpointEvent.ts, EndpointEvent.id).offset(offset).limit(limit)
+    )
+    return Page(
+        items=[EndpointEventOut.model_validate(r) for r in rows],
         total=total,
         offset=offset,
         limit=limit,

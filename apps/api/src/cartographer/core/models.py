@@ -148,6 +148,9 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(Text, nullable=False)
     is_system_admin: Mapped[bool] = mapped_column(server_default=text("false"), nullable=False)
     is_active: Mapped[bool] = mapped_column(server_default=text("true"), nullable=False)
+    # A service account behind a live ingest source. It cannot sign in; it exists so batches
+    # are stored, parsed and audited under their own identity with row-level security.
+    is_service: Mapped[bool] = mapped_column(server_default=text("false"), nullable=False)
     failed_logins: Mapped[int] = mapped_column(Integer, server_default=text("0"), nullable=False)
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = _created()
@@ -440,6 +443,7 @@ class EvidenceFormat(enum.StrEnum):
     PCAP = "pcap"
     ZEEK_LOG = "zeek_log"
     FLOW_CSV = "flow_csv"
+    SYSMON = "sysmon"
     UNKNOWN = "unknown"
 
 
@@ -489,8 +493,13 @@ class EvidenceItem(Base):
     derived_from_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("evidence_items.id", ondelete="SET NULL")
     )
+    # Set when the item is a batch received from a live ingest source rather than an upload.
+    ingest_source_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("ingest_sources.id", ondelete="SET NULL")
+    )
     __table_args__ = (
         CheckConstraint("sha256 ~ '^[0-9a-f]{64}$'", name="ck_evidence_sha256"),
+        Index("ix_evidence_ingest_source", "ingest_source_id", "uploaded_at"),
         CheckConstraint("derived_from_id <> id", name="ck_evidence_not_own_parent"),
         Index("ix_evidence_ws", "workspace_id", "uploaded_at"),
         Index("ix_evidence_ws_sha", "workspace_id", "sha256"),
@@ -703,6 +712,54 @@ class ProtocolEvent(Base):
     )
 
 
+class EndpointEvent(Base):
+    """One event from an endpoint sensor (Sysmon): a process start, a network connection with
+    the process that made it, a process opening another, a credential file or registry write.
+
+    ``process_guid`` and ``parent_process_guid`` are Sysmon's own ids, so a connection can be
+    joined to the process creation that started it and to that process's parent.
+    """
+
+    __tablename__ = "endpoint_events"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    evidence_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("evidence_items.id", ondelete="CASCADE"), nullable=False
+    )
+    job_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("import_jobs.id", ondelete="CASCADE"), nullable=False
+    )
+    ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    computer: Mapped[str] = mapped_column(String(253), server_default="", nullable=False)
+    event_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    kind: Mapped[str] = mapped_column(String(32), nullable=False)
+    process_guid: Mapped[str] = mapped_column(String(64), server_default="", nullable=False)
+    parent_process_guid: Mapped[str] = mapped_column(String(64), server_default="", nullable=False)
+    image: Mapped[str] = mapped_column(String(500), server_default="", nullable=False)
+    command_line: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    parent_image: Mapped[str] = mapped_column(String(500), server_default="", nullable=False)
+    parent_command_line: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    user_name: Mapped[str] = mapped_column(String(200), server_default="", nullable=False)
+    # Process access: the process opened. File and registry events: the path or key written.
+    target: Mapped[str] = mapped_column(String(1000), server_default="", nullable=False)
+    granted_access: Mapped[str] = mapped_column(String(32), server_default="", nullable=False)
+    hashes: Mapped[str] = mapped_column(String(500), server_default="", nullable=False)
+    orig_h: Mapped[str] = mapped_column(String(45), server_default="", nullable=False)
+    orig_p: Mapped[int | None] = mapped_column(Integer)
+    resp_h: Mapped[str] = mapped_column(String(45), server_default="", nullable=False)
+    resp_p: Mapped[int | None] = mapped_column(Integer)
+    proto: Mapped[str] = mapped_column(String(8), server_default="", nullable=False)
+    extra: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}", nullable=False)
+    __table_args__ = (
+        Index("ix_endpoint_ws_ts", "workspace_id", "ts"),
+        Index("ix_endpoint_ws_kind_ts", "workspace_id", "kind", "ts"),
+        Index("ix_endpoint_ws_guid", "workspace_id", "process_guid"),
+        Index("ix_endpoint_ev", "evidence_id"),
+    )
+
+
 class ImportProfile(Base):
     """A saved column mapping for flow CSV exports, reusable across files in a workspace."""
 
@@ -718,6 +775,46 @@ class ImportProfile(Base):
     created_at: Mapped[datetime] = _created()
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
     __table_args__ = (UniqueConstraint("workspace_id", "name", name="uq_import_profile_name"),)
+
+
+# --- live ingest -----------------------------------------------------------------------------
+
+
+class IngestKind(enum.StrEnum):
+    ZEEK = "zeek"
+    SYSMON = "sysmon"
+
+
+class IngestSource(Base):
+    """A forwarder allowed to push records into one workspace with its own token.
+
+    Each batch it sends is stored as an evidence item and parsed by the worker as the source's
+    service account. Only a hash of the token is kept.
+    """
+
+    __tablename__ = "ingest_sources"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    kind: Mapped[IngestKind] = mapped_column(_enum(IngestKind, "ingest_kind"), nullable=False)
+    description: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    token_prefix: Mapped[str] = mapped_column(String(16), nullable=False)
+    service_user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime] = _created()
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    batches: Mapped[int] = mapped_column(BigInteger, server_default=text("0"), nullable=False)
+    bytes_received: Mapped[int] = mapped_column(
+        BigInteger, server_default=text("0"), nullable=False
+    )
+    __table_args__ = (
+        UniqueConstraint("token_hash", name="uq_ingest_token"),
+        UniqueConstraint("workspace_id", "name", name="uq_ingest_source_name"),
+    )
 
 
 # --- entity resolution (M4) ----------------------------------------------------------------
@@ -831,4 +928,6 @@ WORKSPACE_SCOPED_TABLES = (
     "import_profiles",
     "resolution_actions",
     "resolution_decisions",
+    "ingest_sources",
+    "endpoint_events",
 )

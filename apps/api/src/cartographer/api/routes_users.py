@@ -58,6 +58,11 @@ def update_user(user_id: uuid.UUID, body: UserUpdate, actor: SystemAdmin, db: Db
     user = db.get(User, user_id)
     if user is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "User not found.")
+    if user.is_service:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "This account belongs to a live source. Manage it on the Live sources page.",
+        )
     if user.id == actor.id and (body.is_active is False or body.is_system_admin is False):
         raise HTTPException(
             status.HTTP_409_CONFLICT, "You cannot deactivate or demote your own account."
@@ -87,6 +92,10 @@ def reset_password(user_id: uuid.UUID, body: PasswordReset, actor: SystemAdmin, 
     user = db.get(User, user_id)
     if user is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "User not found.")
+    if user.is_service:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Service accounts for live sources cannot have a password."
+        )
     if problem := password_problem(body.new_password, user.username):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, problem)
     user.password_hash = hash_password(body.new_password)
@@ -116,4 +125,6 @@ def directory(actor: CurrentActor, db: Db) -> list[User]:
     )
     if not actor.user.is_system_admin and not is_ws_admin:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Workspace administrator role required.")
-    return list(db.scalars(select(User).where(User.is_active).order_by(User.username)))
+    return list(
+        db.scalars(select(User).where(User.is_active, ~User.is_service).order_by(User.username))
+    )

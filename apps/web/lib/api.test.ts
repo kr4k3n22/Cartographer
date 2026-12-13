@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  baseName,
   CONN_STATE,
+  endpointSummary,
+  forwarderExamples,
   FORMAT_LABEL,
   formatBytes,
   movedSummary,
@@ -8,6 +11,7 @@ import {
   resolveProfile,
   serviceText,
   utcFromInput,
+  type EndpointEvent,
   type ImportProfile,
   type ServiceObservation,
 } from "./api";
@@ -97,5 +101,78 @@ describe("resolution summaries", () => {
     expect(notRestoredText({ identifiers: ["a", "b"], map_nodes: ["c"] })).toBe(
       "Left in place because later changes touched them: 2 identifiers, 1 map position.",
     );
+  });
+});
+
+const ev = (over: Partial<EndpointEvent>): EndpointEvent => ({
+  id: "e",
+  evidence_id: "v",
+  ts: "2026-12-13T00:00:00Z",
+  computer: "ws-07",
+  event_id: 3,
+  kind: "network_connect",
+  process_guid: "",
+  parent_process_guid: "",
+  image: "C:\\Windows\\System32\\certutil.exe",
+  command_line: "",
+  parent_image: "",
+  parent_command_line: "",
+  user_name: "",
+  target: "",
+  granted_access: "",
+  hashes: "",
+  orig_h: "10.0.0.7",
+  orig_p: 50000,
+  resp_h: "203.0.113.9",
+  resp_p: 443,
+  proto: "tcp",
+  extra: {},
+  ...over,
+});
+
+describe("endpoint events", () => {
+  it("takes the file name from Windows and POSIX paths", () => {
+    expect(baseName("C:\\Windows\\System32\\lsass.exe")).toBe("lsass.exe");
+    expect(baseName("/usr/bin/ssh")).toBe("ssh");
+    expect(baseName("cmd.exe")).toBe("cmd.exe");
+  });
+
+  it("describes connections from the logging host's side", () => {
+    expect(endpointSummary(ev({ extra: { initiated: true, destination_hostname: "cdn.example" } }))).toBe(
+      "connected to 203.0.113.9:443/tcp (cdn.example)",
+    );
+    expect(endpointSummary(ev({ extra: { initiated: false } }))).toBe("accepted from 10.0.0.7:50000/tcp");
+  });
+
+  it("describes process access, DNS and registry events", () => {
+    expect(
+      endpointSummary(ev({ kind: "process_access", target: "C:\\Windows\\System32\\lsass.exe", granted_access: "0x1010" })),
+    ).toBe("opened lsass.exe with access 0x1010");
+    expect(endpointSummary(ev({ kind: "dns_query", target: "example.test", extra: { answers: ["192.0.2.1"] } }))).toBe(
+      "looked up example.test: 192.0.2.1",
+    );
+    expect(endpointSummary(ev({ kind: "registry_set", target: "HKLM\\X", extra: { details: "1" } }))).toBe(
+      "set HKLM\\X to 1",
+    );
+  });
+});
+
+describe("forwarder examples", () => {
+  it("puts the URL and token into the Vector config for Zeek", () => {
+    const [vector, curl] = forwarderExamples("zeek", "https://carto.example", "cgi_abc");
+    expect(vector?.text).toContain('uri = "https://carto.example/api/v1/ingest"');
+    expect(vector?.text).toContain('auth.token = "cgi_abc"');
+    expect(curl?.text).toContain("Authorization: Bearer cgi_abc");
+  });
+
+  it("splits host and port for Fluent Bit and only turns on TLS for https", () => {
+    const [fb] = forwarderExamples("sysmon", "http://10.0.0.5:8080", "cgi_abc");
+    expect(fb?.text).toContain("Host        10.0.0.5");
+    expect(fb?.text).toContain("Port        8080");
+    expect(fb?.text).toContain("tls         Off");
+    expect(fb?.text).not.toContain("tls.verify");
+    const [secure] = forwarderExamples("sysmon", "https://carto.example", "cgi_abc");
+    expect(secure?.text).toContain("Port        443");
+    expect(secure?.text).toContain("tls.verify  On");
   });
 });

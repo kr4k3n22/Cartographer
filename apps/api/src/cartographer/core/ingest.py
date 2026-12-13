@@ -26,6 +26,7 @@ from cartographer.core.parsers import (
     flow_csv,
     inventory_csv,
     nmap_xml,
+    sysmon,
     zeek_capture,
     zeek_log,
 )
@@ -36,6 +37,7 @@ PARSERS: dict[EvidenceFormat, tuple[str, Callable[[Path], ParseResult] | None, S
     EvidenceFormat.PCAP: (zeek_capture.VERSION, None, SourceKind.OBSERVATION),
     EvidenceFormat.ZEEK_LOG: (zeek_log.VERSION, None, SourceKind.OBSERVATION),
     EvidenceFormat.FLOW_CSV: (flow_csv.VERSION, None, SourceKind.OBSERVATION),
+    EvidenceFormat.SYSMON: (sysmon.VERSION, None, SourceKind.OBSERVATION),
     EvidenceFormat.NMAP_XML: (nmap_xml.VERSION, nmap_xml.parse, SourceKind.OBSERVATION),
     EvidenceFormat.INVENTORY_CSV: (
         inventory_csv.VERSION,
@@ -66,6 +68,25 @@ def _suggest(
     return asset.id, reason[:300]
 
 
+def _already_proposed(
+    db: Session, item: EvidenceItem, idents: list[tuple[IdentifierKind, str]]
+) -> bool:
+    """A live source sends the same hosts in every batch. A host is proposed again only when
+    it brings an identifier that no earlier batch from the same source proposed with it."""
+    wanted = [{"kind": k.value, "value": v} for k, v in idents]
+    found = db.scalar(
+        select(HostObservation.id)
+        .join(EvidenceItem, EvidenceItem.id == HostObservation.evidence_id)
+        .where(
+            EvidenceItem.ingest_source_id == item.ingest_source_id,
+            HostObservation.workspace_id == item.workspace_id,
+            HostObservation.data.contains({"identifiers": wanted}),
+        )
+        .limit(1)
+    )
+    return found is not None
+
+
 def run_job(db: Session, job_id: uuid.UUID) -> ImportJob:
     """Parse the job's evidence. The session must carry the job creator's user id (RLS)."""
     job = db.get(ImportJob, job_id)
@@ -89,6 +110,9 @@ def run_job(db: Session, job_id: uuid.UUID) -> ImportJob:
         elif job.parser == EvidenceFormat.ZEEK_LOG:
             path = evidence.path_for(item.sha256)
             result = zeek_capture.ingest(db, job, item, zeek_log.records(path, item.filename))
+        elif job.parser == EvidenceFormat.SYSMON:
+            path = evidence.path_for(item.sha256)
+            result = zeek_capture.ingest(db, job, item, sysmon.records(path))
         elif job.parser == EvidenceFormat.FLOW_CSV:
             mapping = job.options.get("mapping")
             if not isinstance(mapping, dict):
@@ -109,6 +133,7 @@ def run_job(db: Session, job_id: uuid.UUID) -> ImportJob:
     warnings = list(result.warnings)
     stats = dict(result.stats)
     suggested = 0
+    already = 0
     for host in result.hosts:
         idents: list[tuple[IdentifierKind, str]] = []
         for kind, raw in host.identifiers:
@@ -117,6 +142,9 @@ def run_job(db: Session, job_id: uuid.UUID) -> ImportJob:
                 idents.append((k, normalize(k, raw)))
             except (ValueError, IdentifierError) as exc:
                 warnings.append(f"{host.label}: dropped identifier ({exc}).")
+        if item.ingest_source_id is not None and _already_proposed(db, item, idents):
+            already += 1
+            continue
         asset_id, reason = _suggest(db, job.workspace_id, host.label, idents)
         suggested += asset_id is not None
         data = dict(host.data)
@@ -151,7 +179,9 @@ def run_job(db: Session, job_id: uuid.UUID) -> ImportJob:
                     method=svc.method,
                 )
             )
-    stats["observations"] = len(result.hosts)
+    stats["observations"] = len(result.hosts) - already
+    if item.ingest_source_id is not None:
+        stats["hosts_already_proposed"] = already
     stats["with_suggested_match"] = suggested
     return _finish(db, job, JobStatus.SUCCEEDED, stats=stats, warnings=warnings)
 

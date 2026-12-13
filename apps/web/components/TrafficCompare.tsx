@@ -30,8 +30,8 @@ function Window({ label, w }: { label: string; w: WindowSummary }) {
       ) : (
         <ul className="plain">
           {w.sources.map((s) => (
-            <li key={s.evidence_id}>
-              {s.filename} <span className="muted">({FORMAT_LABEL[s.format]}, {s.records.toLocaleString()} records, {s.first_seen} to {s.last_seen})</span>
+            <li key={s.evidence_id ?? s.ingest_source_id ?? s.filename}>
+              {s.filename} <span className="muted">({FORMAT_LABEL[s.format]}, {s.records.toLocaleString()} records,{s.ingest_source_id ? ` ${s.batches.toLocaleString()} batches,` : ""} {s.first_seen} to {s.last_seen})</span>
             </li>
           ))}
         </ul>
@@ -78,19 +78,26 @@ function Pairs({ title, note, list, show }: {
   );
 }
 
-export function TrafficCompare({ base, evidenceId, host, includeDerived }: {
+export function TrafficCompare({ base, evidenceId, ingestSourceId, host, includeDerived }: {
   base: string;
   evidenceId: string;
+  ingestSourceId: string;
   host: string;
   includeDerived: boolean;
 }) {
   const [form, setForm] = useState({ a_start: "", a_end: "", b_start: "", b_end: "" });
   const [query, setQuery] = useState<Record<string, string> | null>(null);
   const result = useQuery({
-    queryKey: ["traffic-compare", base, query, evidenceId, host, includeDerived],
+    queryKey: ["traffic-compare", base, query, evidenceId, ingestSourceId, host, includeDerived],
     queryFn: () =>
       api<TrafficComparison>(`${base}/traffic/compare`, {
-        query: { ...query, evidence_id: evidenceId, host, include_derived: includeDerived ? "true" : "" },
+        query: {
+          ...query,
+          evidence_id: evidenceId,
+          ingest_source_id: ingestSourceId,
+          host,
+          include_derived: includeDerived ? "true" : "",
+        },
       }),
     enabled: query !== null,
   });

@@ -1,4 +1,4 @@
-"""Zeek log files as evidence: conn, dns, http, ssl, dhcp and smb logs written by a sensor.
+"""Zeek logs as evidence: conn, dns, http, ssl, dhcp, smb, kerberos, dce_rpc, rdp and ssh.
 
 Both of Zeek's formats are read: the tab-separated ASCII format with its `#fields` and `#types`
 header, and JSON lines. Files may be gzip-compressed, as Zeek's log rotation leaves them. The log
@@ -22,7 +22,11 @@ from typing import IO, Any, cast
 from cartographer.core.parsers import ParseError
 
 VERSION = "zeek_log/1"
-LOGS = ("conn", "dns", "http", "ssl", "dhcp", "smb_mapping", "smb_files", "weird")
+LOGS = (
+    "conn", "dns", "http", "ssl", "dhcp", "smb_mapping", "smb_files", "kerberos", "dce_rpc",
+    "rdp", "ssh", "weird",
+)  # fmt: skip
+MAX_ARRAY_BYTES = 256 * 1024 * 1024
 MAX_LINE = 1024 * 1024
 MAX_DECOMPRESSED = 8 * 1024 * 1024 * 1024
 GZIP_MAGIC = b"\x1f\x8b"
@@ -78,6 +82,14 @@ def _guess_path(rec: dict[str, Any]) -> str:
         return "ssl"
     if "assigned_addr" in rec or "msg_types" in rec:
         return "dhcp"
+    if "request_type" in rec and ("service" in rec or "client" in rec):
+        return "kerberos"
+    if "endpoint" in rec and "operation" in rec:
+        return "dce_rpc"
+    if "security_protocol" in rec or ("cookie" in rec and "result" in rec):
+        return "rdp"
+    if "auth_success" in rec or ("client" in rec and "server" in rec and "version" in rec):
+        return "ssh"
     return ""
 
 
@@ -138,6 +150,8 @@ def records(path: Path, filename: str) -> Iterator[dict[str, Any]]:
         try:
             if first.startswith("#separator"):
                 yield from _tsv(first, lines, name_path, counts)
+            elif first.lstrip().startswith("["):
+                yield from _json_array(first, lines, name_path, counts)
             else:
                 yield from _json(first, lines, name_path, counts)
         except (OSError, EOFError) as exc:
@@ -149,7 +163,9 @@ def records(path: Path, filename: str) -> Iterator[dict[str, Any]]:
     if other:
         warnings.append(f"Skipped {other} records from log types Cartographer does not read.")
     if not counts:
-        raise ParseError("No conn, dns, http, ssl, dhcp or smb records were found.")
+        raise ParseError(
+            "No conn, dns, http, ssl, dhcp, smb, kerberos, dce_rpc, rdp or ssh records were found."
+        )
     yield {"_summary": {"log_records": counts, "warnings": warnings}}
 
 
@@ -214,33 +230,71 @@ def _tsv(
             yield accepted
 
 
-def _json(
-    first: str, lines: Iterator[str], name_path: str, counts: dict[str, int]
-) -> Iterator[dict[str, Any]]:
-    def parse(line: str) -> dict[str, Any] | None:
-        if not line.strip():
-            return None
+def _record(rec: Any, name_path: str, counts: dict[str, int]) -> dict[str, Any] | None:
+    if not isinstance(rec, dict):
+        counts["_skipped"] = counts.get("_skipped", 0) + 1
+        return None
+    # Forwarders that ship the raw line wrap it ("message" in Vector, "log" in Fluent Bit).
+    if "ts" not in rec:
+        for key in ("message", "log"):
+            inner = rec.get(key)
+            if isinstance(inner, str) and inner.lstrip().startswith("{"):
+                try:
+                    unwrapped = json.loads(inner)
+                except ValueError:
+                    break
+                if isinstance(unwrapped, dict):
+                    rec = unwrapped
+                break
+    log = str(rec.pop("_path", "") or name_path or _guess_path(rec))
+    ts = rec.get("ts")
+    if isinstance(ts, str):
+        # Zeek's JSON writer can be set to ISO 8601 timestamps. Zeek writes UTC.
         try:
-            rec = json.loads(line)
+            when = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+            rec["ts"] = (when if when.tzinfo else when.replace(tzinfo=UTC)).timestamp()
         except ValueError:
             counts["_skipped"] = counts.get("_skipped", 0) + 1
             return None
-        if not isinstance(rec, dict):
-            counts["_skipped"] = counts.get("_skipped", 0) + 1
-            return None
-        log = str(rec.pop("_path", "") or name_path or _guess_path(rec))
-        ts = rec.get("ts")
-        if isinstance(ts, str):
-            # Zeek's JSON writer can be set to ISO 8601 timestamps. Zeek writes UTC.
-            try:
-                when = datetime.fromisoformat(ts.replace("Z", "+00:00"))
-                rec["ts"] = (when if when.tzinfo else when.replace(tzinfo=UTC)).timestamp()
-            except ValueError:
-                counts["_skipped"] = counts.get("_skipped", 0) + 1
-                return None
-        return _accept(rec, log, counts)
+    return _accept(rec, log, counts)
 
+
+def _json(
+    first: str, lines: Iterator[str], name_path: str, counts: dict[str, int]
+) -> Iterator[dict[str, Any]]:
     for line in itertools.chain([first], lines):
-        rec = parse(line)
+        if not line.strip():
+            continue
+        try:
+            value = json.loads(line)
+        except ValueError:
+            counts["_skipped"] = counts.get("_skipped", 0) + 1
+            continue
+        rec = _record(value, name_path, counts)
+        if rec is not None:
+            yield rec
+
+
+def _json_array(
+    first: str, lines: Iterator[str], name_path: str, counts: dict[str, int]
+) -> Iterator[dict[str, Any]]:
+    """A single JSON array, as some forwarders send a batch."""
+    parts = [first]
+    size = len(first)
+    for line in lines:
+        size += len(line) + 1
+        if size > MAX_ARRAY_BYTES:
+            raise ParseError(
+                f"A JSON array over {MAX_ARRAY_BYTES} bytes is too large; send one record per line."
+            )
+        parts.append(line)
+    try:
+        values = json.loads("\n".join(parts))
+    except ValueError as exc:
+        raise ParseError("The batch is not valid JSON.") from exc
+    if not isinstance(values, list):
+        raise ParseError("Expected a JSON array of records.")
+    for value in values:
+        rec = _record(value, name_path, counts)
         if rec is not None:
             yield rec

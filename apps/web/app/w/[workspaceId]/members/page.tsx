@@ -52,15 +52,19 @@ export default function MembersPage() {
         <tbody>
           {members.data?.map((m) => (
             <tr key={m.user_id}>
-              <td>{m.username}</td><td>{m.display_name}</td>
+              <td>{m.username}</td>
               <td>
-                {ws.canManage ? (
+                {m.display_name}
+                {m.is_service && <span className="badge" title="Pushes logs for a live source. It cannot sign in.">live source</span>}
+              </td>
+              <td>
+                {ws.canManage && !m.is_service ? (
                   <select value={m.role} onChange={(e) => setRole.mutate({ userId: m.user_id, role: e.target.value as Role })}>
                     {ROLES.map((r) => <option key={r} value={r}>{label(r)}</option>)}
                   </select>
                 ) : label(m.role)}
               </td>
-              <td>{ws.canManage && <button className="danger" onClick={() => remove.mutate(m.user_id)}>Remove</button>}</td>
+              <td>{ws.canManage && !m.is_service && <button className="danger" onClick={() => remove.mutate(m.user_id)}>Remove</button>}</td>
             </tr>
           ))}
         </tbody>

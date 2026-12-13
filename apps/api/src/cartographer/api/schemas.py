@@ -13,6 +13,7 @@ from cartographer.core.models import (
     Direction,
     EvidenceFormat,
     IdentifierKind,
+    IngestKind,
     InvestigationStatus,
     JobStatus,
     LifecycleState,
@@ -74,6 +75,7 @@ class UserOut(Model):
     display_name: str
     is_system_admin: bool
     is_active: bool
+    is_service: bool = False
     created_at: datetime
 
 
@@ -145,6 +147,7 @@ class MemberOut(Model):
     username: str
     display_name: str
     role: WorkspaceRole
+    is_service: bool = False
 
 
 class MemberSet(Model):
@@ -480,6 +483,7 @@ class EvidenceOut(Model):
     collected_at: datetime | None
     investigation_id: uuid.UUID | None
     derived_from_id: uuid.UUID | None = None
+    ingest_source_id: uuid.UUID | None = None
     uploaded_at: datetime
     uploaded_by: uuid.UUID
     uploaded_by_name: str = ""
@@ -621,6 +625,31 @@ class ProtocolEventOut(Model):
     detail: dict[str, Any]
 
 
+class EndpointEventOut(Model):
+    id: uuid.UUID
+    evidence_id: uuid.UUID
+    ts: datetime
+    computer: str
+    event_id: int
+    kind: str
+    process_guid: str
+    parent_process_guid: str
+    image: str
+    command_line: str
+    parent_image: str
+    parent_command_line: str
+    user_name: str
+    target: str
+    granted_access: str
+    hashes: str
+    orig_h: str
+    orig_p: int | None
+    resp_h: str
+    resp_p: int | None
+    proto: str
+    extra: dict[str, Any]
+
+
 class PacketReference(Model):
     """Where the packets behind a conversation are in the original capture file."""
 
@@ -672,7 +701,8 @@ class TrafficHost(Model):
 class TrafficSource(Model):
     """One evidence item that contributed records to a traffic view."""
 
-    evidence_id: uuid.UUID
+    # None for a live source, whose batches are listed together.
+    evidence_id: uuid.UUID | None
     filename: str
     format: EvidenceFormat
     records: int
@@ -680,6 +710,8 @@ class TrafficSource(Model):
     first_seen: datetime | None
     last_seen: datetime | None
     derived_from_id: uuid.UUID | None = None
+    ingest_source_id: uuid.UUID | None = None
+    batches: int = 1
 
 
 class TrafficSummary(Model):
@@ -872,3 +904,43 @@ class UndoResult(Model):
     action: ResolutionActionOut
     # Rows that later work had already changed, so they were left where they are.
     not_restored: dict[str, list[str]]
+
+
+# --- live ingest -----------------------------------------------------------------------------
+
+
+class IngestSourceCreate(Model):
+    name: Name
+    kind: IngestKind
+    description: Text = ""
+
+
+class IngestSourceOut(Model):
+    id: uuid.UUID
+    name: str
+    kind: IngestKind
+    description: str
+    token_prefix: str
+    service_user_id: uuid.UUID
+    created_at: datetime
+    created_by: uuid.UUID
+    revoked_at: datetime | None
+    last_seen_at: datetime | None
+    batches: int
+    bytes_received: int
+    pending_jobs: int = 0
+    failed_jobs: int = 0
+    last_error: str = ""
+
+
+class IngestSourceToken(Model):
+    """Returned once, when a source is created or its token replaced. Only a hash is kept."""
+
+    source: IngestSourceOut
+    token: str
+
+
+class IngestBatchResult(Model):
+    evidence_id: uuid.UUID
+    duplicate: bool
+    queued: bool
