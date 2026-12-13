@@ -1075,6 +1075,42 @@ export function deviationText(d: Pick<Deviation, "facet" | "subject" | "value">)
   return `${d.subject} ${verb} ${value}`;
 }
 
+export interface ReferenceFile {
+  name: string;
+  size: number;
+  file_format: string | null;
+  format_label: string;
+}
+
+export interface IpReferenceSet {
+  id: string;
+  filename: string;
+  file_format: string;
+  sha256: string;
+  size: number;
+  attribution: string;
+  status: "queued" | "loading" | "ready" | "failed";
+  error: string;
+  provides_asn: boolean;
+  provides_country: boolean;
+  networks: number;
+  active: boolean;
+  loaded_at: string;
+  loaded_by: string;
+}
+
+export interface IpReferenceOverview {
+  folder: string;
+  files: ReferenceFile[];
+  sets: IpReferenceSet[];
+}
+
+/** "ASN and country", "ASN", "country" or "nothing usable" for a loaded set. */
+export function referenceProvides(s: Pick<IpReferenceSet, "provides_asn" | "provides_country">): string {
+  const parts = [s.provides_asn && "ASN", s.provides_country && "country"].filter(Boolean);
+  return parts.length ? parts.join(" and ") : "nothing usable";
+}
+
 export interface DetectionRule {
   id: string;
   title: string;

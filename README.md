@@ -20,8 +20,10 @@ token, and Sysmon process, connection, credential-access and DNS events appear o
 (see [docs/deployment.md](docs/deployment.md)). Analysts can keep notes on each device, with
 author, time and edit history. The Baselines tab learns what normal looked like over a training
 window and lists what a later window does differently, labelled as inference and linked to the
-evidence. Operators can load their own ASN or country database to add networks and countries
-to baselines; none is shipped or downloaded. Active
+evidence. The Detections tab runs ATT&CK-mapped rules for living-off-the-land and credential
+access activity over the stored Sysmon and Zeek records and shows the process chain behind each
+match. Operators can load their own ASN or country database to add networks and countries to
+baselines; none is shipped or downloaded. Active
 discovery and AI are not implemented yet. See [ROADMAP.md](ROADMAP.md).
 
 ## Quick start
