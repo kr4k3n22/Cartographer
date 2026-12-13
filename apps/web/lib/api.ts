@@ -1066,3 +1066,87 @@ export function deviationText(d: Pick<Deviation, "facet" | "subject" | "value">)
   const value = d.facet === "hour" ? hourOfWeek(d.value) : d.value;
   return `${d.subject} ${verb} ${value}`;
 }
+
+export interface DetectionRule {
+  id: string;
+  title: string;
+  techniques: string[];
+  level: Level;
+  needs: string;
+  description: string;
+  data_present: boolean;
+}
+
+/** Records that match a rule. The match is read from the records; intent is not claimed. */
+export interface DetectionHit {
+  rule: string;
+  title: string;
+  techniques: string[];
+  ts: string;
+  last_ts: string | null;
+  subject: string;
+  summary: string;
+  level: Level;
+  evidence_id: string | null;
+  record_kind: "endpoint_event" | "protocol_event" | string;
+  record_id: string | null;
+  computer: string;
+  address: string;
+  image: string;
+  command_line: string;
+  parent_image: string;
+  parent_command_line: string;
+  user_name: string;
+  process_guid: string;
+  count: number;
+  related: string[];
+  suppressed_by: string | null;
+}
+
+export interface DetectionPage {
+  start: string;
+  end: string;
+  items: DetectionHit[];
+  total: number;
+  offset: number;
+  limit: number;
+  suppressed: number;
+  by_rule: Record<string, number>;
+  truncated_rules: string[];
+}
+
+export interface ProcessTree {
+  process: EndpointEvent | null;
+  ancestors: EndpointEvent[];
+  missing_parent: boolean;
+  children: EndpointEvent[];
+  activity: EndpointEvent[];
+}
+
+/** Suppressions for detections share the baseline table, with the facet "rule:<id>". */
+export const RULE_FACET = "rule:";
+
+export function isRuleFacet(facet: string): boolean {
+  return facet.startsWith(RULE_FACET);
+}
+
+export type HitScope = "exact" | "subject" | "process";
+
+/**
+ * The suppression that hides a hit. "exact" is this process name on this host, "subject" is
+ * any match of the rule on this host, "process" is this process name on any host. Hits with no
+ * process (network rules) can only be hidden per host.
+ */
+export function hitSuppression(
+  hit: Pick<DetectionHit, "rule" | "subject" | "image">,
+  scope: HitScope,
+  reason: string,
+): { facet: string; subject: string; value: string; reason: string } {
+  const value = hit.image ? baseName(hit.image).toLowerCase() : "";
+  return {
+    facet: RULE_FACET + hit.rule,
+    subject: scope === "process" && value ? "" : hit.subject,
+    value: scope === "subject" ? "" : value,
+    reason: reason.trim(),
+  };
+}

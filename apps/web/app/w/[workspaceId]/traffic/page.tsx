@@ -28,6 +28,7 @@ import {
   type TrafficHost,
   type TrafficSummary,
 } from "@/lib/api";
+import { ProcessChain } from "@/components/ProcessChain";
 import { useWorkspace } from "@/lib/workspace";
 
 type View = "hosts" | "communications" | "sessions" | "events" | "endpoint" | "graph" | "compare";
@@ -45,7 +46,8 @@ const EVENT_PROTOCOLS = ["dns", "http", "tls", "dhcp", "smb", "kerberos", "dce_r
 /** Select values for live sources carry this prefix so they cannot be mistaken for evidence ids. */
 const LIVE = "live:";
 
-function EndpointDetail({ e, onProcess }: { e: EndpointEvent; onProcess: (guid: string) => void }) {
+function EndpointDetail({ base, e, onProcess }: { base: string; e: EndpointEvent; onProcess: (guid: string) => void }) {
+  const [chain, setChain] = useState(false);
   const extra = Object.entries(e.extra).filter(([, v]) => v !== "" && v !== null && v !== undefined);
   return (
     <section className="card stack small" aria-label="Endpoint event detail" style={{ marginTop: 8 }}>
@@ -69,7 +71,11 @@ function EndpointDetail({ e, onProcess }: { e: EndpointEvent; onProcess: (guid: 
       <div className="row">
         {e.process_guid && <button type="button" onClick={() => onProcess(e.process_guid)}>Everything this process did</button>}
         {e.parent_process_guid && <button type="button" onClick={() => onProcess(e.parent_process_guid)}>Everything its parent did</button>}
+        {e.process_guid && (
+          <button type="button" onClick={() => setChain(!chain)}>{chain ? "Hide process chain" : "Show process chain"}</button>
+        )}
       </div>
+      {chain && <ProcessChain base={base} guid={e.process_guid} onClose={() => setChain(false)} />}
       <p className="muted">
         Shown as the host logged it. Command lines and paths are text from the evidence and are never run.
       </p>
@@ -175,11 +181,13 @@ function Traffic() {
   const evidenceId = ingestSourceId ? "" : sourceValue;
   const [endpointKind, setEndpointKind] = useState<EndpointKind | "">("");
   const [computer, setComputer] = useState("");
-  const [processGuid, setProcessGuid] = useState("");
+  const [processGuid, setProcessGuid] = useState(params.get("process") ?? "");
   const [openEvent, setOpenEvent] = useState<string | null>(null);
   const [host, setHost] = useState(params.get("host") ?? "");
   const [hostInput, setHostInput] = useState(params.get("host") ?? "");
-  const [view, setView] = useState<View>(params.get("host") ? "sessions" : "hosts");
+  const [view, setView] = useState<View>(
+    VIEWS.find(([v]) => v === params.get("view"))?.[0] ?? (params.get("host") ? "sessions" : "hosts"),
+  );
   const [proto, setProto] = useState("");
   const [port, setPort] = useState("");
   const [eventProtocol, setEventProtocol] = useState("");
@@ -537,6 +545,7 @@ function Traffic() {
                     {endpointSummary(e)}
                     {openEvent === e.id && (
                       <EndpointDetail
+                        base={base}
                         e={e}
                         onProcess={(guid) => { setProcessGuid(guid); setOffset(0); setOpenEvent(null); }}
                       />

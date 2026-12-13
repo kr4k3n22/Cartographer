@@ -21,7 +21,7 @@ from cartographer.api.schemas import (
     SuppressionCreate,
     SuppressionOut,
 )
-from cartographer.core import audit, baseline, jobs
+from cartographer.core import audit, baseline, detections, jobs
 from cartographer.core.models import (
     Asset,
     AssetIdentifier,
@@ -354,7 +354,10 @@ def list_suppressions(access: CanRead, db: Db) -> list[SuppressionOut]:
     status_code=status.HTTP_201_CREATED,
 )
 def create_suppression(body: SuppressionCreate, access: CanEdit, db: Db) -> SuppressionOut:
-    if body.facet not in DEVIATION_FACETS:
+    rule = body.facet.removeprefix("rule:")
+    if body.facet not in DEVIATION_FACETS and not (
+        body.facet.startswith("rule:") and rule in detections.RULES
+    ):
         raise _unprocessable(f"Unknown facet {body.facet!r}.")
     if not body.subject and not body.value:
         raise _unprocessable("Name a subject, a value or both; a whole facet cannot be hidden.")
