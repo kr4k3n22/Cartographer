@@ -320,6 +320,8 @@ def baseline_deviations(
         suppressed=suppressed,
         by_facet=by_facet,
         truncated_facets=info["truncated_facets"],
+        skipped_facets=info["skipped_facets"],
+        reference_changed=info["reference_changed"],
     )
 
 

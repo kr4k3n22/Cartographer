@@ -171,6 +171,19 @@ function Deviations({ base, wsId, baseline, canEdit }: { base: string; wsId: str
           {d.truncated_facets.length > 0 && ` Cut short for: ${d.truncated_facets.map(facetName).join(", ")}.`}
         </p>
       )}
+      {d && d.skipped_facets.length > 0 && (
+        <p className="small muted" style={{ margin: 0 }}>
+          Not compared, because this baseline did not record them: {d.skipped_facets.map(facetName).join(", ")}.
+          {d.skipped_facets.some((f) => f === "asn_out" || f === "country_out") &&
+            " Networks and countries need an ASN or country database loaded before the baseline is built."}
+        </p>
+      )}
+      {d?.reference_changed && (
+        <p className="small" role="status" style={{ margin: 0 }}>
+          The ASN or country data changed after this baseline was built, so some networks or countries may be listed
+          only because the data changed. Build a new baseline to compare on the current data.
+        </p>
+      )}
       {d && (
         <table className="grid">
           <thead><tr><th>Attention</th><th>What differs</th><th>Asset</th><th>Times</th><th>First</th><th>Last</th><th>Why it is listed</th><th /></tr></thead>
@@ -452,6 +465,9 @@ export default function BaselinesPage() {
           <p className="small muted" style={{ margin: 0 }}>
             Trained on {current.stats.training_days} days. {current.stats.addresses} addresses.
             {current.stats.peer_groups && current.stats.peer_groups.length > 0 && ` Peer groups: ${current.stats.peer_groups.join(", ")}.`}
+            {current.stats.ip_reference && (current.stats.ip_reference.length > 0
+              ? ` Networks and countries from: ${current.stats.ip_reference.map((r) => r.filename).join(", ")}.`
+              : " No ASN or country data was loaded, so networks and countries are not part of this baseline.")}
             {current.stats.truncated_facets && current.stats.truncated_facets.length > 0 &&
               ` Too many values to keep all of: ${current.stats.truncated_facets.map(facetName).join(", ")}; rarer values were left out and may show up as new.`}
           </p>

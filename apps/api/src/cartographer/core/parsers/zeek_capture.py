@@ -14,6 +14,7 @@ local_orig/local_resp, in which case private and reserved addresses count as loc
 
 import ipaddress
 import json
+import re
 import urllib.error
 import urllib.request
 from collections.abc import Iterable, Iterator
@@ -140,6 +141,13 @@ class _Host:
         self.last = max(self.last, when)
 
 
+_FINGERPRINTS = {
+    "ja3": re.compile(r"[0-9a-f]{32}"),
+    "ja3s": re.compile(r"[0-9a-f]{32}"),
+    "ja4": re.compile(r"[tqd][0-9a-z]{2}[di][0-9]{4}[0-9a-z]{2}_[0-9a-f]{12}_[0-9a-f]{12}"),
+}
+
+
 def _summary(log: str, r: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     if log == "dns":
         q = cap(r.get("query"), 253)
@@ -158,6 +166,12 @@ def _summary(log: str, r: dict[str, Any]) -> tuple[str, dict[str, Any]]:
         d = {"server_name": cap(r.get("server_name"), 253), "version": cap(r.get("version"), 32),
              "established": bool(r.get("established")), "subject": cap(r.get("subject"), 300),
              "issuer": cap(r.get("issuer"), 300)}  # fmt: skip
+        # Fingerprints added by sensor-side Zeek packages. Only JA3, JA3S (BSD-3) and JA4
+        # (BSD-3) are read; the other JA4+ methods are under the FoxIO licence and are ignored.
+        for key, pattern in _FINGERPRINTS.items():
+            value = str(r.get(key) or "").strip().lower()
+            if pattern.fullmatch(value):
+                d[key] = value
         name = d["server_name"] or "no server name"
         return f"TLS {name}{' ' + d['version'] if d['version'] else ''}" + (
             "" if d["established"] else " (not established)"

@@ -21,6 +21,7 @@ machine-readable list of every package and version is produced by CI as CycloneD
 | psycopg, psycopg-binary | LGPL-3.0 | Unmodified PostgreSQL driver, loaded as a separate Python package that users can replace |
 | @img/sharp-libvips-* | LGPL-3.0-or-later | Optional native image library installed by Next.js, unmodified |
 | certifi, fqdn, pathspec | MPL-2.0 | Unmodified |
+| maxminddb (includes libmaxminddb) | Apache-2.0 | Reads operator-supplied MMDB files; no database is shipped |
 
 All other linked dependencies are under MIT, BSD, ISC, Apache-2.0 or similar permissive licenses,
 as enforced by `scripts/check_licenses.py`.

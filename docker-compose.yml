@@ -90,6 +90,8 @@ services:
     tmpfs: [/tmp]
     volumes:
       - evidence-data:/var/lib/cartographer/evidence
+      # ASN and country databases the operator supplies (never downloaded). Read-only.
+      - ${CARTOGRAPHER_REFERENCE_PATH:-./reference}:/var/lib/cartographer/reference:ro
     networks: [backend]
     depends_on:
       cartographer-migrate: { condition: service_completed_successfully }
@@ -114,6 +116,7 @@ services:
     # The worker parses evidence but never changes it.
     volumes:
       - evidence-data:/var/lib/cartographer/evidence:ro
+      - ${CARTOGRAPHER_REFERENCE_PATH:-./reference}:/var/lib/cartographer/reference:ro
     networks: [backend]
     depends_on:
       cartographer-migrate: { condition: service_completed_successfully }

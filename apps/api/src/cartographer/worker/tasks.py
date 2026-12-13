@@ -2,7 +2,7 @@
 
 import uuid
 
-from cartographer.core import baseline, ingest
+from cartographer.core import baseline, ingest, ip_reference
 from cartographer.core.db import new_session
 from cartographer.worker.app import celery_app
 
@@ -28,3 +28,10 @@ def compute_baseline(baseline_id: str, user_id: str) -> str:
     """Compute a baseline as the analyst who asked for it, so row-level security applies."""
     with new_session(uuid.UUID(user_id)) as db:
         return baseline.compute(db, uuid.UUID(baseline_id)).status.value
+
+
+@celery_app.task(name="cartographer.load_ip_reference")  # type: ignore[untyped-decorator]
+def load_ip_reference(set_id: str, user_id: str) -> str:
+    """Load an operator-supplied ASN/country file as the administrator who chose it."""
+    with new_session(uuid.UUID(user_id)) as db:
+        return ip_reference.load(db, uuid.UUID(set_id)).status

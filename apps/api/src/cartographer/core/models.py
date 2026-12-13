@@ -1012,6 +1012,57 @@ class BaselineSuppression(Base):
     )
 
 
+# --- IP reference data ----------------------------------------------------------------------
+
+
+class IpReferenceSet(Base):
+    """An ASN or country database the operator placed in the reference folder and loaded.
+    Instance-wide reference data, not evidence: it describes address space, not observed
+    activity. Cartographer never downloads one."""
+
+    __tablename__ = "ip_reference_sets"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    file_format: Mapped[str] = mapped_column(String(32), nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    size: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    attribution: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    status: Mapped[str] = mapped_column(String(16), server_default="queued", nullable=False)
+    error: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    provides_asn: Mapped[bool] = mapped_column(server_default=text("false"), nullable=False)
+    provides_country: Mapped[bool] = mapped_column(server_default=text("false"), nullable=False)
+    networks: Mapped[int] = mapped_column(Integer, server_default=text("0"), nullable=False)
+    active: Mapped[bool] = mapped_column(server_default=text("false"), nullable=False)
+    loaded_at: Mapped[datetime] = _created()
+    loaded_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('queued', 'loading', 'ready', 'failed')", name="ck_ip_reference_status"
+        ),
+    )
+
+
+class IpReferenceNetwork(Base):
+    __tablename__ = "ip_reference_networks"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    set_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("ip_reference_sets.id", ondelete="CASCADE"), nullable=False
+    )
+    network: Mapped[str] = mapped_column(CIDR, nullable=False)
+    asn: Mapped[int | None] = mapped_column(BigInteger)
+    as_org: Mapped[str] = mapped_column(String(300), server_default="", nullable=False)
+    country: Mapped[str] = mapped_column(String(2), server_default="", nullable=False)
+    __table_args__ = (
+        Index("ix_ip_reference_set", "set_id"),
+        Index(
+            "ix_ip_reference_network",
+            "network",
+            postgresql_using="gist",
+            postgresql_ops={"network": "inet_ops"},
+        ),
+    )
+
+
 # --- audit ----------------------------------------------------------------------------------
 
 

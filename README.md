@@ -22,7 +22,8 @@ author, time and edit history. The Baselines tab learns what normal looked like 
 window and lists what a later window does differently, labelled as inference and linked to the
 evidence. The Detections tab runs ATT&CK-mapped rules for living-off-the-land and credential
 access activity over the stored Sysmon and Zeek records and shows the process chain behind each
-match. Active
+match. Operators can load their own ASN or country database to add networks and countries to
+baselines; none is shipped or downloaded. Active
 discovery and AI are not implemented yet. See [ROADMAP.md](ROADMAP.md).
 
 ## Quick start

@@ -21,6 +21,7 @@ export function TopBar({ children }: { children?: ReactNode }) {
       <Link href="/" className="brand">CARTOGRAPHER</Link>
       <div className="grow row">{children}</div>
       {me.user.is_system_admin && <Link href="/users" className="muted small">Accounts</Link>}
+      {me.user.is_system_admin && <Link href="/reference" className="muted small">ASN and country data</Link>}
       <Link href="/account" className="muted">{me.user.display_name}</Link>
       <button onClick={signOut}>Sign out</button>
     </header>

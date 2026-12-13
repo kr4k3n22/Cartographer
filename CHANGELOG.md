@@ -3,6 +3,16 @@
 ## Unreleased
 
 ### Added
+- Network, country and TLS fingerprint facets for baselines:
+  - ASN and country data loaded by the operator: place a MaxMind DB, IPtoASN TSV or DB-IP Lite
+    CSV file in the read-only reference folder and load it from "ASN and country data"
+    (system administrators). Nothing is shipped or downloaded. Loads, switches and deletes are
+    audited; writes are limited to system administrators by database policy.
+  - Facets for the networks (AS numbers) and registration countries each address talks to
+    outside internal space, labelled as registration data rather than observed location.
+  - JA3, JA3S and JA4 read from Zeek ssl.log when a sensor adds them, with facets per client
+    and server. Other JA4+ methods are not read.
+  - Comparisons skip facets a baseline did not record and flag a change of reference data.
 - Detections for living-off-the-land and credential access activity:
   - Eleven fixed rules with ATT&CK technique ids: built-in Windows tools connecting out
     (T1105, T1218) or run with download and execution arguments (T1105, T1218, T1059.001,

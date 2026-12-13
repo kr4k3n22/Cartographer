@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     cookie_secure: bool = False
     # Where uploaded evidence is stored, one file per SHA-256. Mounted as a volume in Compose.
     evidence_dir: str = "/var/lib/cartographer/evidence"
+    # Folder where the operator places ASN and country databases (MMDB, IPtoASN TSV, DB-IP CSV).
+    # Mounted read-only; Cartographer never downloads into it.
+    reference_dir: str = "/var/lib/cartographer/reference"
     # Largest single upload accepted, in bytes (default 1 GiB).
     max_upload_bytes: int = Field(default=1024**3, gt=0)
     # Largest batch a live ingest source may send in one request (the web proxy cuts at 10 MB).
