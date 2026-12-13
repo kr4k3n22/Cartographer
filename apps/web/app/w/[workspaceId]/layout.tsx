@@ -13,7 +13,7 @@ const SECTIONS = [
   ["Map", [["", "Network map"], ["/assets", "Assets"], ["/segments", "Segments"]]],
   ["Collect", [["/evidence", "Evidence"], ["/traffic", "Traffic"], ["/sources", "Live sources"]]],
   ["Review", [["/review", "Review"], ["/resolution", "Resolution"]]],
-  ["Analyze", [["/baselines", "Baselines"], ["/detections", "Detections"]]],
+  ["Analyze", [["/baselines", "Baselines"], ["/detections", "Detections"], ["/hunting", "Hunting"]]],
   ["Workspace", [["/members", "Members"], ["/audit", "Audit log"]]],
 ] as const;
 

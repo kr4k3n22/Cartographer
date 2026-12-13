@@ -28,6 +28,13 @@ as enforced by `scripts/check_licenses.py`.
 
 defusedxml (PSF-2.0) parses imported XML with entity expansion and DTDs disabled.
 
+## Reference data shown in the UI
+
+MITRE ATT&CK technique IDs and names (Enterprise), used in detection rules and the ATT&CK
+coverage view. (c) 2026 The MITRE Corporation. This work is reproduced and distributed with the
+permission of The MITRE Corporation, under the ATT&CK terms of use. Only the IDs and names of the
+techniques the rules and views refer to are included; the ATT&CK dataset is not bundled.
+
 ## Planned components (later milestones)
 
 TShark/Wireshark (GPL-2.0, separate container, source offer in the offline

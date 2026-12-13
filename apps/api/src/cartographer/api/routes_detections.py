@@ -1,11 +1,13 @@
 """Living-off-the-land detections and Sysmon process chains."""
 
+import uuid
 from collections import Counter
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import exists, select
+from sqlalchemy.orm import Session
 
 from cartographer.api.deps import CanRead, Db
 from cartographer.api.schemas import (
@@ -40,40 +42,42 @@ def _utc(value: datetime) -> datetime:
     return value if value.tzinfo else value.replace(tzinfo=UTC)
 
 
-@router.get("/workspaces/{workspace_id}/detections/rules", response_model=list[DetectionRuleOut])
-def list_rules(access: CanRead, db: Db) -> list[DetectionRuleOut]:
+def rule_data_present(db: Session, ws: uuid.UUID) -> dict[str, bool]:
+    """Whether the workspace holds the kind of record each rule reads."""
     kinds = set(
-        db.scalars(
-            select(EndpointEvent.kind).where(EndpointEvent.workspace_id == access.id).distinct()
-        )
+        db.scalars(select(EndpointEvent.kind).where(EndpointEvent.workspace_id == ws).distinct())
     )
     protocols = {
         p
         for p in set(_NEEDS_PROTOCOL.values())
         if db.scalar(
-            select(
-                exists().where(ProtocolEvent.workspace_id == access.id, ProtocolEvent.protocol == p)
-            )
+            select(exists().where(ProtocolEvent.workspace_id == ws, ProtocolEvent.protocol == p))
         )
     }
-    out = []
+    out = {}
     for rule in detections.RULES.values():
         if rule.id in _NEEDS_PROTOCOL:
-            present = _NEEDS_PROTOCOL[rule.id] in protocols
+            out[rule.id] = _NEEDS_PROTOCOL[rule.id] in protocols
         else:
-            present = any(k in kinds for k in _NEEDS_ENDPOINT.get(rule.id, []))
-        out.append(
-            DetectionRuleOut(
-                id=rule.id,
-                title=rule.title,
-                techniques=list(rule.techniques),
-                level=rule.level,
-                needs=rule.needs,
-                description=rule.description,
-                data_present=present,
-            )
-        )
+            out[rule.id] = any(k in kinds for k in _NEEDS_ENDPOINT.get(rule.id, []))
     return out
+
+
+@router.get("/workspaces/{workspace_id}/detections/rules", response_model=list[DetectionRuleOut])
+def list_rules(access: CanRead, db: Db) -> list[DetectionRuleOut]:
+    present = rule_data_present(db, access.id)
+    return [
+        DetectionRuleOut(
+            id=rule.id,
+            title=rule.title,
+            techniques=list(rule.techniques),
+            level=rule.level,
+            needs=rule.needs,
+            description=rule.description,
+            data_present=present[rule.id],
+        )
+        for rule in detections.RULES.values()
+    ]
 
 
 @router.get("/workspaces/{workspace_id}/detections", response_model=DetectionPage)
