@@ -16,6 +16,7 @@ from cartographer.core.models import (
     InvestigationStatus,
     JobStatus,
     LifecycleState,
+    ResolutionKind,
     ReviewState,
     SegmentKind,
     SourceKind,
@@ -782,3 +783,92 @@ class CsvColumns(Model):
     detected_profile: str | None
     fields: dict[str, str]
     required: list[str]
+
+
+# --- entity resolution (M4) -----------------------------------------------------------------
+
+Reason = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+
+
+class AssetBrief(Model):
+    id: uuid.UUID
+    name: str
+    asset_type: str
+    source_kind: SourceKind
+    identifier_count: int = 0
+    observation_count: int = 0
+
+
+class CandidateEvidence(Model):
+    kind: str
+    detail: str
+    a_values: list[str]
+    b_values: list[str]
+    sources: list[str]
+
+
+class DecisionOut(Model):
+    id: uuid.UUID
+    asset_a_id: uuid.UUID
+    asset_b_id: uuid.UUID
+    reason: str
+    created_at: datetime
+    created_by: uuid.UUID
+
+
+class MergeCandidate(Model):
+    asset_a: AssetBrief
+    asset_b: AssetBrief
+    confidence: Confidence
+    ip_only: bool
+    supporting: list[CandidateEvidence]
+    conflicting: list[CandidateEvidence]
+    rationale: str
+    decision: DecisionOut | None = None
+
+
+class DecisionCreate(Model):
+    asset_a_id: uuid.UUID
+    asset_b_id: uuid.UUID
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)] = ""
+
+
+class MergeRequest(Model):
+    """Source is folded into target; target keeps its own attributes."""
+
+    source_asset_id: uuid.UUID
+    target_asset_id: uuid.UUID
+    reason: Reason
+
+
+class SplitRequest(Model):
+    name: LongName
+    asset_type: Slug | None = None
+    identifier_ids: list[uuid.UUID] = Field(default_factory=list, max_length=500)
+    host_observation_ids: list[uuid.UUID] = Field(default_factory=list, max_length=500)
+    reason: Reason
+
+
+class ResolutionActionOut(Model):
+    id: uuid.UUID
+    kind: ResolutionKind
+    source_asset_id: uuid.UUID
+    target_asset_id: uuid.UUID
+    source_name: str
+    target_name: str
+    reason: str
+    created_at: datetime
+    created_by: uuid.UUID
+    created_by_name: str = ""
+    undone_at: datetime | None
+    undone_by: uuid.UUID | None
+    # Counts of what moved, for display. The full record stays server-side.
+    moved: dict[str, int] = Field(default_factory=dict)
+    source_exists: bool = False
+    target_exists: bool = False
+
+
+class UndoResult(Model):
+    action: ResolutionActionOut
+    # Rows that later work had already changed, so they were left where they are.
+    not_restored: dict[str, list[str]]

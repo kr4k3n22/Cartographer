@@ -720,6 +720,73 @@ class ImportProfile(Base):
     __table_args__ = (UniqueConstraint("workspace_id", "name", name="uq_import_profile_name"),)
 
 
+# --- entity resolution (M4) ----------------------------------------------------------------
+
+
+class ResolutionKind(enum.StrEnum):
+    MERGE = "merge"
+    SPLIT = "split"
+
+
+class ResolutionAction(Base):
+    """A manual merge or split, with what it moved so that it can be undone.
+
+    For a merge, source is the asset folded in (its row is removed) and target the one kept.
+    For a split, source is the original asset and target the asset created from it. Asset ids
+    are plain columns rather than foreign keys because a merged source no longer exists.
+    """
+
+    __tablename__ = "resolution_actions"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    kind: Mapped[ResolutionKind] = mapped_column(
+        _enum(ResolutionKind, "resolution_kind"), nullable=False
+    )
+    source_asset_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    target_asset_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    source_name: Mapped[str] = mapped_column(String(300), nullable=False)
+    target_name: Mapped[str] = mapped_column(String(300), nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    details: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = _created()
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    undone_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    undone_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    __table_args__ = (
+        CheckConstraint("source_asset_id <> target_asset_id", name="ck_resolution_distinct"),
+        Index("ix_resolution_ws_time", "workspace_id", "created_at"),
+        Index("ix_resolution_source", "source_asset_id"),
+        Index("ix_resolution_target", "target_asset_id"),
+    )
+
+
+class ResolutionDecision(Base):
+    """An analyst's call that two assets are not the same, so the pair stops being proposed."""
+
+    __tablename__ = "resolution_decisions"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    # Stored in a fixed order (a < b) so a pair has one row.
+    asset_a_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("assets.id", ondelete="CASCADE"), nullable=False
+    )
+    asset_b_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("assets.id", ondelete="CASCADE"), nullable=False
+    )
+    reason: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    created_at: Mapped[datetime] = _created()
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    __table_args__ = (
+        CheckConstraint("asset_a_id < asset_b_id", name="ck_decision_order"),
+        UniqueConstraint("asset_a_id", "asset_b_id", name="uq_decision_pair"),
+        Index("ix_decision_b", "asset_b_id"),
+    )
+
+
 # --- audit ----------------------------------------------------------------------------------
 
 
@@ -762,4 +829,6 @@ WORKSPACE_SCOPED_TABLES = (
     "conversations",
     "protocol_events",
     "import_profiles",
+    "resolution_actions",
+    "resolution_decisions",
 )
