@@ -1,0 +1,378 @@
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useState, type FormEvent } from "react";
+import { TrafficGraph } from "@/components/TrafficGraph";
+import {
+  api,
+  CONN_STATE,
+  formatBytes,
+  type Communication,
+  type Conversation,
+  type ConversationDetail,
+  type Evidence,
+  type Page,
+  type ProtocolEvent,
+  type TrafficHost,
+  type TrafficSummary,
+} from "@/lib/api";
+import { useWorkspace } from "@/lib/workspace";
+
+type View = "hosts" | "communications" | "sessions" | "events" | "graph";
+const VIEWS: [View, string][] = [
+  ["hosts", "Hosts"],
+  ["communications", "Communications"],
+  ["sessions", "Sessions"],
+  ["events", "Protocol events"],
+  ["graph", "Graph"],
+];
+const PAGE = 100;
+
+function when(ts: string | null): string {
+  return ts ? new Date(ts).toLocaleString() : "";
+}
+
+function bytes(n: number | null): string {
+  return n === null ? "unknown" : formatBytes(n);
+}
+
+function Copy({ text }: { text: string }) {
+  const [done, setDone] = useState(false);
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        void navigator.clipboard?.writeText(text).then(() => setDone(true));
+      }}
+    >
+      {done ? "Copied" : "Copy"}
+    </button>
+  );
+}
+
+function SessionDetail({ base, id, onClose }: { base: string; id: string; onClose: () => void }) {
+  const detail = useQuery({
+    queryKey: ["conversation", id],
+    queryFn: () => api<ConversationDetail>(`${base}/traffic/conversations/${id}`),
+  });
+  if (detail.error) return <p className="error">{detail.error.message}</p>;
+  if (!detail.data) return <p className="muted">Loading session…</p>;
+  const { conversation: c, events, packets } = detail.data;
+  return (
+    <section className="card stack" aria-label="Session detail" style={{ marginTop: 12 }}>
+      <div className="row">
+        <h2 style={{ margin: 0 }}>
+          {c.orig_h}:{c.orig_p} → {c.resp_h}:{c.resp_p}/{c.proto}
+        </h2>
+        <button type="button" onClick={onClose}>Close</button>
+      </div>
+      <dl className="facts">
+        <dt>Started</dt><dd>{when(c.ts)}</dd>
+        <dt>Duration</dt><dd>{c.duration === null ? "unknown" : `${c.duration.toFixed(3)} s`}</dd>
+        <dt>Service</dt><dd>{c.service || <span className="muted">not identified by Zeek</span>}</dd>
+        <dt>State</dt><dd>{CONN_STATE[c.conn_state] ?? c.conn_state} <span className="muted mono small">{c.conn_state} {c.history}</span></dd>
+        <dt>Sent by originator</dt><dd>{bytes(c.orig_bytes)} in {c.orig_pkts ?? "?"} packets</dd>
+        <dt>Sent by responder</dt><dd>{bytes(c.resp_bytes)} in {c.resp_pkts ?? "?"} packets</dd>
+        {(c.orig_l2 || c.resp_l2) && (<><dt>Link-layer</dt><dd className="mono">{c.orig_l2 || "?"} → {c.resp_l2 || "?"}</dd></>)}
+        <dt>Zeek uid</dt><dd className="mono">{c.uid}</dd>
+      </dl>
+      <h3>Packets in the original capture</h3>
+      <dl className="facts">
+        <dt>Capture</dt>
+        <dd>
+          {packets.filename} <span className="mono small muted">{packets.sha256.slice(0, 16)}…</span>{" "}
+          <a href={`/api/v1${base}/evidence/${packets.evidence_id}/content`} download>Download</a>
+        </dd>
+        <dt>Time window (UTC)</dt><dd className="mono">{packets.start} to {packets.end}</dd>
+        <dt>tcpdump filter</dt><dd className="row"><code>{packets.bpf_filter}</code><Copy text={packets.bpf_filter} /></dd>
+        <dt>Wireshark filter</dt><dd className="row"><code>{packets.display_filter}</code><Copy text={packets.display_filter} /></dd>
+      </dl>
+      <h3>Protocol events in this session</h3>
+      {events.length === 0 ? (
+        <p className="muted">Zeek logged no DNS, HTTP, TLS, DHCP or SMB transactions for this session.</p>
+      ) : (
+        <ul className="plain">
+          {events.map((e) => (
+            <li key={e.id}>
+              <span className="badge">{e.protocol}</span> {e.summary}{" "}
+              <span className="small muted">{when(e.ts)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function Traffic() {
+  const ws = useWorkspace();
+  const params = useSearchParams();
+  const base = `/workspaces/${ws.id}`;
+  const [evidenceId, setEvidenceId] = useState(params.get("evidence") ?? "");
+  const [host, setHost] = useState(params.get("host") ?? "");
+  const [hostInput, setHostInput] = useState(params.get("host") ?? "");
+  const [view, setView] = useState<View>(params.get("host") ? "sessions" : "hosts");
+  const [proto, setProto] = useState("");
+  const [port, setPort] = useState("");
+  const [eventProtocol, setEventProtocol] = useState("");
+  const [search, setSearch] = useState("");
+  const [offset, setOffset] = useState(0);
+  const [selected, setSelected] = useState<string | null>(null);
+
+  const captures = useQuery({
+    queryKey: ["evidence", ws.id],
+    queryFn: () => api<Evidence[]>(`${base}/evidence`),
+    select: (items) => items.filter((e) => e.detected_format === "pcap"),
+  });
+  const scope = { evidence_id: evidenceId };
+  const summary = useQuery({
+    queryKey: ["traffic-summary", ws.id, evidenceId],
+    queryFn: () => api<TrafficSummary>(`${base}/traffic/summary`, { query: scope }),
+  });
+  const hosts = useQuery({
+    queryKey: ["traffic-hosts", ws.id, evidenceId],
+    queryFn: () => api<TrafficHost[]>(`${base}/traffic/hosts`, { query: { ...scope, limit: 1000 } }),
+    enabled: view === "hosts" || view === "graph",
+  });
+  const comms = useQuery({
+    queryKey: ["traffic-comms", ws.id, evidenceId, view === "graph" ? "" : host],
+    queryFn: () =>
+      api<Communication[]>(`${base}/traffic/communications`, {
+        query: { ...scope, host: view === "graph" ? "" : host, limit: 1000 },
+      }),
+    enabled: view === "communications" || view === "graph",
+  });
+  const sessions = useQuery({
+    queryKey: ["traffic-sessions", ws.id, evidenceId, host, proto, port, offset],
+    queryFn: () =>
+      api<Page<Conversation>>(`${base}/traffic/conversations`, {
+        query: { ...scope, host, proto, port, offset, limit: PAGE },
+      }),
+    enabled: view === "sessions",
+  });
+  const events = useQuery({
+    queryKey: ["traffic-events", ws.id, evidenceId, host, eventProtocol, search, offset],
+    queryFn: () =>
+      api<Page<ProtocolEvent>>(`${base}/traffic/events`, {
+        query: { ...scope, host, protocol: eventProtocol, q: search, offset, limit: PAGE },
+      }),
+    enabled: view === "events",
+  });
+
+  function show(next: View) {
+    setView(next);
+    setOffset(0);
+    setSelected(null);
+  }
+  function focusHost(ip: string) {
+    setHost(ip);
+    setHostInput(ip);
+    show("sessions");
+  }
+  function applyHost(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setHost(hostInput.trim());
+    setOffset(0);
+  }
+
+  const s = summary.data;
+  const noCaptures = captures.data?.length === 0;
+  const page = view === "sessions" ? sessions.data : view === "events" ? events.data : undefined;
+  const error = [summary, hosts, comms, sessions, events].find((q) => q.error)?.error;
+
+  return (
+    <main className="pad">
+      <h1>Traffic</h1>
+      <p className="muted">
+        Conversations and protocol transactions that Zeek reconstructed from uploaded packet captures.
+        These are observations from the capture. Hosts reach the inventory only through the Review tab.
+      </p>
+      {noCaptures && (
+        <p>
+          No packet captures in this workspace yet. Upload a .pcap or .pcapng file on the{" "}
+          <Link href={`/w/${ws.id}/evidence`}>Evidence</Link> tab.
+        </p>
+      )}
+      <div className="row">
+        <label className="field">Capture
+          <select value={evidenceId} onChange={(e) => { setEvidenceId(e.target.value); setOffset(0); setSelected(null); }}>
+            <option value="">All captures</option>
+            {captures.data?.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.filename}{c.latest_job?.status !== "succeeded" ? ` (${c.latest_job?.status ?? "not parsed"})` : ""}
+              </option>
+            ))}
+          </select>
+        </label>
+        <form className="row" onSubmit={applyHost}>
+          <label className="field">Host
+            <input value={hostInput} onChange={(e) => setHostInput(e.target.value)} placeholder="IP address" maxLength={45} />
+          </label>
+          <button>Filter</button>
+          {host && <button type="button" onClick={() => { setHost(""); setHostInput(""); setOffset(0); }}>Clear</button>}
+        </form>
+      </div>
+
+      {s && (
+        <div className="row small" style={{ marginTop: 8 }} aria-label="Capture summary">
+          <span className="card">{s.conversations.toLocaleString()} sessions</span>
+          <span className="card">{s.hosts.toLocaleString()} addresses</span>
+          <span className="card">{formatBytes(s.bytes)} payload</span>
+          {Object.entries(s.events_by_protocol).map(([p, n]) => (
+            <span key={p} className="card">{n.toLocaleString()} {p.toUpperCase()}</span>
+          ))}
+          {s.first_seen && <span className="muted">{when(s.first_seen)} to {when(s.last_seen)}</span>}
+        </div>
+      )}
+
+      <nav className="tabs" aria-label="Traffic views" style={{ marginTop: 12 }}>
+        {VIEWS.map(([v, text]) => (
+          <button key={v} type="button" className={view === v ? "active" : ""} aria-pressed={view === v} onClick={() => show(v)}>
+            {text}
+          </button>
+        ))}
+      </nav>
+      {error && <p className="error" role="alert">{error.message}</p>}
+
+      {view === "hosts" && (
+        <table className="grid" style={{ marginTop: 8 }}>
+          <thead>
+            <tr><th>Address</th><th>Asset</th><th>Sessions started</th><th>Sessions answered</th><th>Sent</th><th>Received</th><th>Peers</th><th>First seen</th><th>Last seen</th></tr>
+          </thead>
+          <tbody>
+            {hosts.data?.length === 0 && <tr><td colSpan={9} className="muted">No traffic.</td></tr>}
+            {hosts.data?.map((h) => (
+              <tr key={h.ip}>
+                <td><button className="link mono" onClick={() => focusHost(h.ip)}>{h.ip}</button></td>
+                <td>{h.asset_id ? h.asset_name : <span className="muted">none</span>}</td>
+                <td>{h.started}</td>
+                <td>{h.answered}</td>
+                <td>{formatBytes(h.bytes_sent)}</td>
+                <td>{formatBytes(h.bytes_received)}</td>
+                <td>{h.peers}</td>
+                <td className="small">{when(h.first_seen)}</td>
+                <td className="small">{when(h.last_seen)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      {view === "communications" && (
+        <table className="grid" style={{ marginTop: 8 }}>
+          <thead>
+            <tr><th>From</th><th>To</th><th>Port</th><th>Service</th><th>Sessions</th><th>Answered</th><th>Sent</th><th>Returned</th><th>First</th><th>Last</th></tr>
+          </thead>
+          <tbody>
+            {comms.data?.length === 0 && <tr><td colSpan={10} className="muted">No traffic.</td></tr>}
+            {comms.data?.map((c) => (
+              <tr key={`${c.orig_h}>${c.resp_h}:${c.resp_p}/${c.proto}`}>
+                <td><button className="link mono" onClick={() => focusHost(c.orig_h)}>{c.orig_h}</button></td>
+                <td><button className="link mono" onClick={() => focusHost(c.resp_h)}>{c.resp_h}</button></td>
+                <td className="mono">{c.resp_p}/{c.proto}</td>
+                <td>{c.service || <span className="muted">unknown</span>}</td>
+                <td>{c.conversations}</td>
+                <td>{c.answered}</td>
+                <td>{formatBytes(c.orig_bytes)}</td>
+                <td>{formatBytes(c.resp_bytes)}</td>
+                <td className="small">{when(c.first_seen)}</td>
+                <td className="small">{when(c.last_seen)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      {view === "sessions" && (
+        <>
+          <div className="row" style={{ marginTop: 8 }}>
+            <label className="field">Protocol
+              <select value={proto} onChange={(e) => { setProto(e.target.value); setOffset(0); }}>
+                <option value="">any</option><option value="tcp">TCP</option><option value="udp">UDP</option><option value="icmp">ICMP</option>
+              </select>
+            </label>
+            <label className="field">Responder port
+              <input type="number" min={0} max={65535} value={port} onChange={(e) => { setPort(e.target.value); setOffset(0); }} style={{ width: 100 }} />
+            </label>
+          </div>
+          <table className="grid" style={{ marginTop: 8 }}>
+            <thead>
+              <tr><th>Started</th><th>Originator</th><th>Responder</th><th>Service</th><th>State</th><th>Sent</th><th>Returned</th><th>Duration</th></tr>
+            </thead>
+            <tbody>
+              {sessions.data?.items.length === 0 && <tr><td colSpan={8} className="muted">No sessions match.</td></tr>}
+              {sessions.data?.items.map((c) => (
+                <tr key={c.id} className={selected === c.id ? "selected" : ""}>
+                  <td className="small"><button className="link" onClick={() => setSelected(c.id)}>{when(c.ts)}</button></td>
+                  <td className="mono">{c.orig_h}:{c.orig_p}</td>
+                  <td className="mono">{c.resp_h}:{c.resp_p}/{c.proto}</td>
+                  <td>{c.service || <span className="muted">unknown</span>}</td>
+                  <td title={c.conn_state}>{CONN_STATE[c.conn_state] ?? c.conn_state}</td>
+                  <td>{bytes(c.orig_bytes)}</td>
+                  <td>{bytes(c.resp_bytes)}</td>
+                  <td>{c.duration === null ? "" : `${c.duration.toFixed(3)} s`}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {selected && <SessionDetail base={base} id={selected} onClose={() => setSelected(null)} />}
+        </>
+      )}
+
+      {view === "events" && (
+        <>
+          <div className="row" style={{ marginTop: 8 }}>
+            <label className="field">Protocol
+              <select value={eventProtocol} onChange={(e) => { setEventProtocol(e.target.value); setOffset(0); }}>
+                <option value="">any</option>
+                {["dns", "http", "tls", "dhcp", "smb"].map((p) => <option key={p} value={p}>{p.toUpperCase()}</option>)}
+              </select>
+            </label>
+            <label className="field">Contains
+              <input value={search} maxLength={200} onChange={(e) => { setSearch(e.target.value); setOffset(0); }} placeholder="example.test" />
+            </label>
+          </div>
+          <table className="grid" style={{ marginTop: 8 }}>
+            <thead><tr><th>Time</th><th>Protocol</th><th>Client</th><th>Server</th><th>What happened</th></tr></thead>
+            <tbody>
+              {events.data?.items.length === 0 && <tr><td colSpan={5} className="muted">No events match.</td></tr>}
+              {events.data?.items.map((e) => (
+                <tr key={e.id}>
+                  <td className="small">{when(e.ts)}</td>
+                  <td><span className="badge">{e.protocol}</span></td>
+                  <td className="mono">{e.orig_h}</td>
+                  <td className="mono">{e.resp_h}{e.resp_p !== null ? `:${e.resp_p}` : ""}</td>
+                  <td>{e.summary}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+
+      {page && page.total > PAGE && (
+        <div className="row" style={{ marginTop: 8 }}>
+          <button disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>Previous</button>
+          <span className="small muted">
+            {offset + 1} to {Math.min(offset + PAGE, page.total)} of {page.total.toLocaleString()}
+          </span>
+          <button disabled={offset + PAGE >= page.total} onClick={() => setOffset(offset + PAGE)}>Next</button>
+        </div>
+      )}
+
+      {view === "graph" && hosts.data && comms.data && (
+        <TrafficGraph hosts={hosts.data} communications={comms.data} onSelectHost={focusHost} />
+      )}
+    </main>
+  );
+}
+
+export default function TrafficPage() {
+  return (
+    <Suspense fallback={<main className="pad muted">Loading…</main>}>
+      <Traffic />
+    </Suspense>
+  );
+}

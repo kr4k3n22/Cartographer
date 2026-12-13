@@ -108,7 +108,7 @@ export default function EvidencePage() {
       </p>
       {ws.canEdit && (
         <form className="card stack" style={{ maxWidth: 640 }} onSubmit={submit}>
-          <label className="field">File (Nmap XML or inventory CSV are parsed; any other file is stored only)
+          <label className="field">File (Nmap XML, inventory CSV and packet captures are parsed; any other file is stored only)
             <input ref={fileInput} type="file" name="file" required />
           </label>
           <label className="field">What it is<input name="description" maxLength={2000} placeholder="Perimeter scan of the plant network" /></label>
@@ -160,6 +160,9 @@ export default function EvidencePage() {
                 </td>
                 <td className="row">
                   <a href={`/api/v1${base}/${e.id}/content`} download>Download</a>
+                  {e.detected_format === "pcap" && e.latest_job?.status === "succeeded" && (
+                    <Link href={`/w/${ws.id}/traffic?evidence=${e.id}`}>Traffic</Link>
+                  )}
                   {ws.canEdit && e.detected_format !== "unknown" &&
                     (!e.latest_job || e.latest_job.status === "failed" || e.latest_job.status === "queued") && (
                       <button onClick={() => parse.mutate(e.id)} disabled={parse.isPending}>

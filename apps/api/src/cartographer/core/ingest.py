@@ -20,9 +20,17 @@ from cartographer.core.models import (
     ServiceObservation,
     SourceKind,
 )
-from cartographer.core.parsers import ParseError, ParseResult, inventory_csv, nmap_xml
+from cartographer.core.parsers import (
+    ParseError,
+    ParseResult,
+    inventory_csv,
+    nmap_xml,
+    zeek_capture,
+)
 
-PARSERS: dict[EvidenceFormat, tuple[str, Callable[[Path], ParseResult], SourceKind]] = {
+PARSERS: dict[EvidenceFormat, tuple[str, Callable[[Path], ParseResult] | None, SourceKind]] = {
+    # Captures are read through the packet analyzer service, not a file parser.
+    EvidenceFormat.PCAP: (zeek_capture.VERSION, None, SourceKind.OBSERVATION),
     EvidenceFormat.NMAP_XML: (nmap_xml.VERSION, nmap_xml.parse, SourceKind.OBSERVATION),
     EvidenceFormat.INVENTORY_CSV: (
         inventory_csv.VERSION,
@@ -69,7 +77,12 @@ def run_job(db: Session, job_id: uuid.UUID) -> ImportJob:
     try:
         if not evidence.verify(item.sha256):
             raise ParseError("Stored file no longer matches its recorded SHA-256.")
-        result = parse(evidence.path_for(item.sha256))
+        if parse is None:
+            job.stats = {"stage": "Zeek is reconstructing sessions"}
+            db.commit()
+            result = zeek_capture.ingest(db, job, item)
+        else:
+            result = parse(evidence.path_for(item.sha256))
     except ParseError as exc:
         return _finish(db, job, JobStatus.FAILED, error=str(exc))
     except Exception as exc:

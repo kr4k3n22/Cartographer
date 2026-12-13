@@ -67,6 +67,25 @@ done
   || fail "expected 2 pending observations"
 echo "ok: evidence stored, parsed by the worker, observations pending review"
 
+# Packet capture: the worker hands it to the Zeek analyzer container and stores what it reports.
+pc="$(upload apps/api/tests/fixtures/synthetic.pcap | python3 -c 'import json,sys; print(json.load(sys.stdin)["evidence"]["id"])')" \
+  || fail "capture upload"
+for _ in $(seq 1 60); do
+  st="$(api GET "/workspaces/$ws/evidence/$pc" | python3 -c 'import json,sys; j=json.load(sys.stdin)["latest_job"]; print(j["status"] if j else "none")')"
+  [ "$st" = "succeeded" ] && break
+  [ "$st" = "failed" ] && fail "capture import failed: $(api GET "/workspaces/$ws/evidence/$pc")"
+  sleep 1
+done
+[ "$st" = "succeeded" ] || fail "capture import did not finish (status $st)"
+summary="$(api GET "/workspaces/$ws/traffic/summary?evidence_id=$pc")"
+printf '%s' "$summary" | python3 -c '
+import json, sys
+s = json.load(sys.stdin)
+assert s["conversations"] == 4, s
+assert s["events_by_protocol"] == {"dns": 1, "http": 1, "tls": 1}, s
+' || fail "unexpected traffic summary: $summary"
+echo "ok: packet capture reconstructed by Zeek (4 sessions, DNS, HTTP and TLS events)"
+
 # A 25 MB file goes up in chunks (the web server buffers single bodies) and must arrive intact.
 big="$(mktemp)"
 head -c 26214400 /dev/urandom > "$big"
@@ -113,6 +132,6 @@ api GET "/workspaces/$ws/evidence/$ev/content" | cmp -s - apps/api/tests/fixture
 echo "ok: data, session and audit trail persist across restart"
 
 [ "$(compose exec -T cartographer-postgres psql -U cartographer -d cartographer -qtAc \
-  "SELECT version_num FROM alembic_version")" = "0003_m2_evidence" ] || fail "migrations not applied"
+  "SELECT version_num FROM alembic_version")" = "0004_m3_packets" ] || fail "migrations not applied"
 echo "ok: migrations at head"
 echo "smoke test passed"

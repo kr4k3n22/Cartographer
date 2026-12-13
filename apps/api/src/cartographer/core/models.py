@@ -437,6 +437,7 @@ class MapNode(Base):
 class EvidenceFormat(enum.StrEnum):
     NMAP_XML = "nmap_xml"
     INVENTORY_CSV = "inventory_csv"
+    PCAP = "pcap"
     UNKNOWN = "unknown"
 
 
@@ -609,6 +610,82 @@ class ServiceObservation(Base):
     )
 
 
+# --- packet captures (M3) ------------------------------------------------------------------
+
+
+class Conversation(Base):
+    """One connection as Zeek reconstructed it from a capture, with directional counts.
+
+    orig is the side that started the connection, resp the side that answered. Byte counts are
+    payload bytes as Zeek measured them and may be null when Zeek could not tell.
+    """
+
+    __tablename__ = "conversations"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    evidence_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("evidence_items.id", ondelete="CASCADE"), nullable=False
+    )
+    job_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("import_jobs.id", ondelete="CASCADE"), nullable=False
+    )
+    uid: Mapped[str] = mapped_column(String(32), nullable=False)
+    ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    duration: Mapped[float | None] = mapped_column(Float)
+    proto: Mapped[str] = mapped_column(String(8), nullable=False)
+    service: Mapped[str] = mapped_column(String(64), server_default="", nullable=False)
+    orig_h: Mapped[str] = mapped_column(String(45), nullable=False)
+    orig_p: Mapped[int] = mapped_column(Integer, nullable=False)
+    resp_h: Mapped[str] = mapped_column(String(45), nullable=False)
+    resp_p: Mapped[int] = mapped_column(Integer, nullable=False)
+    orig_bytes: Mapped[int | None] = mapped_column(BigInteger)
+    resp_bytes: Mapped[int | None] = mapped_column(BigInteger)
+    orig_pkts: Mapped[int | None] = mapped_column(BigInteger)
+    resp_pkts: Mapped[int | None] = mapped_column(BigInteger)
+    orig_ip_bytes: Mapped[int | None] = mapped_column(BigInteger)
+    resp_ip_bytes: Mapped[int | None] = mapped_column(BigInteger)
+    conn_state: Mapped[str] = mapped_column(String(8), server_default="", nullable=False)
+    history: Mapped[str] = mapped_column(String(64), server_default="", nullable=False)
+    orig_l2: Mapped[str] = mapped_column(String(17), server_default="", nullable=False)
+    resp_l2: Mapped[str] = mapped_column(String(17), server_default="", nullable=False)
+    __table_args__ = (
+        Index("ix_conv_ws_ev_ts", "workspace_id", "evidence_id", "ts"),
+        Index("ix_conv_ws_orig", "workspace_id", "orig_h"),
+        Index("ix_conv_ws_resp", "workspace_id", "resp_h"),
+        Index("ix_conv_ev_uid", "evidence_id", "uid"),
+    )
+
+
+class ProtocolEvent(Base):
+    """An application-layer transaction (DNS, HTTP, TLS, DHCP, SMB) seen in a capture."""
+
+    __tablename__ = "protocol_events"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    evidence_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("evidence_items.id", ondelete="CASCADE"), nullable=False
+    )
+    job_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("import_jobs.id", ondelete="CASCADE"), nullable=False
+    )
+    uid: Mapped[str] = mapped_column(String(32), server_default="", nullable=False)
+    ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    protocol: Mapped[str] = mapped_column(String(16), nullable=False)
+    orig_h: Mapped[str] = mapped_column(String(45), server_default="", nullable=False)
+    resp_h: Mapped[str] = mapped_column(String(45), server_default="", nullable=False)
+    resp_p: Mapped[int | None] = mapped_column(Integer)
+    summary: Mapped[str] = mapped_column(String(500), nullable=False)
+    detail: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}", nullable=False)
+    __table_args__ = (
+        Index("ix_pev_ws_ev_proto", "workspace_id", "evidence_id", "protocol", "ts"),
+        Index("ix_pev_ev_uid", "evidence_id", "uid"),
+    )
+
+
 # --- audit ----------------------------------------------------------------------------------
 
 
@@ -648,4 +725,6 @@ WORKSPACE_SCOPED_TABLES = (
     "import_jobs",
     "host_observations",
     "service_observations",
+    "conversations",
+    "protocol_events",
 )

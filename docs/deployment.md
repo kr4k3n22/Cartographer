@@ -1,4 +1,4 @@
-# Deployment (M2)
+# Deployment (M3)
 
 ## Prerequisites
 
@@ -40,6 +40,7 @@ it prints nothing sensitive.
 | cartographer-web | Web UI, proxies `/api/*` to the API | backend + frontend; publishes 8080 | none |
 | cartographer-api | REST API, writes uploaded evidence | backend (internal) | `evidence-data` volume |
 | cartographer-worker | Background jobs (Celery), parses evidence | backend (internal) | `evidence-data`, read-only |
+| cartographer-packets | Packet analyzer (Zeek), called by the worker | backend (internal) | `evidence-data` read-only, `packets-scratch` |
 | cartographer-migrate | Runs `alembic upgrade head`, then exits | backend (internal) | none |
 | cartographer-postgres | Authoritative data | backend (internal) | `postgres-data` volume |
 | cartographer-redis | Job queue (Valkey) | backend (internal) | `queue-data` volume |
@@ -57,7 +58,7 @@ host's LAN. Only the web container is reachable from the host.
 ## Restart and persistence
 
 Every long-running service uses `restart: unless-stopped`. Data lives in the named volumes
-(`postgres-data`, `queue-data`, `evidence-data`) and survives `docker compose down` and host
+(`postgres-data`, `queue-data`, `evidence-data`; `packets-scratch` holds only temporary files) and survives `docker compose down` and host
 reboots. `docker compose down -v` deletes it. Back up `postgres-data` and `evidence-data` together:
 evidence records point at files by hash.
 
@@ -67,7 +68,20 @@ evidence records point at files by hash.
   in 4 MiB chunks; API clients can send files up to 8 MiB in one request, larger ones in chunks
   (see ADR 0003).
 - Uploads need free space on the evidence volume for the file plus one in-progress copy.
-- Nmap XML (`-oX`) and inventory CSV are parsed. Other files are stored and listed but not parsed.
+- Nmap XML (`-oX`), inventory CSV and packet captures (pcap, pcapng) are parsed. Other files are
+  stored and listed but not parsed.
+
+## Packet captures
+
+- Captures are analysed by Zeek in `cartographer-packets`, one at a time. A capture that takes
+  longer than `CARTOGRAPHER_ZEEK_TIMEOUT` seconds (default 3600) fails and can be retried.
+- Zeek's working files go to the `packets-scratch` volume and are deleted after each capture.
+  Allow free space there of roughly the capture's size.
+- The analyzer has a 4 GiB memory limit. Split very large captures (for example with `editcap -c`)
+  before upload.
+- If an import fails with "packet analyzer (cartographer-packets) is not reachable", run
+  `docker compose ps cartographer-packets` and `docker compose logs cartographer-packets`, then
+  use Retry on the Evidence tab.
 
 ## Troubleshooting
 
@@ -82,4 +96,4 @@ evidence records point at files by hash.
 ## Not yet covered
 
 Offline installation from saved images, backup and restore, TLS termination and the optional
-profiles (scanner, packet analysis, AI) arrive in later milestones.
+profiles (scanner, TShark, AI) arrive in later milestones.

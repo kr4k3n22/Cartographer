@@ -567,3 +567,98 @@ class UploadSessionOut(Model):
     declared_size: int
     received: int
     chunk_size: int
+
+
+# --- packet captures ------------------------------------------------------------------------
+
+
+class ConversationOut(Model):
+    id: uuid.UUID
+    evidence_id: uuid.UUID
+    uid: str
+    ts: datetime
+    duration: float | None
+    proto: str
+    service: str
+    orig_h: str
+    orig_p: int
+    resp_h: str
+    resp_p: int
+    orig_bytes: int | None
+    resp_bytes: int | None
+    orig_pkts: int | None
+    resp_pkts: int | None
+    conn_state: str
+    history: str
+    orig_l2: str
+    resp_l2: str
+
+
+class ProtocolEventOut(Model):
+    id: uuid.UUID
+    evidence_id: uuid.UUID
+    uid: str
+    ts: datetime
+    protocol: str
+    orig_h: str
+    resp_h: str
+    resp_p: int | None
+    summary: str
+    detail: dict[str, Any]
+
+
+class PacketReference(Model):
+    """Where the packets behind a conversation are in the original capture file."""
+
+    evidence_id: uuid.UUID
+    filename: str
+    sha256: str
+    bpf_filter: str
+    display_filter: str
+    start: datetime
+    end: datetime
+
+
+class ConversationDetail(Model):
+    conversation: ConversationOut
+    events: list[ProtocolEventOut]
+    packets: PacketReference
+
+
+class Communication(Model):
+    """Conversations between two addresses on one responder port, aggregated."""
+
+    orig_h: str
+    resp_h: str
+    proto: str
+    resp_p: int
+    service: str
+    conversations: int
+    orig_bytes: int
+    resp_bytes: int
+    first_seen: datetime
+    last_seen: datetime
+    answered: int
+
+
+class TrafficHost(Model):
+    ip: str
+    started: int
+    answered: int
+    bytes_sent: int
+    bytes_received: int
+    peers: int
+    first_seen: datetime
+    last_seen: datetime
+    asset_id: uuid.UUID | None = None
+    asset_name: str = ""
+
+
+class TrafficSummary(Model):
+    conversations: int
+    hosts: int
+    bytes: int
+    first_seen: datetime | None
+    last_seen: datetime | None
+    by_proto: dict[str, int]
+    events_by_protocol: dict[str, int]

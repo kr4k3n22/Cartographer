@@ -29,6 +29,9 @@ acknowledgment, and fixes for confirmed issues are released with a note in CHANG
   the whole import. Evidence is only ever served back as a download, never rendered.
 - Parsed results are kept as observations until an analyst accepts them, and accepted values keep
   a pointer to the evidence they came from.
+- Packet captures are analysed by unmodified Zeek in a separate container with no database
+  credentials, read-only access to evidence, no network route out, and time and memory limits.
+  The worker sends it only a hash. Values Zeek reports are length-capped and shown as text.
 - There is no TLS termination in the stack yet. Keep it bound to 127.0.0.1, or put it behind your
   own TLS reverse proxy and set `CARTOGRAPHER_COOKIE_SECURE=true`. Single sign-on and MFA are not
   implemented.

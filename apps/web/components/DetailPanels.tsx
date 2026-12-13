@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import {
   ASSESSMENT,
@@ -215,7 +216,15 @@ export function AssetPanel({
           {a.identifiers.map((i) => (
             <tr key={i.id}>
               <td>{i.kind}</td>
-              <td className="mono">{i.value}</td>
+              <td className="mono">
+                {i.value}
+                {(i.kind === "ipv4" || i.kind === "ipv6") && (
+                  <>
+                    {" "}
+                    <Link className="small" href={`/w/${workspaceId}/traffic?host=${encodeURIComponent(i.value)}`}>traffic</Link>
+                  </>
+                )}
+              </td>
               <td title={i.source_ref || undefined}><SourceBadge source={i.source_kind} /></td>
               <td>
                 {canEdit && (
