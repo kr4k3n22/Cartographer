@@ -24,7 +24,9 @@ import {
   movedSummary,
   notRestoredText,
   resolveProfile,
+  scanStatusText,
   serviceText,
+  splitTargets,
   type AssetNote,
   type EndpointEvent,
   type ImportProfile,
@@ -318,5 +320,18 @@ describe("hunt helpers", () => {
   it("describes state", () => {
     expect(huntState({ status: "open", outcome: null, concluded_by_name: "" })).toBe("Open");
     expect(huntState({ status: "concluded", outcome: "escalated", concluded_by_name: "Dana" })).toBe("Escalated, concluded by Dana");
+  });
+});
+
+describe("discovery helpers", () => {
+  it("splits targets typed in any common way and drops repeats", () => {
+    expect(splitTargets("10.0.0.1, 10.0.0.0/24\n10.0.0.1;  192.0.2.5 ")).toEqual(["10.0.0.1", "10.0.0.0/24", "192.0.2.5"]);
+    expect(splitTargets("  ")).toEqual([]);
+  });
+  it("describes scan states", () => {
+    expect(scanStatusText({ status: "running", cancel_requested: true, import_status: null })).toBe("Stopping");
+    expect(scanStatusText({ status: "succeeded", cancel_requested: false, import_status: "running" })).toBe("Done, parsing results");
+    expect(scanStatusText({ status: "succeeded", cancel_requested: false, import_status: "succeeded" })).toBe("Done");
+    expect(scanStatusText({ status: "queued", cancel_requested: false, import_status: null })).toBe("Waiting for the scanner");
   });
 });

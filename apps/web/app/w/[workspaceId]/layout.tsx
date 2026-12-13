@@ -11,7 +11,7 @@ import { WorkspaceContext } from "@/lib/workspace";
 
 const SECTIONS = [
   ["Map", [["", "Network map"], ["/assets", "Assets"], ["/segments", "Segments"]]],
-  ["Collect", [["/evidence", "Evidence"], ["/traffic", "Traffic"], ["/sources", "Live sources"]]],
+  ["Collect", [["/evidence", "Evidence"], ["/traffic", "Traffic"], ["/sources", "Live sources"], ["/discovery", "Discovery"]]],
   ["Review", [["/review", "Review"], ["/resolution", "Resolution"]]],
   ["Analyze", [["/baselines", "Baselines"], ["/detections", "Detections"], ["/hunting", "Hunting"], ["/hunts", "Hunts"]]],
   ["Workspace", [["/members", "Members"], ["/audit", "Audit log"]]],

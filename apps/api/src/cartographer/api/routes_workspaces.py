@@ -125,6 +125,7 @@ def list_members(access: CanRead, db: Db) -> list[MemberOut]:
             display_name=u.display_name,
             role=m.role,
             is_service=u.is_service,
+            can_scan=m.can_scan,
         )
         for m, u in rows
     ]
@@ -180,8 +181,15 @@ def set_member(user_id: uuid.UUID, body: MemberSet, access: CanManage, db: Db) -
         correlation_id=access.actor.correlation_id,
     )
     db.commit()
+    if body.role == WorkspaceRole.REVIEWER and membership.can_scan:
+        # Reviewers only read; scanning goes with the role change.
+        membership.can_scan = False
     return MemberOut(
-        user_id=user.id, username=user.username, display_name=user.display_name, role=body.role
+        user_id=user.id,
+        username=user.username,
+        display_name=user.display_name,
+        role=body.role,
+        can_scan=membership.can_scan,
     )
 
 

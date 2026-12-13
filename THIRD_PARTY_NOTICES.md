@@ -35,8 +35,15 @@ coverage view. (c) 2026 The MITRE Corporation. This work is reproduced and distr
 permission of The MITRE Corporation, under the ATT&CK terms of use. Only the IDs and names of the
 techniques the rules and views refer to are included; the ATT&CK dataset is not bundled.
 
+## Nmap (optional scanner, built by the operator)
+
+The optional `cartographer-scanner` image installs Nmap from the Ubuntu package when the operator
+builds it. Nmap is distributed under the Nmap Public Source License (NPSL 0.95) by the Nmap
+Project and Ubuntu; this project does not distribute Nmap or publish that image. Cartographer
+runs Nmap as a separate program and reads its XML output.
+
 ## Planned components (later milestones)
 
 TShark/Wireshark (GPL-2.0, separate container, source offer in the offline
 bundle), Suricata (GPL-2.0, separate container), MITRE ATT&CK data (MITRE terms of use; copyright
-notice reproduced with the dataset), Nmap (NPSL 0.95, never redistributed by this project).
+notice reproduced with the dataset).

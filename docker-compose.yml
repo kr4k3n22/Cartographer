@@ -18,6 +18,8 @@ x-backend-env: &backend-env
   CARTOGRAPHER_DATABASE_URL: postgresql://cartographer:${CARTOGRAPHER_DB_PASSWORD:?set CARTOGRAPHER_DB_PASSWORD in .env}@cartographer-postgres:5432/cartographer
   CARTOGRAPHER_QUEUE_URL: redis://:${CARTOGRAPHER_QUEUE_PASSWORD:?set CARTOGRAPHER_QUEUE_PASSWORD in .env}@cartographer-redis:6379/0
   CARTOGRAPHER_COOKIE_SECURE: ${CARTOGRAPHER_COOKIE_SECURE:-false}
+  # Active discovery stays off unless the operator turns it on and starts the scanner (ADR 0014).
+  CARTOGRAPHER_DISCOVERY_ENABLED: ${CARTOGRAPHER_DISCOVERY_ENABLED:-false}
 
 services:
   cartographer-postgres:
@@ -155,6 +157,34 @@ services:
       resources:
         limits: { memory: 4g, pids: 256 }
 
+  # Scanner for authorized active discovery. Opt-in: started only with the Compose profile
+  # "discovery", and built locally by the operator from the distribution's Nmap package; the
+  # project never publishes this image (ADR 0001, ADR 0014). It holds no credentials and refuses
+  # any target outside CARTOGRAPHER_SCANNER_ALLOWED, whatever the API asks. It is the only
+  # service besides the web front end with a route out of the backend network, on "scan".
+  cartographer-scanner:
+    <<: *hardening
+    profiles: [discovery]
+    image: cartographer-scanner:local
+    build: { context: ./apps/scanner }
+    pull_policy: never
+    environment:
+      CARTOGRAPHER_SCANNER_ALLOWED: ${CARTOGRAPHER_SCANNER_ALLOWED:-}
+      CARTOGRAPHER_SCANNER_MAX_ADDRESSES: ${CARTOGRAPHER_SCANNER_MAX_ADDRESSES:-4096}
+      CARTOGRAPHER_SCANNER_MAX_RATE: ${CARTOGRAPHER_SCANNER_MAX_RATE:-300}
+      CARTOGRAPHER_SCANNER_MAX_SECONDS: ${CARTOGRAPHER_SCANNER_MAX_SECONDS:-7200}
+    tmpfs: [/tmp]
+    networks: [backend, scan]
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8200/health', timeout=5).status == 200 else 1)"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 10s
+    deploy:
+      resources:
+        limits: { memory: 512m, pids: 128 }
+
   cartographer-web:
     <<: *hardening
     image: cartographer-web:${CARTOGRAPHER_VERSION:-dev}
@@ -183,6 +213,8 @@ networks:
   backend:
     internal: true
   frontend: {}
+  # Only the scanner joins this one, and only under the "discovery" profile.
+  scan: {}
 
 volumes:
   postgres-data:

@@ -1,9 +1,11 @@
 """Worker tasks."""
 
 import uuid
+from typing import Any
 
-from cartographer.core import baseline, ingest, ip_reference
+from cartographer.core import baseline, discovery, ingest, ip_reference
 from cartographer.core.db import new_session
+from cartographer.core.models import ScanJob
 from cartographer.worker.app import celery_app
 
 INGEST_TASK = "cartographer.ingest_evidence"
@@ -35,3 +37,20 @@ def load_ip_reference(set_id: str, user_id: str) -> str:
     """Load an operator-supplied ASN/country file as the administrator who chose it."""
     with new_session(uuid.UUID(user_id)) as db:
         return ip_reference.load(db, uuid.UUID(set_id)).status
+
+
+@celery_app.task(name="cartographer.run_scan", bind=True, max_retries=240)  # type: ignore[untyped-decorator]
+def run_scan(self: Any, job_id: str, user_id: str) -> str:
+    """Run an authorized scan as the analyst who asked for it. Waits while the scanner is busy
+    with another job (up to two hours), then gives up."""
+    with new_session(uuid.UUID(user_id)) as db:
+        result = discovery.run(db, uuid.UUID(job_id))
+        if result is discovery.RETRY:
+            if self.request.retries >= self.max_retries:
+                job = db.get(ScanJob, uuid.UUID(job_id))
+                if job is not None:
+                    discovery.finish(db, job, "failed", "The scanner stayed busy for two hours.")
+                return "failed"
+            raise self.retry(countdown=30)
+        assert isinstance(result, ScanJob)
+        return result.status

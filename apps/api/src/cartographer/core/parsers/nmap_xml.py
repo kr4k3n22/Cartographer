@@ -118,8 +118,16 @@ def parse(path: Path) -> ParseResult:
     stats: dict[str, Any] = {"hosts_up": 0, "hosts_skipped": 0, "services": 0}
     scan_start: datetime | None = None
     saw_root = False
+    # Nmap writes "<!DOCTYPE nmaprun>" at the top of every file, so a bare DOCTYPE is allowed.
+    # Entity declarations and external references are still refused (billion laughs, XXE).
     try:
-        for event, el in iterparse(str(path), events=("start", "end"), forbid_dtd=True):
+        for event, el in iterparse(
+            str(path),
+            events=("start", "end"),
+            forbid_dtd=False,
+            forbid_entities=True,
+            forbid_external=True,
+        ):
             if event == "start":
                 if el.tag == "nmaprun" and not saw_root:
                     saw_root = True

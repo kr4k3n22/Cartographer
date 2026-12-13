@@ -1,4 +1,4 @@
-# Deployment (M4 and live ingestion)
+# Deployment (through M5)
 
 ## Prerequisites
 
@@ -44,6 +44,7 @@ it prints nothing sensitive.
 | cartographer-migrate | Runs `alembic upgrade head`, then exits | backend (internal) | none |
 | cartographer-postgres | Authoritative data | backend (internal) | `postgres-data` volume |
 | cartographer-redis | Job queue (Valkey) | backend (internal) | `queue-data` volume |
+| cartographer-scanner | Optional Nmap scanner, profile `discovery`, built locally | backend + `scan` | none |
 
 The `backend` network is marked internal, so those containers cannot reach the internet or the
 host's LAN. Only the web container is reachable from the host.
@@ -138,6 +139,30 @@ evidence records point at files by hash.
   thousands of assets that share many values, the list is capped at 20,000 matching pairs before
   weighing; narrow it with the asset filter (API `asset_id`) if needed.
 
+## Active discovery (optional)
+
+Scanning is off until the operator turns it on. The scanner image is built on your machine from
+Ubuntu's Nmap package; the project does not publish it (ADR 0001, ADR 0014).
+
+1. Build it: `docker compose --profile discovery build cartographer-scanner`.
+2. In `.env`, set `CARTOGRAPHER_DISCOVERY_ENABLED=true` and the ranges the scanner may ever
+   reach, for example `CARTOGRAPHER_SCANNER_ALLOWED=10.20.0.0/16,10.30.1.0/24`. Empty means it
+   refuses every target. Optional caps: `CARTOGRAPHER_SCANNER_MAX_ADDRESSES` (4096),
+   `CARTOGRAPHER_SCANNER_MAX_RATE` (300 packets per second), `CARTOGRAPHER_SCANNER_MAX_SECONDS`
+   (7200).
+3. Start with the profile: `docker compose --profile discovery up -d`.
+4. In a workspace, an administrator adds the authorized ranges on the Discovery page and ticks
+   "Can scan" for the people who may scan on the Members page.
+
+The scanner joins the `scan` network, a normal Docker bridge, so it reaches what the Docker host
+can reach through NAT. To scan from an address on the target LAN instead, create a macvlan network
+and attach the scanner to it in a Compose override. The TCP profiles need no extra privileges.
+UDP and OS fingerprinting need raw sockets and are shown as unavailable; enabling them means
+adding `NET_RAW` and dropping `no-new-privileges` for this container, which is not recommended.
+
+To turn discovery off, set `CARTOGRAPHER_DISCOVERY_ENABLED=false` and stop the scanner with
+`docker compose --profile discovery stop cartographer-scanner`. Earlier results stay as evidence.
+
 ## Troubleshooting
 
 - `set CARTOGRAPHER_DB_PASSWORD in .env`: the `.env` file is missing a required value.
@@ -151,4 +176,4 @@ evidence records point at files by hash.
 ## Not yet covered
 
 Offline installation from saved images, backup and restore, TLS termination and the optional
-profiles (scanner, TShark, AI) arrive in later milestones.
+profiles (TShark, AI) arrive in later milestones.

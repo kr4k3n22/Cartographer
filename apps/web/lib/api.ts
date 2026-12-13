@@ -249,6 +249,8 @@ export interface Member {
   display_name: string;
   role: Role;
   is_service: boolean;
+  /** Granted active discovery in this workspace, on top of the role. */
+  can_scan: boolean;
 }
 
 export interface CsvRow {
@@ -1425,4 +1427,85 @@ export function parseTechniques(text: string): { ok: string[]; bad: string[] } {
 export function huntState(h: Pick<Hunt, "status" | "outcome" | "concluded_by_name">): string {
   if (h.status === "open" || !h.outcome) return "Open";
   return `${HUNT_OUTCOME[h.outcome]}${h.concluded_by_name ? `, concluded by ${h.concluded_by_name}` : ""}`;
+}
+
+// --- active discovery (M5) --------------------------------------------------------------------
+
+export interface ScanProfile {
+  id: string;
+  label: string;
+  description: string;
+  ports: "none" | "optional" | "required";
+  needs_raw: boolean;
+  available: boolean;
+}
+
+export interface DiscoveryStatus {
+  enabled: boolean;
+  scanner: {
+    reachable: boolean;
+    error: string;
+    nmap_version: string;
+    allowed: string[];
+    raw: boolean;
+    max_addresses: number;
+    max_rate: number;
+  };
+  profiles: ScanProfile[];
+  can_scan: boolean;
+  can_manage: boolean;
+  max_addresses: number;
+  max_rate: number;
+}
+
+export interface DiscoveryScope {
+  id: string;
+  cidr: string;
+  kind: "allow" | "exclude";
+  label: string;
+  created_at: string;
+  created_by_name: string;
+}
+
+export type ScanStatus = "queued" | "running" | "succeeded" | "failed" | "cancelled";
+
+export interface ScanJob {
+  id: string;
+  profile: string;
+  targets: string[];
+  exclusions: string[];
+  ports: string;
+  max_rate: number;
+  host_timeout: number;
+  address_count: number;
+  authorization: string;
+  status: ScanStatus;
+  cancel_requested: boolean;
+  requested_at: string;
+  requested_by: string;
+  requested_by_name: string;
+  started_at: string | null;
+  finished_at: string | null;
+  error: string;
+  scanner_version: string;
+  evidence_id: string | null;
+  import_job_id: string | null;
+  import_status: JobStatus | null;
+  observations: number;
+}
+
+/** Split a typed list of addresses and ranges on commas, spaces or new lines. */
+export function splitTargets(text: string): string[] {
+  return [...new Set(text.split(/[\s,;]+/).map((t) => t.trim()).filter(Boolean))];
+}
+
+/** "Waiting for the scanner", "Scanning", ... for a scan job's state. */
+export function scanStatusText(j: Pick<ScanJob, "status" | "cancel_requested" | "import_status">): string {
+  if (j.status === "running") return j.cancel_requested ? "Stopping" : "Scanning";
+  if (j.status === "queued") return "Waiting for the scanner";
+  if (j.status === "cancelled") return "Cancelled";
+  if (j.status === "failed") return "Failed";
+  if (j.import_status === "queued" || j.import_status === "running") return "Done, parsing results";
+  if (j.import_status === "failed") return "Done, parsing failed";
+  return "Done";
 }

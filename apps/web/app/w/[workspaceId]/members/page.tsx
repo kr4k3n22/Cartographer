@@ -25,6 +25,12 @@ export default function MembersPage() {
     onSuccess: done,
     onError: (e) => setError(e.message),
   });
+  const setScanning = useMutation({
+    mutationFn: ({ userId, allowed }: { userId: string; allowed: boolean }) =>
+      api(`${base}/${userId}/scanning`, { method: "PUT", body: { allowed } }),
+    onSuccess: done,
+    onError: (e) => setError(e.message),
+  });
   const remove = useMutation({
     mutationFn: (userId: string) => api(`${base}/${userId}`, { method: "DELETE" }),
     onSuccess: done,
@@ -44,11 +50,12 @@ export default function MembersPage() {
       <h1>Members</h1>
       <p className="muted small">
         Workspace administrators manage membership. Lead analysts and analysts edit the inventory and maps.
-        Reviewers can read everything in the workspace but change nothing.
+        Reviewers can read everything in the workspace but change nothing. Active discovery is granted
+        to named analysts separately, with &ldquo;Can scan&rdquo;.
       </p>
       {error && <p className="error" role="alert">{error}</p>}
-      <table className="grid" style={{ maxWidth: 720 }}>
-        <thead><tr><th>User</th><th>Display name</th><th>Role</th><th /></tr></thead>
+      <table className="grid" style={{ maxWidth: 820 }}>
+        <thead><tr><th>User</th><th>Display name</th><th>Role</th><th>Can scan</th><th /></tr></thead>
         <tbody>
           {members.data?.map((m) => (
             <tr key={m.user_id}>
@@ -63,6 +70,16 @@ export default function MembersPage() {
                     {ROLES.map((r) => <option key={r} value={r}>{label(r)}</option>)}
                   </select>
                 ) : label(m.role)}
+              </td>
+              <td>
+                {ws.canManage && !m.is_service && m.role !== "reviewer" ? (
+                  <input
+                    type="checkbox"
+                    aria-label={`${m.display_name} can run scans`}
+                    checked={m.can_scan}
+                    onChange={(e) => { setError(""); setScanning.mutate({ userId: m.user_id, allowed: e.target.checked }); }}
+                  />
+                ) : m.can_scan ? "yes" : <span className="muted">no</span>}
               </td>
               <td>{ws.canManage && !m.is_service && <button className="danger" onClick={() => remove.mutate(m.user_id)}>Remove</button>}</td>
             </tr>

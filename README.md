@@ -31,8 +31,10 @@ rare destinations, connections on a steady clock, and ATT&CK coverage of the rul
 Hunt notebooks keep a hypothesis, notes, saved views and a conclusion, with append-only entries. The
 interface has ten color themes, each
 with light and dark palettes, chosen under Appearance and kept in the browser. Times are shown
-in the time zone chosen on the account (the browser's by default) and stored in UTC. Active
-discovery and AI are not implemented yet. See [ROADMAP.md](ROADMAP.md).
+in the time zone chosen on the account (the browser's by default) and stored in UTC. Optional
+active discovery runs Nmap from a scanner image the operator builds, only inside ranges a
+workspace administrator authorized, for people granted scanning, with an authorization reference;
+results go to Review like an uploaded scan. AI is not implemented yet. See [ROADMAP.md](ROADMAP.md).
 
 ## Quick start
 

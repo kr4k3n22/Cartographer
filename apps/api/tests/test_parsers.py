@@ -42,6 +42,17 @@ def test_nmap_rejects_entities_and_dtds(tmp_path: Path) -> None:
         nmap_xml.parse(xxe)
 
 
+def test_nmap_accepts_the_doctype_nmap_writes(tmp_path: Path) -> None:
+    whole = (FIXTURES / "nmap_small.xml").read_text()
+    body = whole.split("?>", 1)[1]
+    real = tmp_path / "real.xml"
+    real.write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE nmaprun>\n'
+        '<?xml-stylesheet href="file:///usr/bin/../share/nmap/nmap.xsl" type="text/xsl"?>' + body
+    )
+    assert len(nmap_xml.parse(real).hosts) == len(nmap_xml.parse(FIXTURES / "nmap_small.xml").hosts)
+
+
 def test_nmap_rejects_truncated_and_foreign_xml(tmp_path: Path) -> None:
     whole = (FIXTURES / "nmap_small.xml").read_text()
     cut = tmp_path / "cut.xml"
