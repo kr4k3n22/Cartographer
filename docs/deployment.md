@@ -1,5 +1,8 @@
 # Deployment (through M5 and the AI gateway)
 
+For a step-by-step install, including the optional tools and forwarders, start with
+[install.md](install.md). This page is reference material on how the stack behaves.
+
 ## Prerequisites
 
 Docker Engine 24 or later with the Compose v2 plugin, on Linux, Docker Desktop or WSL2. About 2 GB

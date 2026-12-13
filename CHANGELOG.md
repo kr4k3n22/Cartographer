@@ -24,6 +24,14 @@
   - Every request is kept in a per-workspace log (row-level security, no delete), with exactly
     what was sent and what came back, and is audited.
   - Setup guide: `docs/ai-setup.md`.
+- Install guide (`docs/install.md`): prerequisites, building behind a proxy, every `.env`
+  setting, first run, HTTPS, the Zeek packets container, building and authorizing the Nmap
+  scanner, loading GeoLite2 / DB-IP Lite / IPtoASN files, getting JA3 and JA4 into Zeek's
+  ssl.log, live Zeek and Sysmon feeds, upgrades, backups and restore, troubleshooting and
+  removal. Example configs in `docs/examples/` for Vector, Fluent Bit, Winlogbeat with Logstash,
+  and a Sysmon configuration covering the events Cartographer reads. The Vector, Fluent Bit and
+  Logstash outputs, the JA3 package and the backup and restore steps were tested; the JA4 build
+  and Winlogbeat's Windows side were not (stated in the guide).
 - Authorized active discovery (Collect, Discovery), off by default:
   - The operator turns it on (`CARTOGRAPHER_DISCOVERY_ENABLED`), builds the scanner image
     locally from Ubuntu's Nmap package (Compose profile `discovery`; never published) and lists
