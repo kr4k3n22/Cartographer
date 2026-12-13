@@ -71,7 +71,7 @@ Deviations are listed up to 5,000 per facet per request.
 - A baseline only knows what was imported. Gaps in collection during training show up later as
   deviations; analysts should pick training windows with steady collection.
 - Hours are UTC. A site in another time zone sees its working day shifted, which does not change
-  which hours are new.
+  which hours are new. The UI also shows each hour in the analyst's chosen zone (ADR 0013).
 - Computing is done with SQL aggregates over indexed columns. Very large workspaces may take
   minutes; the job runs in the worker and the page polls its status.
 

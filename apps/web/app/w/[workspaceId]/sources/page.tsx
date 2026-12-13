@@ -14,6 +14,7 @@ import {
   type IngestSourceToken,
 } from "@/lib/api";
 import { useWorkspace } from "@/lib/workspace";
+import { Time } from "@/components/Time";
 
 const BATCH_COUNTS: [string, string][] = [
   ["conversations", "connections"],
@@ -22,9 +23,6 @@ const BATCH_COUNTS: [string, string][] = [
   ["observations", "host proposals"],
 ];
 
-function when(ts: string | null): string {
-  return ts ? new Date(ts).toLocaleString() : "";
-}
 
 function CopyButton({ text }: { text: string }) {
   const [done, setDone] = useState(false);
@@ -92,7 +90,7 @@ function Batches({ base, source }: { base: string; source: IngestSource }) {
             .join(", ");
           return (
             <tr key={b.id}>
-              <td>{when(b.uploaded_at)}</td>
+              <td><Time value={b.uploaded_at} /></td>
               <td>{formatBytes(b.size_bytes)}</td>
               <td>{job?.status ?? "not parsed"}</td>
               <td>{counted}</td>
@@ -181,8 +179,8 @@ export default function LiveSourcesPage() {
               </td>
               <td>{INGEST_KIND_LABEL[s.kind]}</td>
               <td className="mono small">{s.token_prefix}…</td>
-              <td>{s.revoked_at ? <span className="badge">revoked {when(s.revoked_at)}</span> : "active"}</td>
-              <td className="small">{s.last_seen_at ? when(s.last_seen_at) : <span className="muted">never</span>}</td>
+              <td>{s.revoked_at ? <span className="badge">revoked <Time value={s.revoked_at} /></span> : "active"}</td>
+              <td className="small">{s.last_seen_at ? <Time value={s.last_seen_at} /> : <span className="muted">never</span>}</td>
               <td>{s.batches.toLocaleString()}</td>
               <td>{formatBytes(s.bytes_received)}</td>
               <td className="small">

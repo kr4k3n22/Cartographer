@@ -238,6 +238,15 @@ api POST "/workspaces/$ws/hunts/$hunt/conclude" '{"outcome":"nothing_found","con
   | grep -q '"status":"concluded"' || fail "conclude hunt"
 echo "ok: hunt notebook with a note and a saved view, concluded"
 
+# Display time zone: saved on the account, checked again after the restart below.
+api PUT /auth/me/preferences '{"time_zone":"America/New_York"}' \
+  | grep -q '"time_zone":"America/New_York"' || fail "save time zone"
+[ "$(curl -s --noproxy '*' -o /dev/null -w '%{http_code}' -b "$jar" -X PUT \
+  -H 'Content-Type: application/json' -H "X-CSRF-Token: $csrf" \
+  --data '{"time_zone":"Not a zone"}' "$base/api/v1/auth/me/preferences")" = "422" ] \
+  || fail "invalid time zone was accepted"
+echo "ok: time zone preference"
+
 # Live ingestion: a Sysmon source pushes a gzip batch through the web origin with its token.
 src="$(api POST "/workspaces/$ws/ingest-sources" '{"name":"Smoke Sysmon","kind":"sysmon"}')"
 ingest_token="$(printf '%s' "$src" | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')" || fail "create live source: $src"
@@ -319,11 +328,12 @@ wait_healthy
   || fail "data did not survive restart"
 api GET "/workspaces/$ws/assets" | grep -q '"smoke-host"' || fail "asset did not survive restart"
 api GET "/workspaces/$ws/audit" | grep -q 'asset.created' || fail "audit trail missing after restart"
+api GET /auth/me | grep -q '"time_zone":"America/New_York"' || fail "time zone lost across restart"
 api GET "/workspaces/$ws/evidence/$ev/content" | cmp -s - apps/api/tests/fixtures/nmap_small.xml \
   || fail "stored evidence changed or was lost across restart"
 echo "ok: data, session and audit trail persist across restart"
 
 [ "$(compose exec -T cartographer-postgres psql -U cartographer -d cartographer -qtAc \
-  "SELECT version_num FROM alembic_version")" = "0012_hunts" ] || fail "migrations not applied"
+  "SELECT version_num FROM alembic_version")" = "0013_user_time_zone" ] || fail "migrations not applied"
 echo "ok: migrations at head"
 echo "smoke test passed"

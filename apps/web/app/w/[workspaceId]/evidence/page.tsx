@@ -16,6 +16,8 @@ import {
   type ImportTemplate,
 } from "@/lib/api";
 import { useWorkspace } from "@/lib/workspace";
+import { Time } from "@/components/Time";
+import { useTime } from "@/lib/timezone";
 
 function JobStatus({ job }: { job: ImportJob | null }) {
   if (!job) return <span className="muted">not parsed</span>;
@@ -99,6 +101,7 @@ function Lineage({ item, all, canEdit, base, onSaved }: {
 
 export default function EvidencePage() {
   const ws = useWorkspace();
+  const t = useTime();
   const qc = useQueryClient();
   const base = `/workspaces/${ws.id}/evidence`;
   const [error, setError] = useState("");
@@ -170,7 +173,7 @@ export default function EvidencePage() {
       meta: {
         description: String(form.get("description") ?? ""),
         source_description: String(form.get("source_description") ?? ""),
-        collected_at: collected ? new Date(collected).toISOString() : "",
+        collected_at: collected ? t.toUtc(collected) : "",
       },
     });
     event.currentTarget.reset();
@@ -192,7 +195,7 @@ export default function EvidencePage() {
           <label className="field">Where it came from
             <input name="source_description" maxLength={2000} placeholder="Run by the site team from the jump host, handed over on USB" />
           </label>
-          <label className="field">Collected at (optional)<input name="collected_at" type="datetime-local" /></label>
+          <label className="field">Collected at, {t.short} (optional)<input name="collected_at" type="datetime-local" /></label>
           <label className="field">Derived from (optional: set when this file was produced from evidence already here, so its records are not counted twice)
             <select value={derivedFrom} onChange={(e) => setDerivedFrom(e.target.value)}>
               <option value="">not derived from other evidence</option>
@@ -232,7 +235,7 @@ export default function EvidencePage() {
                 <td>{FORMAT_LABEL[e.detected_format]}</td>
                 <td>{formatBytes(e.size_bytes)}</td>
                 <td className="mono small" title={e.sha256}>{e.sha256.slice(0, 12)}…</td>
-                <td className="small">{new Date(e.uploaded_at).toLocaleString()}<br />{e.uploaded_by_name}</td>
+                <td className="small"><Time value={e.uploaded_at} /><br />{e.uploaded_by_name}</td>
                 <td><JobStatus job={e.latest_job} /></td>
                 <td>
                   {e.pending_observations > 0 ? (
@@ -277,7 +280,7 @@ export default function EvidencePage() {
                       <dt>Source</dt><dd>{e.source_description || <span className="muted">not recorded</span>}</dd>
                       <dt>Derived from</dt>
                       <dd><Lineage item={e} all={list.data ?? []} canEdit={ws.canEdit} base={base} onSaved={refresh} /></dd>
-                      <dt>Collected</dt><dd>{e.collected_at ? new Date(e.collected_at).toLocaleString() : <span className="muted">not recorded</span>}</dd>
+                      <dt>Collected</dt><dd>{e.collected_at ? <Time value={e.collected_at} /> : <span className="muted">not recorded</span>}</dd>
                       {e.latest_job && (
                         <>
                           <dt>Parser</dt><dd>{e.latest_job.parser_version}</dd>

@@ -15,10 +15,8 @@ import {
   type HuntOutcome,
 } from "@/lib/api";
 import { useWorkspace } from "@/lib/workspace";
+import { Time } from "@/components/Time";
 
-function when(ts: string | null): string {
-  return ts ? new Date(ts).toLocaleString() : "";
-}
 
 function Entry({ entry, base, onDone }: { entry: HuntEntry; base: string; onDone: (d: HuntDetail) => void }) {
   const ws = useWorkspace();
@@ -36,7 +34,7 @@ function Entry({ entry, base, onDone }: { entry: HuntEntry; base: string; onDone
       <div className="row small muted" style={{ justifyContent: "space-between" }}>
         <span>
           <span className="badge assert">{entry.kind === "note" ? "note" : "saved view"}</span>{" "}
-          {entry.created_by_name}, {when(entry.created_at)}
+          {entry.created_by_name}, <Time value={entry.created_at} />
         </span>
         {entry.can_retract && !retracting && (
           <button type="button" className="danger small" onClick={() => setRetracting(true)}>Retract</button>
@@ -44,14 +42,14 @@ function Entry({ entry, base, onDone }: { entry: HuntEntry; base: string; onDone
       </div>
       {gone && (
         <p className="warn small" role="note">
-          Retracted by {entry.retracted_by_name}, {when(entry.retracted_at)}: <span className="note-body">{entry.retract_reason}</span>
+          Retracted by {entry.retracted_by_name}, <Time value={entry.retracted_at} />: <span className="note-body">{entry.retract_reason}</span>
         </p>
       )}
       {entry.kind === "view" && entry.view && (
         <>
           <h3 style={{ margin: "8px 0 2px" }}>{HUNT_VIEW[entry.view]}</h3>
           <p className="muted small" style={{ margin: 0 }}>
-            {when(entry.window_start)} to {when(entry.window_end)}, as it stood when saved:{" "}
+            <Time value={entry.window_start} /> to <Time value={entry.window_end} />, as it stood when saved:{" "}
             {entry.snapshot_records.toLocaleString()} records read, {entry.snapshot_total} row
             {entry.snapshot_total === 1 ? "" : "s"}{entry.snapshot_total > entry.snapshot_rows.length ? `, first ${entry.snapshot_rows.length} kept` : ""}.
             {entry.snapshot_truncated && <strong> The record limit was reached for this window.</strong>}
@@ -196,15 +194,15 @@ export default function HuntPage() {
         {h.can_edit && open && !editing && <button type="button" onClick={() => setEditing(true)}>Edit</button>}
       </div>
       <p className="muted small" style={{ marginTop: 0 }}>
-        Started by {h.created_by_name}, {when(h.created_at)}
-        {h.updated_at ? `; last changed by ${h.updated_by_name}, ${when(h.updated_at)}` : ""}.{" "}
+        Started by {h.created_by_name}, <Time value={h.created_at} />
+        {h.updated_at ? <>; last changed by {h.updated_by_name}, <Time value={h.updated_at} /></> : ""}.{" "}
         <span className="badge assert" title="Written by an analyst">analyst assertion</span>
       </p>
       {editing ? <EditHunt detail={q.data} base={base} onDone={onDone} /> : (
         <dl className="facts">
           <dt>Hypothesis</dt><dd className="note-body">{h.hypothesis || <span className="muted">none written</span>}</dd>
           <dt>Techniques</dt><dd className="mono">{h.techniques.join(", ") || <span className="muted">none</span>}</dd>
-          <dt>State</dt><dd>{huntState(h)}{h.concluded_at ? `, ${when(h.concluded_at)}` : ""}</dd>
+          <dt>State</dt><dd>{huntState(h)}{h.concluded_at ? <>, <Time value={h.concluded_at} /></> : ""}</dd>
           {!open && <><dt>Conclusion</dt><dd className="note-body">{h.conclusion}</dd></>}
         </dl>
       )}

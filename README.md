@@ -30,7 +30,8 @@ records into leads: admin protocol use between hosts, internet-facing hosts and 
 rare destinations, connections on a steady clock, and ATT&CK coverage of the rules and views.
 Hunt notebooks keep a hypothesis, notes, saved views and a conclusion, with append-only entries. The
 interface has ten color themes, each
-with light and dark palettes, chosen under Appearance and kept in the browser. Active
+with light and dark palettes, chosen under Appearance and kept in the browser. Times are shown
+in the time zone chosen on the account (the browser's by default) and stored in UTC. Active
 discovery and AI are not implemented yet. See [ROADMAP.md](ROADMAP.md).
 
 ## Quick start

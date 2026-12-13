@@ -5,6 +5,7 @@ import { useState } from "react";
 import { TopBar } from "@/components/TopBar";
 import { api, formatBytes, referenceProvides, type IpReferenceOverview, type IpReferenceSet } from "@/lib/api";
 import { RequireSession, useSession } from "@/lib/session";
+import { Time } from "@/components/Time";
 
 function Reference() {
   const me = useSession();
@@ -111,7 +112,7 @@ function Reference() {
                   <td>{s.status === "ready" ? referenceProvides(s) : ""}</td>
                   <td>{s.networks.toLocaleString()}</td>
                   <td>{s.status}{s.error && <div className="error small">{s.error}</div>}</td>
-                  <td className="small">{new Date(s.loaded_at).toLocaleString()}</td>
+                  <td className="small"><Time value={s.loaded_at} /></td>
                   <td>
                     {s.status === "ready" && (
                       <label className="row small">

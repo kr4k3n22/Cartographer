@@ -10,7 +10,6 @@ import {
   hitSuppression,
   isRuleFacet,
   RULE_FACET,
-  utcFromInput,
   type DetectionHit,
   type DetectionPage,
   type DetectionRule,
@@ -19,12 +18,11 @@ import {
   type Suppression,
 } from "@/lib/api";
 import { useWorkspace } from "@/lib/workspace";
+import { Time } from "@/components/Time";
+import { useTime } from "@/lib/timezone";
 
 const PAGE = 100;
 
-function when(ts: string | null): string {
-  return ts ? new Date(ts).toLocaleString() : "";
-}
 
 /** Opens the Traffic view on the evidence the hit came from, narrowed to its process or address. */
 function recordLink(wsId: string, h: DetectionHit): string {
@@ -93,7 +91,7 @@ function HitDetail({ base, wsId, hit }: { base: string; wsId: string; hit: Detec
         {hit.parent_image && (<><dt>Parent</dt><dd className="mono">{hit.parent_image}</dd></>)}
         {hit.parent_command_line && (<><dt>Parent command line</dt><dd><code style={{ whiteSpace: "pre-wrap", wordBreak: "break-all" }}>{hit.parent_command_line}</code></dd></>)}
         {hit.user_name && (<><dt>User</dt><dd>{hit.user_name}</dd></>)}
-        {hit.count > 1 && (<><dt>Records</dt><dd>{hit.count.toLocaleString()} from {when(hit.ts)} to {when(hit.last_ts)}</dd></>)}
+        {hit.count > 1 && (<><dt>Records</dt><dd>{hit.count.toLocaleString()} from <Time value={hit.ts} /> to <Time value={hit.last_ts} /></dd></>)}
         <dt>Evidence</dt>
         <dd>
           {hit.evidence_id ? (
@@ -148,8 +146,8 @@ function RuleSuppressions({ base, wsId, rules, canEdit }: { base: string; wsId: 
               <td className="mono">{s.subject || <span className="muted">any</span>}</td>
               <td className="mono">{s.value || <span className="muted">any</span>}</td>
               <td>{s.reason}</td>
-              <td>{s.created_by_name} <span className="muted">{when(s.created_at)}</span></td>
-              <td>{s.expires_at ? when(s.expires_at) : "never"}</td>
+              <td>{s.created_by_name} <span className="muted"><Time value={s.created_at} /></span></td>
+              <td>{s.expires_at ? <Time value={s.expires_at} /> : "never"}</td>
               <td>{canEdit && <button className="danger" onClick={() => remove.mutate(s.id)}>Remove</button>}</td>
             </tr>
           ))}
@@ -160,6 +158,7 @@ function RuleSuppressions({ base, wsId, rules, canEdit }: { base: string; wsId: 
 }
 
 export default function DetectionsPage() {
+  const t = useTime();
   const ws = useWorkspace();
   const qc = useQueryClient();
   const base = `/workspaces/${ws.id}`;
@@ -194,7 +193,7 @@ export default function DetectionsPage() {
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    setRange({ start: utcFromInput(form.start), end: utcFromInput(form.end) });
+    setRange({ start: t.toUtc(form.start), end: t.toUtc(form.end) });
     setOffset(0);
     setOpen(null);
   }
@@ -231,10 +230,10 @@ export default function DetectionsPage() {
       <section className="stack" aria-label="Matches">
         <h2 style={{ marginBottom: 0 }}>Run the rules over a window</h2>
         <form className="row" onSubmit={submit} aria-label="Detection window">
-          <label className="field">From (UTC)
+          <label className="field">From ({t.short})
             <input type="datetime-local" required value={form.start} onChange={(e) => setForm({ ...form, start: e.target.value })} />
           </label>
-          <label className="field">To (UTC)
+          <label className="field">To ({t.short})
             <input type="datetime-local" required value={form.end} onChange={(e) => setForm({ ...form, end: e.target.value })} />
           </label>
           <button className="primary">Run</button>
@@ -281,7 +280,7 @@ export default function DetectionsPage() {
                       <span className="badge" title="A rule match, not an observed fact about intent">inferred</span>
                     </td>
                     <td className="small">
-                      <button className="link" onClick={() => setOpen(open === key ? null : key)}>{when(h.ts)}</button>
+                      <button className="link" onClick={() => setOpen(open === key ? null : key)}><Time value={h.ts} /></button>
                     </td>
                     <td className="mono small">{h.subject}</td>
                     <td className="small">{h.title}<div className="mono muted">{h.techniques.join(", ")}</div></td>

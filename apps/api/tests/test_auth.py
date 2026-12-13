@@ -133,3 +133,33 @@ def test_audit_log_is_append_only(api: Any, admin: Client) -> None:
         s.rollback()
         with pytest.raises(Exception, match="append-only"):
             s.execute(text("DELETE FROM audit_events"))
+
+
+def test_time_zone_preference_is_saved_on_the_account(api: Any) -> None:
+    from cartographer.core.db import get_owner_engine
+
+    username, password = make_user()
+    c = Client(api, username, password)
+    assert c.get("/api/v1/auth/me").json()["user"]["time_zone"] == ""  # browser's zone
+    for bad in ("Not a zone", "../../etc/passwd", "America/New York", "x" * 65, "america/x"):
+        r = c.put("/api/v1/auth/me/preferences", json={"time_zone": bad})
+        assert r.status_code == 422, bad
+    r = c.put("/api/v1/auth/me/preferences", json={"time_zone": "America/New_York"})
+    assert r.status_code == 200, r.text
+    assert r.json()["time_zone"] == "America/New_York"
+    for good in ("UTC", "Etc/GMT+5", "America/Argentina/Buenos_Aires", "Asia/Calcutta", ""):
+        assert c.put("/api/v1/auth/me/preferences", json={"time_zone": good}).status_code == 200
+    c.put("/api/v1/auth/me/preferences", json={"time_zone": "Europe/Berlin"})
+    # It follows the account to a new session (another browser).
+    other = Client(api, username, password)
+    assert other.get("/api/v1/auth/me").json()["user"]["time_zone"] == "Europe/Berlin"
+    with Session(get_owner_engine()) as s:
+        changes = s.execute(
+            text(
+                "SELECT prior->>'time_zone', new->>'time_zone' FROM audit_events "
+                "WHERE action = 'user.preferences_changed' AND username = :u ORDER BY occurred_at"
+            ),
+            {"u": username},
+        ).all()
+    assert changes[-1] == ("", "Europe/Berlin")
+    assert len(changes) == 7

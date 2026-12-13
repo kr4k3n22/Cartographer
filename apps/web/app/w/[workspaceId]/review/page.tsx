@@ -14,6 +14,7 @@ import {
   type Page,
 } from "@/lib/api";
 import { useWorkspace } from "@/lib/workspace";
+import { Time } from "@/components/Time";
 
 type Review = { action: "accept_new" | "link" | "reject"; asset_id?: string };
 
@@ -46,7 +47,7 @@ function ObservationCard({
       <div className="small muted">
         From {o.evidence_filename}
         {o.data.row ? `, row ${o.data.row}` : ""}
-        {o.observed_at ? `, seen ${new Date(o.observed_at).toLocaleString()}` : ", time not recorded"}
+        {o.observed_at ? <>, seen <Time value={o.observed_at} /></> : ", time not recorded"}
       </div>
       <dl className="facts small">
         {addresses.length > 0 && (
