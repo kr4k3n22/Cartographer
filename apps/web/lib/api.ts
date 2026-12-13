@@ -115,6 +115,7 @@ export interface User {
   display_name: string;
   is_system_admin: boolean;
   is_active: boolean;
+  is_service: boolean;
   created_at: string;
 }
 
@@ -245,6 +246,7 @@ export interface Member {
   username: string;
   display_name: string;
   role: Role;
+  is_service: boolean;
 }
 
 export interface CsvRow {
@@ -296,7 +298,14 @@ export function label(value: string): string {
 
 // --- evidence and imports (M2) ----------------------------------------------------------------
 
-export type EvidenceFormat = "nmap_xml" | "inventory_csv" | "pcap" | "zeek_log" | "flow_csv" | "unknown";
+export type EvidenceFormat =
+  | "nmap_xml"
+  | "inventory_csv"
+  | "pcap"
+  | "zeek_log"
+  | "flow_csv"
+  | "sysmon"
+  | "unknown";
 export type JobStatus = "queued" | "running" | "succeeded" | "failed";
 export type ReviewState = "pending" | "accepted" | "rejected";
 
@@ -326,6 +335,7 @@ export interface Evidence {
   collected_at: string | null;
   investigation_id: string | null;
   derived_from_id: string | null;
+  ingest_source_id: string | null;
   uploaded_at: string;
   uploaded_by: string;
   uploaded_by_name: string;
@@ -383,6 +393,7 @@ export const FORMAT_LABEL: Record<EvidenceFormat, string> = {
   pcap: "Packet capture",
   zeek_log: "Zeek log",
   flow_csv: "Flow CSV",
+  sysmon: "Sysmon events",
   unknown: "Not recognized",
 };
 
@@ -484,8 +495,11 @@ export interface TrafficHost {
   asset_name: string;
 }
 
+/** One entry per evidence file, or one per live source covering all of its batches. */
 export interface TrafficSource {
-  evidence_id: string;
+  evidence_id: string | null;
+  ingest_source_id: string | null;
+  batches: number;
   filename: string;
   format: EvidenceFormat;
   records: number;
@@ -528,7 +542,7 @@ export const CONN_STATE: Record<string, string> = {
 // --- historical imports (M4) ------------------------------------------------------------------
 
 /** Formats whose records land in the traffic tables. */
-export const TRAFFIC_FORMATS: EvidenceFormat[] = ["pcap", "zeek_log", "flow_csv"];
+export const TRAFFIC_FORMATS: EvidenceFormat[] = ["pcap", "zeek_log", "flow_csv", "sysmon"];
 /** Formats that are CSV text and can be imported as flows with a chosen mapping. */
 export const CSV_FORMATS: EvidenceFormat[] = ["inventory_csv", "flow_csv", "unknown"];
 
@@ -705,4 +719,190 @@ export function notRestoredText(skipped: Record<string, string[]>): string {
   return parts.length
     ? `Left in place because later changes touched them: ${parts.join(", ")}.`
     : "";
+}
+
+// --- live ingestion ---------------------------------------------------------------------------
+
+export type IngestKind = "zeek" | "sysmon";
+
+export interface IngestSource {
+  id: string;
+  name: string;
+  kind: IngestKind;
+  description: string;
+  token_prefix: string;
+  service_user_id: string;
+  created_at: string;
+  created_by: string;
+  revoked_at: string | null;
+  last_seen_at: string | null;
+  batches: number;
+  bytes_received: number;
+  pending_jobs: number;
+  failed_jobs: number;
+  last_error: string;
+}
+
+export interface IngestSourceToken {
+  source: IngestSource;
+  token: string;
+}
+
+export const INGEST_KIND_LABEL: Record<IngestKind, string> = {
+  zeek: "Zeek logs",
+  sysmon: "Sysmon events",
+};
+
+export type EndpointKind =
+  | "process_create"
+  | "network_connect"
+  | "process_access"
+  | "file_create"
+  | "registry_set"
+  | "dns_query";
+
+export const ENDPOINT_KIND_LABEL: Record<EndpointKind, string> = {
+  process_create: "Process started",
+  network_connect: "Network connection",
+  process_access: "Process access",
+  file_create: "Credential file written",
+  registry_set: "Registry value set",
+  dns_query: "DNS query",
+};
+
+export interface EndpointEvent {
+  id: string;
+  evidence_id: string;
+  ts: string;
+  computer: string;
+  event_id: number;
+  kind: EndpointKind;
+  process_guid: string;
+  parent_process_guid: string;
+  image: string;
+  command_line: string;
+  parent_image: string;
+  parent_command_line: string;
+  user_name: string;
+  target: string;
+  granted_access: string;
+  hashes: string;
+  orig_h: string;
+  orig_p: number | null;
+  resp_h: string;
+  resp_p: number | null;
+  proto: string;
+  extra: Record<string, unknown>;
+}
+
+/** The file name of a Windows or POSIX path, for compact tables. */
+export function baseName(path: string): string {
+  const parts = path.split(/[\\/]/);
+  return parts[parts.length - 1] || path;
+}
+
+/** A one-line description of what an endpoint event did, built only from its own fields. */
+export function endpointSummary(e: EndpointEvent): string {
+  const text = (k: string) => (typeof e.extra[k] === "string" ? (e.extra[k] as string) : "");
+  switch (e.kind) {
+    case "process_create":
+      return e.parent_image ? `started by ${baseName(e.parent_image)}` : "started";
+    case "network_connect": {
+      const dir = e.extra.initiated === false ? "accepted from" : "connected to";
+      const peer = e.extra.initiated === false ? e.orig_h : e.resp_h;
+      const port = e.extra.initiated === false ? e.orig_p : e.resp_p;
+      const name = text(e.extra.initiated === false ? "source_hostname" : "destination_hostname");
+      return `${dir} ${peer}${port !== null ? `:${port}` : ""}/${e.proto || "?"}${name ? ` (${name})` : ""}`;
+    }
+    case "process_access":
+      return `opened ${baseName(e.target)}${e.granted_access ? ` with access ${e.granted_access}` : ""}`;
+    case "file_create":
+      return `wrote ${e.target}`;
+    case "registry_set":
+      return `set ${e.target}${text("details") ? ` to ${text("details")}` : ""}`;
+    case "dns_query": {
+      const answers = Array.isArray(e.extra.answers) ? (e.extra.answers as unknown[]).map(String) : [];
+      return `looked up ${e.target}${answers.length ? `: ${answers.join(", ")}` : ""}`;
+    }
+  }
+}
+
+export interface ForwarderExample {
+  title: string;
+  file: string;
+  text: string;
+}
+
+/**
+ * Example forwarder configurations for a live source. These are text for the operator to copy;
+ * nothing here runs. The token is only known right after it is created or replaced.
+ */
+export function forwarderExamples(kind: IngestKind, origin: string, token: string): ForwarderExample[] {
+  const url = `${origin}/api/v1/ingest`;
+  const u = new URL(url);
+  const tls = u.protocol === "https:";
+  const port = u.port || (tls ? "443" : "80");
+  const curl: ForwarderExample = {
+    title: "Test with curl",
+    file: "shell",
+    text: [
+      `curl -sS -X POST ${url} \\`,
+      `  -H 'Authorization: Bearer ${token}' \\`,
+      `  -H 'Content-Type: application/x-ndjson' \\`,
+      `  --data-binary @events.ndjson`,
+    ].join("\n"),
+  };
+  if (kind === "zeek") {
+    return [
+      {
+        title: "Vector on the Zeek sensor (Zeek writing JSON logs)",
+        file: "vector.toml",
+        text: [
+          "[sources.zeek]",
+          'type = "file"',
+          'include = ["/opt/zeek/logs/current/*.log"]',
+          "",
+          "[sinks.cartographer]",
+          'type = "http"',
+          'inputs = ["zeek"]',
+          `uri = "${url}"`,
+          'method = "post"',
+          'compression = "gzip"',
+          'encoding.codec = "json"',
+          'framing.method = "newline_delimited"',
+          'auth.strategy = "bearer"',
+          `auth.token = "${token}"`,
+          "batch.max_bytes = 4000000",
+          "batch.timeout_secs = 10",
+        ].join("\n"),
+      },
+      curl,
+    ];
+  }
+  return [
+    {
+      title: "Fluent Bit on the Windows host",
+      file: "fluent-bit.conf",
+      text: [
+        "[INPUT]",
+        "    Name         winevtlog",
+        "    Channels     Microsoft-Windows-Sysmon/Operational",
+        "    Interval_Sec 1",
+        "    DB           C:\\fluent-bit\\sysmon.sqlite",
+        "",
+        "[OUTPUT]",
+        "    Name        http",
+        "    Match       *",
+        `    Host        ${u.hostname}`,
+        `    Port        ${port}`,
+        "    URI         /api/v1/ingest",
+        "    Format      json_lines",
+        "    Compress    gzip",
+        `    Header      Authorization Bearer ${token}`,
+        `    tls         ${tls ? "On" : "Off"}`,
+        ...(tls ? ["    tls.verify  On"] : []),
+      ].join("\n"),
+    },
+    curl,
+  ];
 }

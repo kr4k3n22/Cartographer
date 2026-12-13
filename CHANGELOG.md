@@ -3,6 +3,23 @@
 ## Unreleased
 
 ### Added
+- Live ingestion from Zeek and Sysmon forwarders:
+  - Live sources per workspace, each with its own token (stored as a hash, shown once,
+    replaceable and revocable) and its own service account that cannot sign in.
+  - `POST /api/v1/ingest` takes NDJSON or JSON array batches, plain or gzip, up to 8 MiB. Each
+    batch is stored as evidence and parsed by the worker; an identical retry is not stored twice.
+  - Sysmon parser for Winlogbeat, Fluent Bit, NXLog and Windows event JSON (including UTF-16
+    PowerShell exports): process creation (1), network connections (3), process access (10),
+    credential file writes (11), PortProxy and Run key changes (13) and DNS queries (22). Sysmon
+    files can also be uploaded on the Evidence tab.
+  - Endpoint events table and an Endpoint events view on the Traffic tab, with filters by event,
+    computer and text, event details, and "everything this process did" by process GUID.
+  - Zeek kerberos, dce_rpc, rdp and ssh logs, for uploads and live batches. JSON records wrapped
+    in a `message` field and JSON array files are accepted.
+  - Live sources tab with status, batch counts, parse failures, recent batches, and Vector and
+    Fluent Bit config examples. The Traffic tab can be scoped to one live source.
+  - A host already proposed by the same live source is not proposed again.
+  - ADR 0007 on live ingestion.
 - M4 part 2, entity resolution:
   - Merge candidates: assets that share a current identifier or a name, with the evidence for
     and against treating them as one, who recorded each value, a confidence level and a

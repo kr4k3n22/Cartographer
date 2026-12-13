@@ -84,19 +84,23 @@ function Users() {
             {users.data?.map((u) => (
               <tr key={u.id}>
                 <td>{u.username}</td>
-                <td>{u.display_name}</td>
+                <td>
+                  {u.display_name}
+                  {u.is_service && <span className="badge" title="Used by a live source to push logs. It cannot sign in.">live source</span>}
+                </td>
                 <td>
                   <input type="checkbox" aria-label={`System administrator: ${u.username}`} checked={u.is_system_admin}
-                    disabled={u.id === me.user.id}
+                    disabled={u.id === me.user.id || u.is_service}
                     onChange={(e) => update.mutate({ id: u.id, body: { is_system_admin: e.target.checked } })} />
                 </td>
                 <td>
                   <input type="checkbox" aria-label={`Active: ${u.username}`} checked={u.is_active}
-                    disabled={u.id === me.user.id}
+                    disabled={u.id === me.user.id || u.is_service}
                     onChange={(e) => update.mutate({ id: u.id, body: { is_active: e.target.checked } })} />
                 </td>
                 <td>
-                  {u.id !== me.user.id && (
+                  {u.is_service && <span className="small muted">Managed on the workspace&apos;s Live sources page</span>}
+                  {u.id !== me.user.id && !u.is_service && (
                     <form className="row" onSubmit={(e) => resetPassword(e, u.id)}>
                       <input name="password" type="password" minLength={12} required autoComplete="new-password"
                         aria-label={`New password for ${u.username}`} placeholder="new password" />

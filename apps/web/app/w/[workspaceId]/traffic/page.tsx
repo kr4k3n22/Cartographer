@@ -8,7 +8,10 @@ import { TrafficCompare } from "@/components/TrafficCompare";
 import { TrafficGraph } from "@/components/TrafficGraph";
 import {
   api,
+  baseName,
   CONN_STATE,
+  ENDPOINT_KIND_LABEL,
+  endpointSummary,
   FORMAT_LABEL,
   formatBytes,
   TRAFFIC_FORMATS,
@@ -16,7 +19,10 @@ import {
   type Communication,
   type Conversation,
   type ConversationDetail,
+  type EndpointEvent,
+  type EndpointKind,
   type Evidence,
+  type IngestSource,
   type Page,
   type ProtocolEvent,
   type TrafficHost,
@@ -24,16 +30,52 @@ import {
 } from "@/lib/api";
 import { useWorkspace } from "@/lib/workspace";
 
-type View = "hosts" | "communications" | "sessions" | "events" | "graph" | "compare";
+type View = "hosts" | "communications" | "sessions" | "events" | "endpoint" | "graph" | "compare";
 const VIEWS: [View, string][] = [
   ["hosts", "Hosts"],
   ["communications", "Communications"],
   ["sessions", "Sessions"],
   ["events", "Protocol events"],
+  ["endpoint", "Endpoint events"],
   ["graph", "Graph"],
   ["compare", "Compare windows"],
 ];
 const PAGE = 100;
+const EVENT_PROTOCOLS = ["dns", "http", "tls", "dhcp", "smb", "kerberos", "dce_rpc", "rdp", "ssh"];
+/** Select values for live sources carry this prefix so they cannot be mistaken for evidence ids. */
+const LIVE = "live:";
+
+function EndpointDetail({ e, onProcess }: { e: EndpointEvent; onProcess: (guid: string) => void }) {
+  const extra = Object.entries(e.extra).filter(([, v]) => v !== "" && v !== null && v !== undefined);
+  return (
+    <section className="card stack small" aria-label="Endpoint event detail" style={{ marginTop: 8 }}>
+      <dl className="facts">
+        <dt>Event</dt><dd>Sysmon event {e.event_id}, {ENDPOINT_KIND_LABEL[e.kind]}, logged by {e.computer || "an unnamed host"}</dd>
+        {e.image && (<><dt>Process</dt><dd className="mono">{e.image}</dd></>)}
+        {e.command_line && (<><dt>Command line</dt><dd><code style={{ whiteSpace: "pre-wrap", wordBreak: "break-all" }}>{e.command_line}</code></dd></>)}
+        {e.parent_image && (<><dt>Parent</dt><dd className="mono">{e.parent_image}</dd></>)}
+        {e.parent_command_line && (<><dt>Parent command line</dt><dd><code style={{ whiteSpace: "pre-wrap", wordBreak: "break-all" }}>{e.parent_command_line}</code></dd></>)}
+        {e.user_name && (<><dt>User</dt><dd>{e.user_name}</dd></>)}
+        {e.target && (<><dt>Target</dt><dd className="mono" style={{ wordBreak: "break-all" }}>{e.target}</dd></>)}
+        {e.granted_access && (<><dt>Granted access</dt><dd className="mono">{e.granted_access}</dd></>)}
+        {e.hashes && (<><dt>Hashes</dt><dd className="mono" style={{ wordBreak: "break-all" }}>{e.hashes}</dd></>)}
+        {extra.map(([k, v]) => (
+          <span key={k} style={{ display: "contents" }}>
+            <dt>{k.replace(/_/g, " ")}</dt>
+            <dd className="mono" style={{ wordBreak: "break-all" }}>{Array.isArray(v) ? v.map(String).join(", ") : String(v)}</dd>
+          </span>
+        ))}
+      </dl>
+      <div className="row">
+        {e.process_guid && <button type="button" onClick={() => onProcess(e.process_guid)}>Everything this process did</button>}
+        {e.parent_process_guid && <button type="button" onClick={() => onProcess(e.parent_process_guid)}>Everything its parent did</button>}
+      </div>
+      <p className="muted">
+        Shown as the host logged it. Command lines and paths are text from the evidence and are never run.
+      </p>
+    </section>
+  );
+}
 
 function when(ts: string | null): string {
   return ts ? new Date(ts).toLocaleString() : "";
@@ -126,7 +168,15 @@ function Traffic() {
   const ws = useWorkspace();
   const params = useSearchParams();
   const base = `/workspaces/${ws.id}`;
-  const [evidenceId, setEvidenceId] = useState(params.get("evidence") ?? "");
+  const [sourceValue, setSourceValue] = useState(
+    params.get("source") ? LIVE + (params.get("source") ?? "") : (params.get("evidence") ?? ""),
+  );
+  const ingestSourceId = sourceValue.startsWith(LIVE) ? sourceValue.slice(LIVE.length) : "";
+  const evidenceId = ingestSourceId ? "" : sourceValue;
+  const [endpointKind, setEndpointKind] = useState<EndpointKind | "">("");
+  const [computer, setComputer] = useState("");
+  const [processGuid, setProcessGuid] = useState("");
+  const [openEvent, setOpenEvent] = useState<string | null>(null);
   const [host, setHost] = useState(params.get("host") ?? "");
   const [hostInput, setHostInput] = useState(params.get("host") ?? "");
   const [view, setView] = useState<View>(params.get("host") ? "sessions" : "hosts");
@@ -145,13 +195,18 @@ function Traffic() {
     queryFn: () => api<Evidence[]>(`${base}/evidence`),
     select: (items) => items.filter((e) => TRAFFIC_FORMATS.includes(e.latest_job?.parser ?? e.detected_format)),
   });
+  const liveSources = useQuery({
+    queryKey: ["ingest-sources", ws.id],
+    queryFn: () => api<IngestSource[]>(`${base}/ingest-sources`),
+  });
   const scope = {
     evidence_id: evidenceId,
+    ingest_source_id: ingestSourceId,
     start: utcFromInput(range.start),
     end: utcFromInput(range.end),
     include_derived: includeDerived ? "true" : "",
   };
-  const scopeKey = [evidenceId, range.start, range.end, includeDerived];
+  const scopeKey = [sourceValue, range.start, range.end, includeDerived];
   const summary = useQuery({
     queryKey: ["traffic-summary", ws.id, ...scopeKey],
     queryFn: () => api<TrafficSummary>(`${base}/traffic/summary`, { query: scope }),
@@ -185,6 +240,23 @@ function Traffic() {
       }),
     enabled: view === "events",
   });
+  const endpoint = useQuery({
+    queryKey: ["traffic-endpoint", ws.id, ...scopeKey, host, endpointKind, computer, processGuid, search, offset],
+    queryFn: () =>
+      api<Page<EndpointEvent>>(`${base}/traffic/endpoint-events`, {
+        query: {
+          ...scope,
+          host,
+          kind: endpointKind,
+          computer,
+          process_guid: processGuid,
+          q: search,
+          offset,
+          limit: PAGE,
+        },
+      }),
+    enabled: view === "endpoint",
+  });
 
   function show(next: View) {
     setView(next);
@@ -203,27 +275,34 @@ function Traffic() {
   }
 
   const s = summary.data;
-  const noCaptures = captures.data?.length === 0;
-  const page = view === "sessions" ? sessions.data : view === "events" ? events.data : undefined;
-  const error = [summary, hosts, comms, sessions, events].find((q) => q.error)?.error;
+  const noCaptures = captures.data?.length === 0 && liveSources.data?.length === 0;
+  const page =
+    view === "sessions" ? sessions.data : view === "events" ? events.data : view === "endpoint" ? endpoint.data : undefined;
+  const error = [summary, hosts, comms, sessions, events, endpoint].find((q) => q.error)?.error;
 
   return (
     <main className="pad">
       <h1>Traffic</h1>
       <p className="muted">
-        Conversations and protocol transactions from packet captures (reconstructed by Zeek), Zeek logs and flow
-        exports. These are observations from the sources. Hosts reach the inventory only through the Review tab.
+        Conversations and protocol transactions from packet captures (reconstructed by Zeek), Zeek logs, flow
+        exports and Sysmon events, uploaded or pushed by live sources. These are observations from the sources. Hosts reach the inventory only through the Review tab.
       </p>
       {noCaptures && (
         <p>
-          No traffic sources in this workspace yet. Upload a capture, a Zeek log or a flow CSV on the{" "}
-          <Link href={`/w/${ws.id}/evidence`}>Evidence</Link> tab.
+          No traffic sources in this workspace yet. Upload a capture, a Zeek log, a flow CSV or a Sysmon export on the{" "}
+          <Link href={`/w/${ws.id}/evidence`}>Evidence</Link> tab, or add a forwarder on the{" "}
+          <Link href={`/w/${ws.id}/sources`}>Live sources</Link> tab.
         </p>
       )}
       <div className="row">
         <label className="field">Source
-          <select value={evidenceId} onChange={(e) => { setEvidenceId(e.target.value); setOffset(0); setSelected(null); }}>
+          <select value={sourceValue} onChange={(e) => { setSourceValue(e.target.value); setOffset(0); setSelected(null); }}>
             <option value="">All sources</option>
+            {liveSources.data?.filter((l) => l.batches > 0).map((l) => (
+              <option key={l.id} value={LIVE + l.id}>
+                {l.name} (live, {l.batches.toLocaleString()} batches){l.revoked_at ? " (revoked)" : ""}
+              </option>
+            ))}
             {captures.data?.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.filename} ({FORMAT_LABEL[c.latest_job?.parser ?? c.detected_format]}){c.latest_job?.status !== "succeeded" ? ` (${c.latest_job?.status ?? "not parsed"})` : ""}
@@ -279,7 +358,11 @@ function Traffic() {
       )}
       {s && s.sources.length > 1 && (
         <p className="small muted">
-          From {s.sources.map((x) => `${x.filename} (${x.records.toLocaleString()})`).join(", ")}.
+          From{" "}
+          {s.sources
+            .map((x) => `${x.filename} (${x.records.toLocaleString()}${x.ingest_source_id ? ` in ${x.batches.toLocaleString()} batches` : ""})`)
+            .join(", ")}
+          .
         </p>
       )}
 
@@ -386,7 +469,7 @@ function Traffic() {
             <label className="field">Protocol
               <select value={eventProtocol} onChange={(e) => { setEventProtocol(e.target.value); setOffset(0); }}>
                 <option value="">any</option>
-                {["dns", "http", "tls", "dhcp", "smb"].map((p) => <option key={p} value={p}>{p.toUpperCase()}</option>)}
+                {EVENT_PROTOCOLS.map((p) => <option key={p} value={p}>{p.replace("_", "-").toUpperCase()}</option>)}
               </select>
             </label>
             <label className="field">Contains
@@ -411,6 +494,61 @@ function Traffic() {
         </>
       )}
 
+      {view === "endpoint" && (
+        <>
+          <div className="row" style={{ marginTop: 8 }}>
+            <label className="field">Event
+              <select value={endpointKind} onChange={(e) => { setEndpointKind(e.target.value as EndpointKind | ""); setOffset(0); }}>
+                <option value="">any</option>
+                {(Object.keys(ENDPOINT_KIND_LABEL) as EndpointKind[]).map((k) => (
+                  <option key={k} value={k}>{ENDPOINT_KIND_LABEL[k]}</option>
+                ))}
+              </select>
+            </label>
+            <label className="field">Computer
+              <input value={computer} maxLength={253} onChange={(e) => { setComputer(e.target.value); setOffset(0); }} placeholder="ws-07" />
+            </label>
+            <label className="field">Contains
+              <input value={search} maxLength={200} onChange={(e) => { setSearch(e.target.value); setOffset(0); }} placeholder="certutil" />
+            </label>
+            {processGuid && (
+              <span className="row small">
+                One process tree: <code>{processGuid}</code>
+                <button type="button" onClick={() => { setProcessGuid(""); setOffset(0); }}>Show all</button>
+              </span>
+            )}
+          </div>
+          <table className="grid" style={{ marginTop: 8 }}>
+            <thead><tr><th>Time</th><th>Computer</th><th>Event</th><th>Process</th><th>User</th><th>What happened</th></tr></thead>
+            <tbody>
+              {endpoint.data?.items.length === 0 && (
+                <tr><td colSpan={6} className="muted">No endpoint events match. They come from Sysmon sources.</td></tr>
+              )}
+              {endpoint.data?.items.map((e) => (
+                <tr key={e.id} className={openEvent === e.id ? "selected" : ""}>
+                  <td className="small">
+                    <button className="link" onClick={() => setOpenEvent(openEvent === e.id ? null : e.id)}>{when(e.ts)}</button>
+                  </td>
+                  <td>{e.computer}</td>
+                  <td><span className="badge">{ENDPOINT_KIND_LABEL[e.kind]}</span></td>
+                  <td className="mono small" title={e.command_line || e.image}>{e.image ? baseName(e.image) : ""}</td>
+                  <td className="small">{e.user_name}</td>
+                  <td>
+                    {endpointSummary(e)}
+                    {openEvent === e.id && (
+                      <EndpointDetail
+                        e={e}
+                        onProcess={(guid) => { setProcessGuid(guid); setOffset(0); setOpenEvent(null); }}
+                      />
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+
       {page && page.total > PAGE && (
         <div className="row" style={{ marginTop: 8 }}>
           <button disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>Previous</button>
@@ -422,7 +560,7 @@ function Traffic() {
       )}
 
       {view === "compare" && (
-        <TrafficCompare base={base} evidenceId={evidenceId} host={host} includeDerived={includeDerived} />
+        <TrafficCompare base={base} evidenceId={evidenceId} ingestSourceId={ingestSourceId} host={host} includeDerived={includeDerived} />
       )}
 
       {view === "graph" && hosts.data && comms.data && (

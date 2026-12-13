@@ -131,6 +131,32 @@ api POST "/workspaces/$ws/resolution/actions/$action/undo" | grep -q '"not_resto
 api GET "/workspaces/$ws/assets/$dup_a" | grep -q '"smoke-dup' || fail "merged asset not restored"
 echo "ok: duplicate proposed with evidence, merged, and merge undone"
 
+# Live ingestion: a Sysmon source pushes a gzip batch through the web origin with its token.
+src="$(api POST "/workspaces/$ws/ingest-sources" '{"name":"Smoke Sysmon","kind":"sysmon"}')"
+ingest_token="$(printf '%s' "$src" | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')" || fail "create live source: $src"
+src_id="$(printf '%s' "$src" | python3 -c 'import json,sys; print(json.load(sys.stdin)["source"]["id"])')"
+batch="$(mktemp)"
+gzip -c apps/api/tests/fixtures/sysmon_winlogbeat.ndjson > "$batch"
+push() { curl -s --noproxy '*' -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $1" \
+  -H 'Content-Type: application/x-ndjson' -H 'Content-Encoding: gzip' --data-binary "@$batch" "$base/api/v1/ingest"; }
+[ "$(push "$ingest_token")" = "202" ] || fail "live batch was not accepted"
+[ "$(push cgi_not-a-real-token)" = "401" ] || fail "bad ingest token was not rejected"
+for _ in $(seq 1 30); do
+  n="$(api GET "/workspaces/$ws/traffic/endpoint-events?ingest_source_id=$src_id" | python3 -c 'import json,sys; print(json.load(sys.stdin)["total"])')"
+  [ "$n" != "0" ] && break
+  sleep 1
+done
+[ "$n" = "7" ] || fail "expected 7 endpoint events from the live batch, got $n"
+api GET "/workspaces/$ws/traffic/summary?ingest_source_id=$src_id" | python3 -c '
+import json, sys
+s = json.load(sys.stdin)
+assert s["conversations"] == 2 and s["sources"][0]["batches"] == 1, s
+' || fail "live batch traffic summary"
+api POST "/workspaces/$ws/ingest-sources/$src_id/revoke" | grep -q '"revoked_at":"' || fail "revoke live source"
+[ "$(push "$ingest_token")" = "401" ] || fail "revoked token still accepted"
+rm -f "$batch"
+echo "ok: live Sysmon batch pushed with a token, parsed, and the token revoked"
+
 # A 25 MB file goes up in chunks (the web server buffers single bodies) and must arrive intact.
 big="$(mktemp)"
 head -c 26214400 /dev/urandom > "$big"
@@ -177,6 +203,6 @@ api GET "/workspaces/$ws/evidence/$ev/content" | cmp -s - apps/api/tests/fixture
 echo "ok: data, session and audit trail persist across restart"
 
 [ "$(compose exec -T cartographer-postgres psql -U cartographer -d cartographer -qtAc \
-  "SELECT version_num FROM alembic_version")" = "0006_m4_resolution" ] || fail "migrations not applied"
+  "SELECT version_num FROM alembic_version")" = "0007_live_ingest" ] || fail "migrations not applied"
 echo "ok: migrations at head"
 echo "smoke test passed"

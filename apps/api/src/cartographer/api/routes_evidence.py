@@ -379,14 +379,20 @@ def abort_upload(upload_id: uuid.UUID, access: CanEdit, db: Db) -> None:
 
 
 @router.get("/workspaces/{workspace_id}/evidence", response_model=list[EvidenceOut])
-def list_evidence(access: CanRead, db: Db) -> list[EvidenceOut]:
-    items = list(
-        db.scalars(
-            select(EvidenceItem)
-            .where(EvidenceItem.workspace_id == access.id)
-            .order_by(EvidenceItem.uploaded_at.desc())
-        )
-    )
+def list_evidence(
+    access: CanRead,
+    db: Db,
+    ingest_source_id: uuid.UUID | None = None,
+    limit: Annotated[int, Query(ge=1, le=1000)] = 200,
+) -> list[EvidenceOut]:
+    """Uploaded evidence, newest first. Batches from live sources are listed only when asked
+    for by source, since a forwarder can send thousands of them."""
+    query = select(EvidenceItem).where(EvidenceItem.workspace_id == access.id)
+    if ingest_source_id is None:
+        query = query.where(EvidenceItem.ingest_source_id.is_(None))
+    else:
+        query = query.where(EvidenceItem.ingest_source_id == ingest_source_id).limit(limit)
+    items = list(db.scalars(query.order_by(EvidenceItem.uploaded_at.desc())))
     return _evidence_out(db, items)
 
 

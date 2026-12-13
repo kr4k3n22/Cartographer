@@ -24,7 +24,13 @@ from typing import Any
 from sqlalchemy import insert
 from sqlalchemy.orm import Session
 
-from cartographer.core.models import Conversation, EvidenceItem, ImportJob, ProtocolEvent
+from cartographer.core.models import (
+    Conversation,
+    EndpointEvent,
+    EvidenceItem,
+    ImportJob,
+    ProtocolEvent,
+)
 from cartographer.core.parsers import ParsedHost, ParsedService, ParseError, ParseResult, cap
 from cartographer.core.settings import get_settings
 
@@ -119,6 +125,8 @@ class _Host:
     macs: set[str] = field(default_factory=set)
     dhcp_macs: set[str] = field(default_factory=set)
     hostnames: set[str] = field(default_factory=set)
+    # Names the machine reported for itself (Sysmon's Computer field).
+    self_names: set[str] = field(default_factory=set)
     dns_names: set[str] = field(default_factory=set)
     as_orig: int = 0
     as_resp: int = 0
@@ -159,6 +167,46 @@ def _summary(log: str, r: dict[str, Any]) -> tuple[str, dict[str, Any]]:
              "assigned_addr": _ip(r.get("assigned_addr")), "domain": cap(r.get("domain"), 253),
              "msg_types": [cap(str(m), 16) for m in (r.get("msg_types") or [])][:8]}  # fmt: skip
         return f"DHCP {d['host_name'] or '?'} {d['mac']} → {d['assigned_addr'] or '?'}", d
+    if log == "kerberos":
+        d = {
+            "request_type": cap(r.get("request_type"), 8),
+            "client": cap(r.get("client"), 300),
+            "service": cap(r.get("service"), 300),
+            "success": r.get("success"),
+            "error_msg": cap(r.get("error_msg"), 100),
+            "cipher": cap(r.get("cipher"), 64),
+            "forwardable": r.get("forwardable"),
+        }
+        outcome = "ok" if d["success"] is True else (d["error_msg"] or "failed")
+        return (
+            f"Kerberos {d['request_type']} {d['client'] or '?'} → {d['service'] or '?'}"
+            f"{' (' + d['cipher'] + ')' if d['cipher'] else ''} {outcome}"
+        ), d
+    if log == "dce_rpc":
+        d = {
+            "endpoint": cap(r.get("endpoint"), 100),
+            "operation": cap(r.get("operation"), 100),
+            "named_pipe": cap(r.get("named_pipe"), 200),
+        }
+        return f"DCE-RPC {d['endpoint']} {d['operation']}".strip(), d
+    if log == "rdp":
+        d = {
+            "cookie": cap(r.get("cookie"), 200),
+            "result": cap(r.get("result"), 64),
+            "security_protocol": cap(r.get("security_protocol"), 32),
+            "client_name": cap(r.get("client_name"), 200),
+        }
+        return f"RDP {d['cookie'] or d['client_name'] or '?'} {d['result']}".strip(), d
+    if log == "ssh":
+        d = {
+            "client": cap(r.get("client"), 200),
+            "server": cap(r.get("server"), 200),
+            "auth_success": r.get("auth_success"),
+            "direction": cap(r.get("direction"), 16),
+            "version": _int(r.get("version")),
+        }
+        outcome = {True: "auth ok", False: "auth failed"}.get(d["auth_success"], "auth unknown")
+        return f"SSH {d['client'] or '?'} → {d['server'] or '?'} {outcome}", d
     if log == "smb_mapping":
         d = {"path": cap(r.get("path"), 500), "share_type": cap(r.get("share_type"), 32)}
         return f"SMB tree connect {d['path']}", d
@@ -180,7 +228,14 @@ def ingest(
     external: set[str] = set()
     conv_batch: list[dict[str, Any]] = []
     event_batch: list[dict[str, Any]] = []
-    counts = {"conversations": 0, "protocol_events": 0, "weird": 0, "source_records": 0}
+    endpoint_batch: list[dict[str, Any]] = []
+    counts = {
+        "conversations": 0,
+        "protocol_events": 0,
+        "weird": 0,
+        "source_records": 0,
+        "endpoint_events": 0,
+    }
     warnings: list[str] = []
     first: datetime | None = None
     last: datetime | None = None
@@ -207,6 +262,9 @@ def ingest(
         if event_batch:
             db.execute(insert(ProtocolEvent), event_batch)
             event_batch.clear()
+        if endpoint_batch:
+            db.execute(insert(EndpointEvent), endpoint_batch)
+            endpoint_batch.clear()
 
     for rec in records(item.sha256) if source is None else source:
         if "_summary" in rec:
@@ -294,7 +352,56 @@ def ingest(
                         service_name=row["service"].split(",")[0][:100],
                         method="passive",
                     )
-        elif log in ("dns", "http", "ssl", "dhcp", "smb_mapping", "smb_files"):
+        elif log == "endpoint":
+            counts["endpoint_events"] += 1
+            if counts["endpoint_events"] > MAX_EVENTS:
+                continue
+            endpoint_batch.append(
+                {
+                    **base,
+                    "ts": when,
+                    "computer": cap(rec.get("computer"), 253),
+                    "event_id": _int(rec.get("event_id")) or 0,
+                    "kind": cap(rec.get("kind"), 32),
+                    "process_guid": cap(rec.get("process_guid"), 64),
+                    "parent_process_guid": cap(rec.get("parent_process_guid"), 64),
+                    "image": cap(rec.get("image"), 500),
+                    "command_line": cap(rec.get("command_line"), 8000),
+                    "parent_image": cap(rec.get("parent_image"), 500),
+                    "parent_command_line": cap(rec.get("parent_command_line"), 8000),
+                    "user_name": cap(rec.get("user"), 200),
+                    "target": cap(rec.get("target"), 1000),
+                    "granted_access": cap(rec.get("granted_access"), 32),
+                    "hashes": cap(rec.get("hashes"), 500),
+                    "orig_h": _ip(rec.get("orig_h")),
+                    "orig_p": _int(rec.get("orig_p")),
+                    "resp_h": _ip(rec.get("resp_h")),
+                    "resp_p": _int(rec.get("resp_p")),
+                    "proto": cap(rec.get("proto"), 8),
+                    "extra": rec.get("extra") if isinstance(rec.get("extra"), dict) else {},
+                }
+            )
+        elif log == "host_hint":
+            ip = _ip(rec.get("ip"))
+            if ip and is_local(ip):
+                h = host(ip, when)
+                if h is not None:
+                    if rec.get("host_name"):
+                        h.self_names.add(cap(rec.get("host_name"), 253).lower())
+                    if rec.get("dns_name"):
+                        h.dns_names.add(cap(rec.get("dns_name"), 253).lower())
+        elif log in (
+            "dns",
+            "http",
+            "ssl",
+            "dhcp",
+            "smb_mapping",
+            "smb_files",
+            "kerberos",
+            "dce_rpc",
+            "rdp",
+            "ssh",
+        ):
             counts["protocol_events"] += 1
             if counts["protocol_events"] > MAX_EVENTS:
                 continue
@@ -317,7 +424,7 @@ def ingest(
                         h.hostnames.add(detail["host_name"].lower())
                     if detail["mac"]:
                         h.dhcp_macs.add(detail["mac"])
-        if len(conv_batch) >= BATCH or len(event_batch) >= BATCH:
+        if len(conv_batch) >= BATCH or len(event_batch) >= BATCH or len(endpoint_batch) >= BATCH:
             flush()
     flush()
     if not summary:
@@ -332,7 +439,11 @@ def ingest(
         )
     if len(hosts) >= MAX_HOSTS:
         warnings.append(f"Proposed hosts were limited to {MAX_HOSTS}.")
-    if counts["conversations"] == 0:
+    if counts["endpoint_events"] > MAX_EVENTS:
+        warnings.append(
+            f"Stored the first {MAX_EVENTS} of {counts['endpoint_events']} endpoint events."
+        )
+    if counts["conversations"] == 0 and counts["endpoint_events"] == 0:
         warnings.append(
             "Zeek found no IP conversations in this capture."
             if source is None
@@ -354,13 +465,14 @@ def ingest(
             m for m in h.macs if len(h.macs) == 1 and mac_owners[m] == {h.ip}
         }
         identifiers += [("mac", m) for m in sorted(macs)]
-        names = sorted(h.hostnames)
+        names = sorted(h.self_names) + sorted(h.hostnames - h.self_names)
         identifiers += [("fqdn" if "." in n else "hostname", n) for n in names[:5]]
         label = names[0] if names else (sorted(h.dns_names)[0] if h.dns_names else h.ip)
         data = {
             "addresses": [{"kind": kind, "value": h.ip}]
             + [{"kind": "mac", "value": m} for m in sorted(macs)],
-            "hostnames": [{"name": n, "type": "dhcp"} for n in names]
+            "hostnames": [{"name": n, "type": "reported by the host"} for n in sorted(h.self_names)]
+            + [{"name": n, "type": "dhcp"} for n in sorted(h.hostnames - h.self_names)]
             + [{"name": n, "type": "dns answer"} for n in sorted(h.dns_names)[:10]],
             "first_seen": h.first.isoformat(),
             "last_seen": h.last.isoformat(),

@@ -119,7 +119,13 @@ def list_members(access: CanRead, db: Db) -> list[MemberOut]:
         .order_by(User.username)
     ).all()
     return [
-        MemberOut(user_id=u.id, username=u.username, display_name=u.display_name, role=m.role)
+        MemberOut(
+            user_id=u.id,
+            username=u.username,
+            display_name=u.display_name,
+            role=m.role,
+            is_service=u.is_service,
+        )
         for m, u in rows
     ]
 
@@ -141,6 +147,11 @@ def set_member(user_id: uuid.UUID, body: MemberSet, access: CanManage, db: Db) -
     user = db.get(User, user_id)
     if user is None or not user.is_active:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "User not found.")
+    if user.is_service:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "This account belongs to a live source. Manage it from the Live sources page.",
+        )
     membership = db.get(WorkspaceMembership, (access.id, user_id))
     prior = None if membership is None else {"role": membership.role.value}
     if membership is None:
@@ -181,6 +192,12 @@ def remove_member(user_id: uuid.UUID, access: CanManage, db: Db) -> None:
     membership = db.get(WorkspaceMembership, (access.id, user_id))
     if membership is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not a member.")
+    user = db.get(User, user_id)
+    if user is not None and user.is_service:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "This account belongs to a live source. Revoke the source instead.",
+        )
     if membership.role == WorkspaceRole.WORKSPACE_ADMIN and _admin_count(db, access.id) <= 1:
         raise HTTPException(
             status.HTTP_409_CONFLICT, "A workspace needs at least one workspace administrator."

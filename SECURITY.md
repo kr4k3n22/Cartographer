@@ -35,7 +35,15 @@ acknowledgment, and fixes for confirmed issues are released with a note in CHANG
 - Zeek logs and flow CSVs are read as text with line, row and decompressed-size limits; gzip
   input is capped at 8 GiB decompressed. The Splunk export queries are text for analysts to run
   themselves; Cartographer never connects to Splunk or any other log platform.
-- There is no TLS termination in the stack yet. Keep it bound to 127.0.0.1, or put it behind your
+- Live sources push batches with a per-source bearer token. Only a SHA-256 of each token is
+  stored, the token is shown once, and it can be replaced or revoked at any time. Each source acts
+  as its own service account, which cannot sign in and is a member of one workspace only, so a
+  leaked token can add evidence to that workspace and nothing else. Every batch is stored as
+  evidence with an audit event. There is no per-source rate limit yet (ADR 0007).
+- Sysmon command lines, paths and registry values are stored and shown as text and are never
+  run or rendered as HTML.
+- There is no TLS termination in the stack yet. Forwarders send tokens with every batch, so put
+  live ingestion behind TLS before sensors send over a network you do not trust. Keep it bound to 127.0.0.1, or put it behind your
   own TLS reverse proxy and set `CARTOGRAPHER_COOKIE_SECURE=true`. Single sign-on and MFA are not
   implemented.
 
