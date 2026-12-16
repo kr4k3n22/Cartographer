@@ -1613,3 +1613,93 @@ export interface SearchHit {
   label: string;
   detail: string;
 }
+
+// --- map overlays ----------------------------------------------------------------------------
+
+export type AnnotationKind = "rect" | "ellipse" | "text" | "note" | "arrow" | "freehand";
+export type OverlayColor = "accent" | "danger" | "warn" | "ok" | "muted" | "text";
+export const OVERLAY_COLORS: OverlayColor[] = ["accent", "danger", "warn", "ok", "muted", "text"];
+
+export interface AnnotationGeometry {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  points?: [number, number][] | null;
+}
+
+/** A shape, label or note an analyst drew on a map: an analyst assertion. */
+export interface Annotation {
+  id: string;
+  map_id: string;
+  layer: string;
+  kind: AnnotationKind;
+  geometry: AnnotationGeometry;
+  color: OverlayColor;
+  body: string;
+  created_at: string;
+  created_by: string;
+  created_by_name: string;
+  updated_at: string | null;
+  version: number;
+  can_edit: boolean;
+}
+
+export type PathStatus = "hypothesis" | "supported" | "confirmed" | "disproven";
+export const PATH_STATUSES: PathStatus[] = ["hypothesis", "supported", "confirmed", "disproven"];
+export const HOP_VERIFICATION = ["asserted", "suspected", "observed", "confirmed", "disproven"] as const;
+
+export interface PathHop {
+  id: string;
+  seq: number;
+  source_asset_id: string;
+  target_asset_id: string;
+  source_name: string;
+  target_name: string;
+  technique: string;
+  occurred_at: string | null;
+  verification: (typeof HOP_VERIFICATION)[number];
+  note: string;
+  evidence_ids: string[];
+  created_by_name: string;
+  version: number;
+}
+
+/** An analyst's account of adversary movement. Not proof: the status says how far it is backed. */
+export interface AdversaryPath {
+  id: string;
+  name: string;
+  description: string;
+  status: PathStatus;
+  confidence: string;
+  color: OverlayColor;
+  created_at: string;
+  created_by: string;
+  created_by_name: string;
+  updated_at: string | null;
+  version: number;
+  hops: PathHop[];
+}
+
+export interface ActivityEdge {
+  source_asset_id: string;
+  target_asset_id: string;
+  connections: number;
+  bytes: number;
+  first_seen: string;
+  last_seen: string;
+  services: string[];
+}
+
+/** Observed connection records for the assets on a map; only what was collected. */
+export interface MapActivity {
+  range_start: string | null;
+  range_end: string | null;
+  window_start: string | null;
+  window_end: string | null;
+  buckets: { start: string; end: string; connections: number }[];
+  edges: ActivityEdge[];
+  nodes: { asset_id: string; connections: number; peers_off_map: number }[];
+  ambiguous_addresses: string[];
+  records_read: number;
+}

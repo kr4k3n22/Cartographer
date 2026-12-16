@@ -2,9 +2,16 @@
 
 import uuid
 from datetime import datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 from cartographer.core.models import (
     AssessmentState,
@@ -18,6 +25,7 @@ from cartographer.core.models import (
     InvestigationStatus,
     JobStatus,
     LifecycleState,
+    PathStatus,
     ResolutionKind,
     ReviewState,
     SegmentKind,
@@ -1732,3 +1740,184 @@ class AiRequestOut(Model):
     duration_ms: int | None
     error: str
     finished_at: datetime | None
+
+
+# --- map overlays: analyst drawings, adversary paths, map activity ---------------------------
+
+AnnotationKind = Literal["rect", "ellipse", "text", "note", "arrow", "freehand"]
+# Colors are theme tokens, not CSS values, so a stored annotation can never inject styles.
+OverlayColor = Literal["accent", "danger", "warn", "ok", "muted", "text"]
+LayerName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
+Coordinate = Annotated[float, Field(ge=-1e6, le=1e6)]
+TechniqueId = Annotated[
+    str, StringConstraints(strip_whitespace=True, pattern=r"^(T\d{4}(\.\d{3})?)?$")
+]
+
+
+class AnnotationGeometry(Model):
+    x: Coordinate
+    y: Coordinate
+    w: float = Field(gt=0, le=1e5)
+    h: float = Field(gt=0, le=1e5)
+    # Arrow ends and freehand strokes, relative to (x, y).
+    points: list[tuple[Coordinate, Coordinate]] | None = Field(default=None, max_length=2000)
+
+
+def check_geometry(kind: str, g: AnnotationGeometry) -> None:
+    if kind == "arrow" and (g.points is None or len(g.points) != 2):
+        raise ValueError("An arrow needs exactly two points.")
+    if kind == "freehand" and (g.points is None or len(g.points) < 2):
+        raise ValueError("A freehand stroke needs at least two points.")
+    if kind not in ("arrow", "freehand") and g.points is not None:
+        raise ValueError(f"A {kind} has no points.")
+
+
+class AnnotationCreate(Model):
+    kind: AnnotationKind
+    layer: LayerName = "Notes"
+    geometry: AnnotationGeometry
+    color: OverlayColor = "accent"
+    body: Annotated[str, StringConstraints(max_length=2000)] = ""
+
+    @model_validator(mode="after")
+    def _shape(self) -> "AnnotationCreate":
+        check_geometry(self.kind, self.geometry)
+        return self
+
+
+class AnnotationUpdate(Model):
+    version: int
+    layer: LayerName | None = None
+    geometry: AnnotationGeometry | None = None
+    color: OverlayColor | None = None
+    body: Annotated[str, StringConstraints(max_length=2000)] | None = None
+
+
+class AnnotationOut(Model):
+    """An analyst assertion drawn on a map."""
+
+    id: uuid.UUID
+    map_id: uuid.UUID
+    layer: str
+    kind: AnnotationKind
+    geometry: AnnotationGeometry
+    color: OverlayColor
+    body: str
+    created_at: datetime
+    created_by: uuid.UUID
+    created_by_name: str
+    updated_at: datetime | None
+    version: int
+    can_edit: bool
+
+
+class PathCreate(Model):
+    name: Name
+    description: Annotated[str, StringConstraints(max_length=5000)] = ""
+    status: PathStatus = PathStatus.HYPOTHESIS
+    confidence: Confidence = Confidence.UNKNOWN
+    color: OverlayColor = "danger"
+
+
+class PathUpdate(Model):
+    version: int
+    name: Name | None = None
+    description: Annotated[str, StringConstraints(max_length=5000)] | None = None
+    status: PathStatus | None = None
+    confidence: Confidence | None = None
+    color: OverlayColor | None = None
+
+
+HopVerification = Literal["asserted", "suspected", "observed", "confirmed", "disproven"]
+
+
+class HopCreate(Model):
+    source_asset_id: uuid.UUID
+    target_asset_id: uuid.UUID
+    technique: TechniqueId = ""
+    occurred_at: datetime | None = None
+    verification: HopVerification = "asserted"
+    note: Annotated[str, StringConstraints(max_length=5000)] = ""
+    evidence_ids: list[uuid.UUID] = Field(default_factory=list, max_length=50)
+
+
+class HopUpdate(Model):
+    version: int
+    technique: TechniqueId | None = None
+    occurred_at: datetime | None = None
+    clear_occurred_at: bool = False
+    verification: HopVerification | None = None
+    note: Annotated[str, StringConstraints(max_length=5000)] | None = None
+    evidence_ids: list[uuid.UUID] | None = Field(default=None, max_length=50)
+
+
+class HopOut(Model):
+    id: uuid.UUID
+    seq: int
+    source_asset_id: uuid.UUID
+    target_asset_id: uuid.UUID
+    source_name: str
+    target_name: str
+    technique: str
+    occurred_at: datetime | None
+    verification: str
+    note: str
+    evidence_ids: list[uuid.UUID]
+    created_by_name: str
+    version: int
+
+
+class PathOut(Model):
+    """An analyst's account of adversary movement. Not proof: status says how far it is backed."""
+
+    id: uuid.UUID
+    name: str
+    description: str
+    status: PathStatus
+    confidence: Confidence
+    color: OverlayColor
+    created_at: datetime
+    created_by: uuid.UUID
+    created_by_name: str
+    updated_at: datetime | None
+    version: int
+    hops: list[HopOut]
+
+
+class ActivityBucket(Model):
+    start: datetime
+    end: datetime
+    connections: int
+
+
+class ActivityEdge(Model):
+    """Connections seen from one map asset to another in the window (orig -> resp)."""
+
+    source_asset_id: uuid.UUID
+    target_asset_id: uuid.UUID
+    connections: int
+    bytes: int
+    first_seen: datetime
+    last_seen: datetime
+    services: list[str]
+
+
+class ActivityNode(Model):
+    asset_id: uuid.UUID
+    connections: int
+    peers_off_map: int
+
+
+class MapActivity(Model):
+    """Observed connection records for the assets on a map. Only what was collected: a quiet
+    period can mean nothing happened or that nothing was collected."""
+
+    range_start: datetime | None
+    range_end: datetime | None
+    window_start: datetime | None
+    window_end: datetime | None
+    buckets: list[ActivityBucket]
+    edges: list[ActivityEdge]
+    nodes: list[ActivityNode]
+    ambiguous_addresses: list[str]
+    records_read: int

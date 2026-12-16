@@ -1346,3 +1346,117 @@ class AiRequest(Base):
         Index("ix_ai_request_ws", "workspace_id", "requested_at"),
         Index("ix_ai_request_subject", "workspace_id", "subject_id"),
     )
+
+
+# --- map overlays: analyst drawings and adversary paths ------------------------------------
+
+
+class MapAnnotation(Base):
+    """A shape, label or note an analyst drew on one map. An analyst assertion, never an
+    observation; it is drawn in map coordinates and is not tied to any entity record."""
+
+    __tablename__ = "map_annotations"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    map_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("topology_maps.id", ondelete="CASCADE"), nullable=False
+    )
+    layer: Mapped[str] = mapped_column(String(64), nullable=False)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    # {"x", "y", "w", "h"} in map coordinates, plus "points" (relative to x, y) for arrows and
+    # freehand strokes. Validated by the API.
+    geometry: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    color: Mapped[str] = mapped_column(String(16), nullable=False)
+    body: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    created_at: Mapped[datetime] = _created()
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    version: Mapped[int] = mapped_column(Integer, server_default=text("1"), nullable=False)
+    __table_args__ = (
+        CheckConstraint(
+            "kind IN ('rect', 'ellipse', 'text', 'note', 'arrow', 'freehand')",
+            name="ck_annotation_kind",
+        ),
+        CheckConstraint("length(body) <= 2000", name="ck_annotation_body"),
+        Index("ix_annotation_map", "map_id", "created_at"),
+    )
+
+
+class PathStatus(enum.StrEnum):
+    HYPOTHESIS = "hypothesis"
+    SUPPORTED = "supported"
+    CONFIRMED = "confirmed"
+    DISPROVEN = "disproven"
+
+
+class AdversaryPath(Base):
+    """An analyst's account of how an adversary moved, hop by hop. An analyst assertion kept in
+    its own layer: a path is not proof of movement, and its status says how far it is backed."""
+
+    __tablename__ = "adversary_paths"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    status: Mapped[PathStatus] = mapped_column(
+        _enum(PathStatus, "path_status"), server_default="hypothesis", nullable=False
+    )
+    confidence: Mapped[Confidence] = mapped_column(
+        _enum(Confidence, "confidence"), server_default="unknown", nullable=False
+    )
+    color: Mapped[str] = mapped_column(String(16), server_default="danger", nullable=False)
+    created_at: Mapped[datetime] = _created()
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    version: Mapped[int] = mapped_column(Integer, server_default=text("1"), nullable=False)
+    __table_args__ = (Index("ix_path_ws", "workspace_id", "created_at"),)
+
+
+class AdversaryPathHop(Base):
+    """One step of an adversary path: from one asset to another, optionally with a time, an
+    ATT&CK technique and the evidence the analyst relied on."""
+
+    __tablename__ = "adversary_path_hops"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    path_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("adversary_paths.id", ondelete="CASCADE"), nullable=False
+    )
+    seq: Mapped[int] = mapped_column(Integer, nullable=False)
+    source_asset_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("assets.id", ondelete="CASCADE"), nullable=False
+    )
+    target_asset_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("assets.id", ondelete="CASCADE"), nullable=False
+    )
+    technique: Mapped[str] = mapped_column(String(16), server_default="", nullable=False)
+    occurred_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    verification: Mapped[Verification] = mapped_column(
+        _enum(Verification, "verification"), server_default="asserted", nullable=False
+    )
+    note: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    evidence_ids: Mapped[list[str]] = mapped_column(
+        JSONB, server_default=text("'[]'::jsonb"), nullable=False
+    )
+    created_at: Mapped[datetime] = _created()
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    version: Mapped[int] = mapped_column(Integer, server_default=text("1"), nullable=False)
+    __table_args__ = (
+        CheckConstraint(
+            "technique = '' OR technique ~ '^T[0-9]{4}(\\.[0-9]{3})?$'", name="ck_hop_technique"
+        ),
+        CheckConstraint("length(note) <= 5000", name="ck_hop_note"),
+        Index("ix_hop_path", "path_id", "seq"),
+        Index("ix_hop_source", "source_asset_id"),
+        Index("ix_hop_target", "target_asset_id"),
+    )

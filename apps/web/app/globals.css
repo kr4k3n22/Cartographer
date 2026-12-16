@@ -297,3 +297,137 @@
   from { opacity: 0; transform: translateY(-2px) scale(0.98); }
   to { opacity: 1; transform: none; }
 }
+
+/* --- Map workbench: panels, toolbar, drawings, paths, traffic, time scrubber ---------------- */
+@layer components {
+  .map-left { padding: 10px 10px 16px; display: flex; flex-direction: column; gap: 2px; }
+  .map-picker { display: flex; gap: 6px; margin-bottom: 6px; }
+  .map-picker select { flex: 1; min-width: 0; font-weight: 600; }
+  .map-section { border-top: 1px solid var(--line-soft); padding: 2px 0 6px; }
+  .map-section > summary {
+    display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 4px; cursor: pointer; list-style: none;
+    font-size: 11.5px; font-weight: 500; color: var(--muted); user-select: none;
+  }
+  .map-section > summary::-webkit-details-marker { display: none; }
+  .map-section > summary::before {
+    content: ""; width: 0; height: 0; border-left: 4px solid currentColor; border-top: 3.5px solid transparent;
+    border-bottom: 3.5px solid transparent; transition: transform 0.12s; opacity: 0.7;
+  }
+  .map-section[open] > summary::before { transform: rotate(90deg); }
+  .map-section > summary:hover { color: var(--text); }
+  .map-section-body { padding: 0 4px; }
+  .map-help { margin: 10px 4px 0; line-height: 1.5; }
+
+  .vis-row { display: flex; align-items: center; gap: 2px; border-radius: var(--radius-sm); min-height: 28px; }
+  .vis-row:hover { background: var(--hover); }
+  .vis-row.active { background: var(--accent-soft); }
+  .vis-row .vis-label {
+    flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 2px; height: 28px;
+    border: 0; background: none; box-shadow: none; font-weight: 400; color: inherit; text-align: left; justify-content: flex-start;
+  }
+  .vis-row .vis-label:hover { background: none; }
+  .vis-row.hidden-layer .vis-label { opacity: 0.5; }
+  .vis-row button.icon { color: var(--muted); }
+  .legend-line { width: 18px; height: 0; border-top: 2px dashed var(--muted); flex: none; }
+  .legend-line.traffic { border-top: 3px dotted var(--accent); }
+  .legend-square { width: 12px; height: 10px; border: 1.5px solid var(--muted); border-radius: 3px; flex: none; }
+
+  .dot { width: 14px; height: 14px; padding: 0; border-radius: 50%; border: 2px solid var(--panel); box-shadow: 0 0 0 1px var(--border); flex: none; }
+  .dot.on { box-shadow: 0 0 0 2px var(--text); }
+  .dot.static { width: 10px; height: 10px; border: 0; box-shadow: none; display: inline-block; }
+  .swatch-row { display: flex; gap: 6px; align-items: center; padding: 0 4px; }
+
+  .map-canvas { overflow: hidden; }
+  .map-toolbar {
+    position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 20; display: flex; align-items: center; gap: 2px;
+    padding: 4px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-pop);
+  }
+  .map-toolbar button.icon { width: 30px; height: 30px; color: var(--muted); }
+  .map-toolbar button.on { background: var(--accent-soft); color: var(--accent); }
+  .map-toolbar .sep { width: 1px; height: 20px; background: var(--border); margin: 0 4px; }
+  .map-hint {
+    position: absolute; top: 62px; left: 50%; transform: translateX(-50%); z-index: 20; display: flex; gap: 8px; align-items: center;
+    padding: 6px 12px; border-radius: 8px; background: var(--text); color: var(--bg); font-size: 12px; white-space: nowrap; max-width: 90%;
+  }
+  .map-hint.bottom { top: auto; bottom: 16px; white-space: normal; background: var(--panel); color: var(--muted); border: 1px solid var(--border); }
+  .map-error {
+    position: absolute; z-index: 25; top: 62px; left: 16px; right: 16px; margin: 0; padding: 8px 12px;
+    background: var(--panel); border: 1px solid color-mix(in srgb, var(--danger) 40%, var(--border)); border-radius: 8px;
+  }
+  .draw-layer { position: absolute; inset: 0; z-index: 15; cursor: crosshair; touch-action: none; }
+  .draw-preview { position: absolute; inset: 0; pointer-events: none; }
+  .react-flow.picking .react-flow__node-asset { cursor: copy; }
+
+  /* Drawings */
+  .ann-shape { width: 100%; height: 100%; border: 1.5px solid; position: relative; }
+  .ann-label { position: absolute; top: 6px; left: 10px; font-size: 12px; font-weight: 600; letter-spacing: 0.01em; }
+  .ann-text { width: 100%; height: 100%; font-size: 15px; font-weight: 600; line-height: 1.3; white-space: pre-wrap; overflow: hidden; }
+  .ann-input {
+    width: 100%; height: 100%; min-height: 28px; resize: none; font: inherit; font-size: 13px; padding: 6px 8px;
+    background: color-mix(in srgb, var(--panel) 92%, transparent);
+  }
+  .ann-input.ann-text { font-size: 15px; font-weight: 600; }
+  .ann-note {
+    width: 100%; height: 100%; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--border);
+    border-left: 3px solid; border-radius: 6px; padding: 8px 10px; box-shadow: var(--shadow-pop); font-size: 12.5px; overflow: hidden;
+  }
+  .ann-note-body { flex: 1; white-space: pre-wrap; overflow: hidden; line-height: 1.45; }
+  .ann-note-meta { font-size: 10.5px; color: var(--muted); margin-top: 4px; }
+  .ann-arrow-label { font-family: var(--font-sans); font-weight: 600; paint-order: stroke; stroke: var(--canvas); stroke-width: 4px; }
+  .react-flow__node-annotation.selected .ann-shape { box-shadow: 0 0 0 3px var(--accent-soft); }
+
+  /* Adversary path hops */
+  .hop-label {
+    position: absolute; pointer-events: all; display: inline-flex; align-items: center; gap: 5px; padding: 1px 6px 1px 1px;
+    background: var(--panel); border: 1.5px solid; border-radius: 999px; font-size: 10.5px; font-weight: 600; z-index: 10;
+  }
+  .hop-seq { display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; color: var(--panel); font-size: 10px; }
+  .hop-label:not(:has(.mono)) { padding-right: 1px; }
+  .asset-node.picked { border-color: var(--danger); box-shadow: 0 0 0 3px var(--danger-soft); }
+
+  /* Observed traffic */
+  .traffic-edge { animation: traffic-flow 1.1s linear infinite; }
+  .asset-node { position: relative; }
+  .asset-node .activity {
+    position: absolute; top: -8px; right: -8px; padding: 0 5px; height: 16px; line-height: 16px; border-radius: 999px;
+    background: var(--accent); color: var(--accent-text); font-size: 10px; font-weight: 600; font-family: var(--font-mono);
+  }
+
+  /* Time scrubber */
+  .scrubber {
+    position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 20; background: var(--panel); border: 1px solid var(--border);
+    border-radius: 10px; box-shadow: var(--shadow-pop); padding: 6px 12px 10px;
+  }
+  .scrubber-head { display: flex; align-items: center; gap: 8px; height: 30px; }
+
+  .scrubber-track { position: relative; height: 56px; cursor: crosshair; touch-action: none; border-bottom: 1px solid var(--border); }
+  .scrubber-track:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* Path panel */
+  .path-name { font-weight: 600; font-size: 14px; }
+  .pick-hint { padding: 8px 10px; border-radius: 6px; background: var(--accent-soft); }
+  ol.hops { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+  .hop { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .hop.open { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+  .hop-head {
+    width: 100%; justify-content: flex-start; gap: 8px; border: 0; border-radius: 0; box-shadow: none; background: none;
+    height: 34px; font-weight: 400;
+  }
+  .hop-seq-badge {
+    display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--raised);
+    font-size: 10.5px; font-weight: 600; flex: none;
+  }
+  .hop-body { padding: 4px 10px 10px; border-top: 1px solid var(--line-soft); }
+}
+
+@keyframes traffic-flow { to { stroke-dashoffset: -16; } }
+@layer components {
+  .map-workbench { grid-template-columns: 248px minmax(0, 1fr) 340px; }
+  .map-workbench.no-detail { grid-template-columns: 248px minmax(0, 1fr) 0; }
+  .map-workbench > aside.right { position: relative; }
+  .map-workbench > aside.right[hidden] { display: none; }
+  .detail-close { position: absolute; top: 8px; right: 8px; z-index: 2; }
+  .map-canvas.has-scrubber .react-flow__panel.bottom { margin-bottom: 104px; }
+  .scrubber-head .muted.small { max-width: none; text-align: right; }
+}
+@layer components { .map-workbench > aside.right > :nth-child(2) { padding-right: 30px; } }

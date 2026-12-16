@@ -3,6 +3,20 @@
 ## Unreleased
 
 ### Added
+- Map overlays (ADR 0017, migration 0016_map_overlays):
+  - Drawing layer: rectangles, ellipses, arrows, freehand strokes, text and sticky notes drawn
+    on the map with a floating toolbar (keys V, R, O, A, P, T, N). Drawings sit on named
+    layers that can be hidden, use theme color tokens, and are analyst assertions with author,
+    version and audit. Double-click to edit text.
+  - Adversary paths: create a path, press H (or Add hops) and click assets in order. Each hop
+    takes an ATT&CK technique, a time, a verification value, a note and linked evidence. Paths
+    carry a status (hypothesis, supported, confirmed, disproven) and confidence, are drawn as
+    numbered hops, and follow asset merges and their undo.
+  - Observed traffic layer and time scrubber: connection records between the assets on a map,
+    as moving dotted lines scaled by connection count, with per-asset counts. The scrubber
+    shows a histogram over all records; drag a window or press play to step through time.
+  - Map interface: collapsible left panel sections, a details panel that opens on selection,
+    inline map creation instead of a browser prompt, and edges drawn border to border.
 - Interface refresh, first part (ADR 0016):
   - New workspace shell: a side navigation with icons that collapses to an icon rail (kept in
     this browser), a workspace switcher, and an account menu that holds Preferences (theme, mode,
