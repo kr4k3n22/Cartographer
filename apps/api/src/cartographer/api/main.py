@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from cartographer import __version__
 from cartographer.api import (
     routes_ai,
+    routes_attack,
     routes_auth,
     routes_baselines,
     routes_detections,
@@ -68,6 +69,7 @@ def create_app() -> FastAPI:
         routes_discovery,
         routes_findings,
         routes_graph,
+        routes_attack,
         routes_ai,
         routes_overlays,
     ):

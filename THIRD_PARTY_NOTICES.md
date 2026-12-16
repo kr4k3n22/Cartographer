@@ -34,7 +34,11 @@ defusedxml (PSF-2.0) parses imported XML with entity expansion and DTDs disabled
 MITRE ATT&CK technique IDs and names (Enterprise), used in detection rules and the ATT&CK
 coverage view. (c) 2026 The MITRE Corporation. This work is reproduced and distributed with the
 permission of The MITRE Corporation, under the ATT&CK terms of use. Only the IDs and names of the
-techniques the rules and views refer to are included; the ATT&CK dataset is not bundled.
+techniques the rules and views refer to are included; the ATT&CK dataset is not bundled. An
+operator can load MITRE's own STIX bundles from the reference folder; Cartographer keeps only
+their tactic and technique IDs, names, parents and platforms, and shows the MITRE copyright
+notice with the matrix. Navigator layer files exported by Cartographer follow MITRE's published
+layer format.
 
 ## Nmap (optional scanner, built by the operator)
 

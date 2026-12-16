@@ -40,12 +40,13 @@ def _plain(value: Any) -> Any:
     return value
 
 
-def snapshot(obj: Base) -> dict[str, Any]:
+def snapshot(obj: Base, exclude: frozenset[str] | set[str] = frozenset()) -> dict[str, Any]:
+    """Column values for an audit record. ``exclude`` leaves out bulky columns."""
     mapper = inspect(obj.__class__)
     return {
         col.key: _plain(getattr(obj, col.key))
         for col in mapper.column_attrs
-        if col.key not in _REDACTED_COLUMNS
+        if col.key not in _REDACTED_COLUMNS and col.key not in exclude
     }
 
 

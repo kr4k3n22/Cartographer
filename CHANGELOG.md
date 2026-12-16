@@ -7,6 +7,13 @@
   the network value). Present since M1.
 
 ### Added
+- ATT&CK matrix (ADR 0022, migration 0019_attack): techniques laid out by tactic with
+  sub-techniques folded under their parent, coloured by coverage (rule with data, hunting view
+  with data, data missing) or by activity (rule matches plus findings, hypotheses, hunts and
+  adversary path hops citing the technique). Side panel with the rules, views and citations
+  behind each cell. Export as an ATT&CK Navigator layer. A system administrator can load MITRE's
+  enterprise and ICS STIX bundles from the reference folder; without one the matrix uses the
+  built-in list of techniques the rules refer to.
 - Investigation graph (ADR 0021): a separate, read-only graph page. Start from an asset,
   address, account, process, host name or domain, expand nodes into what the records connect
   them to (addresses, peers, accounts seen, processes and parents, DNS, Kerberos, indicators,

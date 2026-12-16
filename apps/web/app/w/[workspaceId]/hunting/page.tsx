@@ -293,6 +293,10 @@ function CoverageView({ range }: { range: Range }) {
         whether this workspace holds the records they read, and rule matches from <Time value={d.start} /> to <Time value={d.end} />.
         {" "}{d.attribution}
       </p>
+      <p className="small">
+        <Link href={`/w/${ws.id}/attack`}>Open the ATT&amp;CK matrix</Link> for the same coverage laid out by tactic, with
+        findings, hunts and path hops, and a Navigator export.
+      </p>
       {byTactic(d.techniques).map(([tactic, rows]) => (
         <div key={tactic}>
           <h2>{tactic}</h2>

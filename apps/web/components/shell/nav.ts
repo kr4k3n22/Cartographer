@@ -1,5 +1,5 @@
 import {
-  Activity, Boxes, Bot, Crosshair, FileArchive, FileWarning, Fingerprint, GitMerge, Lightbulb, ListChecks, Network, NotebookPen,
+  Activity, Boxes, Bot, Crosshair, FileArchive, FileWarning, Fingerprint, GitMerge, Lightbulb, LayoutGrid, ListChecks, Network, NotebookPen,
   Radar, RadioTower, ScrollText, Server, ShieldAlert, SlidersHorizontal, Users, Waypoints, type LucideIcon,
 } from "lucide-react";
 
@@ -38,6 +38,7 @@ export const NAV: NavSection[] = [
       { suffix: "/baselines", label: "Baselines", icon: SlidersHorizontal, keywords: "deviation drift profile" },
       { suffix: "/detections", label: "Detections", icon: ShieldAlert, keywords: "rules matches lolbin" },
       { suffix: "/hunting", label: "Hunting", icon: Crosshair, keywords: "rare periodic admin attack coverage" },
+      { suffix: "/attack", label: "ATT&CK matrix", icon: LayoutGrid, keywords: "mitre technique tactic coverage heatmap navigator" },
       { suffix: "/hunts", label: "Hunts", icon: NotebookPen, keywords: "notebook" },
     ],
   },

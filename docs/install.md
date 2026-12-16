@@ -330,6 +330,17 @@ To update, add the newer file, load it, and delete the old one on the same page.
 The folder is mounted read-only, and nothing in Cartographer writes to it. A lookup tells you who
 the address space is registered to, not who used it.
 
+### ATT&CK data (same folder)
+
+The ATT&CK matrix works without any download, but then it only lists the techniques
+Cartographer's rules refer to. For the full matrix, download MITRE's STIX 2.1 bundles from the
+`mitre-attack/attack-stix-data` repository on GitHub (`enterprise-attack/enterprise-attack.json`
+and, for OT networks, `ics-attack/ics-attack.json`), copy them into the same reference folder, and
+press Load next to each under "ATT&CK data" on the same admin page. Loading takes a second or
+two. Only tactic and technique IDs, names, sub-technique parents and platforms are kept. Use of
+the data falls under MITRE's ATT&CK terms of use. To update, load the newer file; it becomes
+active and the older set is switched off but kept until you delete it.
+
 ## 10. TLS fingerprints (JA3 and JA4)
 
 Cartographer reads these fields from Zeek's `ssl.log`:

@@ -1118,6 +1118,32 @@ class IpReferenceNetwork(Base):
     )
 
 
+class AttackSet(Base):
+    """An ATT&CK STIX bundle the operator placed in the reference folder and loaded. Only IDs,
+    names, tactic membership, parents and platforms are kept, in ``matrix``. Instance-wide; one
+    set per domain is active."""
+
+    __tablename__ = "attack_sets"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    domain: Mapped[str] = mapped_column(String(16), nullable=False)
+    filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    size: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    version: Mapped[str] = mapped_column(String(20), server_default="", nullable=False)
+    modified: Mapped[str] = mapped_column(String(40), server_default="", nullable=False)
+    tactic_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    technique_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    matrix: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    active: Mapped[bool] = mapped_column(server_default=text("false"), nullable=False)
+    loaded_at: Mapped[datetime] = _created()
+    loaded_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    __table_args__ = (
+        CheckConstraint("domain IN ('enterprise', 'ics', 'mobile')", name="ck_attack_domain"),
+        Index("ux_attack_active_domain", "domain", unique=True, postgresql_where=text("active")),
+    )
+
+
 # --- audit ----------------------------------------------------------------------------------
 
 

@@ -128,8 +128,89 @@ function Reference() {
             </tbody>
           </table>
         </section>
+
+        <AttackData />
       </main>
     </>
+  );
+}
+
+interface AttackSetRow {
+  id: string; domain: string; filename: string; sha256: string; name: string; version: string;
+  tactic_count: number; technique_count: number; active: boolean; loaded_at: string;
+}
+interface AttackOverview { folder: string; files: { name: string; size: number }[]; sets: AttackSetRow[]; attribution: string }
+
+/** MITRE ATT&CK bundles from the same folder. Loading is synchronous and keeps IDs and names only. */
+function AttackData() {
+  const qc = useQueryClient();
+  const [error, setError] = useState("");
+  const overview = useQuery({ queryKey: ["attack-admin"], queryFn: () => api<AttackOverview>("/admin/attack") });
+  const refresh = () => qc.invalidateQueries({ queryKey: ["attack-admin"] });
+  const load = useMutation({
+    mutationFn: (filename: string) => api<AttackSetRow>("/admin/attack", { method: "POST", body: { filename } }),
+    onSuccess: () => { setError(""); void refresh(); },
+    onError: (e) => setError(e.message),
+  });
+  const toggle = useMutation({
+    mutationFn: (s: AttackSetRow) => api(`/admin/attack/${s.id}`, { method: "PATCH", body: { active: !s.active } }),
+    onSuccess: () => void refresh(),
+    onError: (e) => setError(e.message),
+  });
+  const remove = useMutation({
+    mutationFn: (id: string) => api(`/admin/attack/${id}`, { method: "DELETE" }),
+    onSuccess: () => void refresh(),
+    onError: (e) => setError(e.message),
+  });
+  const o = overview.data;
+  return (
+    <section className="stack" aria-label="ATT&CK data">
+      <h2 style={{ marginBottom: 0 }}>ATT&amp;CK data</h2>
+      <p className="small muted" style={{ margin: 0 }}>
+        Put MITRE&apos;s STIX bundles (enterprise-attack.json, ics-attack.json) in the reference folder and load them here.
+        Only tactic and technique IDs, names, sub-technique parents and platforms are kept. Without a bundle the matrix
+        shows only the techniques Cartographer&apos;s rules refer to. Cartographer never downloads ATT&amp;CK data.
+      </p>
+      {error && <p className="error" role="alert">{error}</p>}
+      <table className="data">
+        <thead><tr><th>JSON file in the folder</th><th>Size</th><th /></tr></thead>
+        <tbody>
+          {o?.files.length === 0 && <tr><td colSpan={3} className="muted">No .json files in the folder.</td></tr>}
+          {o?.files.map((f) => (
+            <tr key={f.name}>
+              <td className="mono">{f.name}</td>
+              <td>{formatBytes(f.size)}</td>
+              <td><button className="primary" disabled={load.isPending} onClick={() => load.mutate(f.name)}>{load.isPending && load.variables === f.name ? "Loading…" : "Load"}</button></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <table className="data">
+        <thead><tr><th>Loaded set</th><th>Domain</th><th>Tactics</th><th>Techniques</th><th>Loaded</th><th>In use</th><th /></tr></thead>
+        <tbody>
+          {o?.sets.length === 0 && <tr><td colSpan={7} className="muted">Nothing loaded.</td></tr>}
+          {o?.sets.map((s) => (
+            <tr key={s.id}>
+              <td>
+                {s.name}{s.version ? ` v${s.version}` : ""}
+                <div className="small muted mono">{s.filename} · {s.sha256.slice(0, 16)}…</div>
+              </td>
+              <td>{s.domain}</td>
+              <td>{s.tactic_count}</td>
+              <td>{s.technique_count.toLocaleString()}</td>
+              <td className="small"><Time value={s.loaded_at} /></td>
+              <td>
+                <label className="row small">
+                  <input type="checkbox" checked={s.active} onChange={() => toggle.mutate(s)} /> {s.active ? "yes" : "no"}
+                </label>
+              </td>
+              <td><button className="danger" onClick={() => remove.mutate(s.id)}>Delete</button></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {o && <p className="small muted" style={{ margin: 0 }}>{o.attribution}</p>}
+    </section>
   );
 }
 

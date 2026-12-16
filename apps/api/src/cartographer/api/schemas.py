@@ -2222,3 +2222,93 @@ class GraphPath(Model):
     edges: list[GraphEdgeOut]
     expanded: int
     max_depth: int
+
+
+# ATT&CK reference data and matrix. Technique IDs and names come from an operator-loaded MITRE
+# bundle, or from the short built-in list when none is loaded.
+AttackDomain = Literal["enterprise", "ics", "mobile"]
+
+
+class AttackFileOut(Model):
+    name: str
+    size: int
+
+
+class AttackSetOut(Model):
+    id: uuid.UUID
+    domain: AttackDomain
+    filename: str
+    sha256: str
+    size: int
+    name: str
+    version: str
+    modified: str
+    tactic_count: int
+    technique_count: int
+    active: bool
+    loaded_at: datetime
+
+
+class AttackOverview(Model):
+    folder: str
+    files: list[AttackFileOut]
+    sets: list[AttackSetOut]
+    attribution: str
+
+
+class AttackLoad(Model):
+    filename: str = Field(min_length=1, max_length=255)
+
+
+class AttackSetUpdate(Model):
+    active: bool
+
+
+class AttackTactic(Model):
+    id: str
+    name: str
+    shortname: str
+    techniques: list[str]
+
+
+class AttackTechnique(Model):
+    id: str
+    name: str
+    parent: str | None
+    tactics: list[str]
+    platforms: list[str]
+
+
+class AttackRef(Model):
+    id: str
+    title: str
+    state: str
+
+
+class AttackCell(Model):
+    technique: str
+    coverage: str | None
+    rules: list[CoverageRule]
+    views: list[CoverageView]
+    hits: int
+    findings: list[AttackRef]
+    hypotheses: list[AttackRef]
+    hunts: list[AttackRef]
+    hops: list[AttackRef]
+
+
+class AttackMatrix(Model):
+    domain: AttackDomain
+    source: Literal["loaded", "builtin"]
+    set_name: str
+    version: str
+    available_domains: list[AttackDomain]
+    start: datetime
+    end: datetime
+    tactics: list[AttackTactic]
+    techniques: list[AttackTechnique]
+    cells: list[AttackCell]
+    # Technique IDs that rules or workspace records use but this ATT&CK version does not list
+    # (revoked, deprecated, mistyped or from another domain).
+    unmatched: list[str]
+    attribution: str
