@@ -76,7 +76,7 @@ function Users() {
         <h1>Accounts</h1>
         {error && <p className="error" role="alert">{error}</p>}
         {notice && <p role="status">{notice}</p>}
-        <table className="grid">
+        <table className="data">
           <thead>
             <tr><th>Username</th><th>Display name</th><th>System admin</th><th>Active</th><th>Reset password</th></tr>
           </thead>

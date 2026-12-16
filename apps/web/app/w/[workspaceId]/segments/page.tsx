@@ -48,7 +48,7 @@ export default function SegmentsPage() {
   return (
     <main className="pad">
       <h1>Segments, subnets and VLANs</h1>
-      <table className="grid">
+      <table className="data">
         <thead><tr><th>Name</th><th>Kind</th><th>CIDR</th><th>VLAN</th><th>Parent</th><th>Source</th><th /></tr></thead>
         <tbody>
           {segments.data?.map((s) => (

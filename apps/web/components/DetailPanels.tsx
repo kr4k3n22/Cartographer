@@ -441,7 +441,7 @@ export function AssetPanel({
 
       <h3>Identifiers</h3>
       {a.identifiers.length === 0 && <p className="muted small">None recorded. Unknown values stay unknown.</p>}
-      <table className="grid small">
+      <table className="data small">
         <tbody>
           {a.identifiers.map((i) => (
             <tr key={i.id}>

@@ -80,7 +80,7 @@ function Scopes({ base, scopes, canManage }: { base: string; scopes: DiscoverySc
         administrators keep this list; the operator&apos;s scanner settings still apply on top of it.
       </p>
       {scopes.length === 0 ? <p className="muted">No ranges yet, so no scan can be requested.</p> : (
-        <table className="grid" style={{ maxWidth: 900 }}>
+        <table className="data" style={{ maxWidth: 900 }}>
           <thead><tr><th>Range</th><th>Rule</th><th>Label</th><th>Added</th><th /></tr></thead>
           <tbody>
             {scopes.map((s) => (
@@ -195,7 +195,7 @@ function Jobs({ base, wsId, jobs, canCancel }: { base: string; wsId: string; job
   return (
     <>
       {error && <p className="error" role="alert">{error}</p>}
-      <table className="grid">
+      <table className="data">
         <thead><tr><th>Requested</th><th>Profile</th><th>Targets</th><th>Authorization</th><th>State</th><th>Result</th><th /></tr></thead>
         <tbody>
           {jobs.map((j) => (

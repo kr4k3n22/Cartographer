@@ -31,6 +31,7 @@ ALIASES = {
 REVIEWED = {
     "psycopg": "LGPL-3.0, PostgreSQL driver imported as an unmodified Python package",
     "psycopg-binary": "LGPL-3.0, prebuilt C extension for psycopg, unmodified",
+    "geist": "OFL-1.1, font files bundled unmodified and served by the web app; OFL allows this",
 }
 REVIEWED_PREFIXES = {
     "@img/sharp-": "LGPL-3.0 libvips, optional native image library loaded by Next.js, unmodified",

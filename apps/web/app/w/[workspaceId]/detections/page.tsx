@@ -136,7 +136,7 @@ function RuleSuppressions({ base, wsId, rules, canEdit }: { base: string; wsId: 
         Analyst decisions that a match is expected, such as a backup agent reading LSASS. Each change is in the audit
         log.
       </p>
-      <table className="grid small">
+      <table className="data small">
         <thead><tr><th>Rule</th><th>Host</th><th>Process</th><th>Reason</th><th>By</th><th>Expires</th><th /></tr></thead>
         <tbody>
           {rows.data?.length === 0 && <tr><td colSpan={7} className="muted">None.</td></tr>}
@@ -211,7 +211,7 @@ export default function DetectionsPage() {
 
       <section className="stack" aria-label="Rules">
         <h2 style={{ marginBottom: 0 }}>Rules</h2>
-        <table className="grid small">
+        <table className="data small">
           <thead><tr><th>Rule</th><th>ATT&amp;CK</th><th>Level</th><th>Needs</th><th>Data in this workspace</th></tr></thead>
           <tbody>
             {rules.data?.map((r) => (
@@ -267,7 +267,7 @@ export default function DetectionsPage() {
           </p>
         )}
         {d && (
-          <table className="grid">
+          <table className="data">
             <thead><tr><th>Level</th><th>Time</th><th>Host</th><th>Rule</th><th>What matched</th><th /></tr></thead>
             <tbody>
               {d.items.length === 0 && <tr><td colSpan={6} className="muted">No records in this window match the rules.</td></tr>}

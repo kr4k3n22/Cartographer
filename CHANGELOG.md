@@ -3,6 +3,20 @@
 ## Unreleased
 
 ### Added
+- Interface refresh, first part (ADR 0016):
+  - New workspace shell: a side navigation with icons that collapses to an icon rail (kept in
+    this browser), a workspace switcher, and an account menu that holds Preferences (theme, mode,
+    time zone), the administration pages and sign out. The old top bar links moved there.
+  - Command palette (Ctrl K or Cmd K): jump to any page or workspace, switch light and dark
+    mode, and search assets, IP addresses, hostnames and segments in the current workspace. It
+    uses the existing workspace-scoped search API; nothing new is exposed.
+  - Bundled Geist Sans and Geist Mono fonts (SIL OFL 1.1), served by the web app. Still no
+    external fonts or stylesheets.
+  - Tailwind CSS v4 (compiled at build time), Radix menus and dialogs, cmdk and Lucide icons.
+    The ten themes are unchanged and are exposed to Tailwind as color tokens.
+  - Denser tables, underline tabs, quieter buttons and badges. Map nodes show an icon for the
+    asset type, and connection handles only appear on hover.
+  - The Assets page opens the asset named in `?asset=`, which the palette uses.
 - AI gateway (ADR 0015, migration 0015_ai), off by default:
   - New AI relay container (Compose profile `ai`, standard-library Python). It is the only route
     to a language model:

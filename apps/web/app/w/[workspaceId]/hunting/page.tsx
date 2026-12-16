@@ -114,7 +114,7 @@ function Admin({ range }: { range: Range }) {
       {d.pairs.length === 0 ? (
         <p className="muted">No answered RDP, SSH, SMB, WinRM, RPC, VNC or Telnet connections in this window.</p>
       ) : (
-        <table className="grid">
+        <table className="data">
           <thead>
             <tr><th>Source</th><th>Target</th><th>Protocol</th><th>Connections</th><th>Seen</th><th></th><th>Records</th></tr>
           </thead>
@@ -156,7 +156,7 @@ function Edge({ range }: { range: Range }) {
       {d.exposed.length === 0 ? (
         <p className="muted">No internal host answered a connection from outside in this window.</p>
       ) : (
-        <table className="grid">
+        <table className="data">
           <thead><tr><th>Host</th><th>Port</th><th>Outside sources</th><th>Connections</th><th>Seen</th><th>Records</th></tr></thead>
           <tbody>
             {d.exposed.map((e) => (
@@ -186,7 +186,7 @@ function Edge({ range }: { range: Range }) {
           </p>
           <h3>Connections edge devices started to outside addresses</h3>
           {d.edge_outbound.length === 0 ? <p className="muted">None in this window.</p> : (
-            <table className="grid">
+            <table className="data">
               <thead><tr><th>Device</th><th>Destination</th><th>Port</th><th>Connections</th><th>Seen</th><th>Records</th></tr></thead>
               <tbody>
                 {d.edge_outbound.map((o) => (
@@ -201,7 +201,7 @@ function Edge({ range }: { range: Range }) {
           )}
           <h3>Internal hosts that reached edge device management ports</h3>
           {d.edge_management.length === 0 ? <p className="muted">None in this window.</p> : (
-            <table className="grid">
+            <table className="data">
               <thead><tr><th>Source</th><th>Device</th><th>Port</th><th>Connections</th><th>Seen</th><th>Records</th></tr></thead>
               <tbody>
                 {d.edge_management.map((m) => (
@@ -235,7 +235,7 @@ function Rare({ range }: { range: Range }) {
         average. Regularity is 1 minus that variation. Update checks, monitoring and time sync look like this too.
       </p>
       {d.periodic.length === 0 ? <p className="muted">None in this window.</p> : (
-        <table className="grid">
+        <table className="data">
           <thead>
             <tr><th>Source</th><th>Destination</th><th>Every</th><th>Regularity</th><th>Connections</th><th>Bytes each</th><th>Hosts using it</th><th>Seen</th><th>Records</th></tr>
           </thead>
@@ -258,7 +258,7 @@ function Rare({ range }: { range: Range }) {
       )}
       <h2>Outside destinations only one host contacted</h2>
       {d.rare.length === 0 ? <p className="muted">None in this window.</p> : (
-        <table className="grid">
+        <table className="data">
           <thead><tr><th>Destination</th><th>Ports</th><th>Contacted by</th><th>Connections</th><th>Bytes</th><th>Seen</th><th>Records</th></tr></thead>
           <tbody>
             {d.rare.map((r) => (
@@ -296,7 +296,7 @@ function CoverageView({ range }: { range: Range }) {
       {byTactic(d.techniques).map(([tactic, rows]) => (
         <div key={tactic}>
           <h2>{tactic}</h2>
-          <table className="grid">
+          <table className="data">
             <thead><tr><th style={{ width: "28%" }}>Technique</th><th>Rules</th><th>Hunting views</th><th style={{ width: "20%" }}>State</th></tr></thead>
             <tbody>
               {rows.map((r) => (

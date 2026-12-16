@@ -216,7 +216,7 @@ export default function EvidencePage() {
       {error && <p className="error" role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
 
-      <table className="grid" style={{ marginTop: 16 }}>
+      <table className="data" style={{ marginTop: 16 }}>
         <thead>
           <tr><th>File</th><th>Format</th><th>Size</th><th>SHA-256</th><th>Uploaded</th><th>Import</th><th>To review</th><th></th></tr>
         </thead>

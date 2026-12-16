@@ -1606,3 +1606,10 @@ export function aiHost(baseUrl: string): string {
 export function aiPending(r: Pick<AiRequest, "status">): boolean {
   return r.status === "queued" || r.status === "running";
 }
+
+export interface SearchHit {
+  kind: "asset" | "segment";
+  id: string;
+  label: string;
+  detail: string;
+}

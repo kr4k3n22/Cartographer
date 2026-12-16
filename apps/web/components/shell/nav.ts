@@ -1,0 +1,56 @@
+import {
+  Activity, Boxes, Bot, Crosshair, FileArchive, GitMerge, ListChecks, Network, NotebookPen,
+  Radar, RadioTower, ScrollText, Server, ShieldAlert, SlidersHorizontal, Users, type LucideIcon,
+} from "lucide-react";
+
+export type NavItem = { suffix: string; label: string; icon: LucideIcon; keywords?: string };
+export type NavSection = { heading: string; items: NavItem[] };
+
+// Workspace sections in the side navigation and the command palette.
+export const NAV: NavSection[] = [
+  {
+    heading: "Map",
+    items: [
+      { suffix: "", label: "Network map", icon: Network, keywords: "topology canvas" },
+      { suffix: "/assets", label: "Assets", icon: Server, keywords: "inventory hosts devices" },
+      { suffix: "/segments", label: "Segments", icon: Boxes, keywords: "subnet vlan dmz" },
+    ],
+  },
+  {
+    heading: "Collect",
+    items: [
+      { suffix: "/evidence", label: "Evidence", icon: FileArchive, keywords: "upload import pcap csv nmap" },
+      { suffix: "/traffic", label: "Traffic", icon: Activity, keywords: "sessions zeek flows conversations" },
+      { suffix: "/sources", label: "Live sources", icon: RadioTower, keywords: "forwarder ingest sysmon token" },
+      { suffix: "/discovery", label: "Discovery", icon: Radar, keywords: "scan nmap" },
+    ],
+  },
+  {
+    heading: "Review",
+    items: [
+      { suffix: "/review", label: "Review", icon: ListChecks, keywords: "observations accept reject" },
+      { suffix: "/resolution", label: "Resolution", icon: GitMerge, keywords: "merge duplicates entity" },
+    ],
+  },
+  {
+    heading: "Analyze",
+    items: [
+      { suffix: "/baselines", label: "Baselines", icon: SlidersHorizontal, keywords: "deviation drift profile" },
+      { suffix: "/detections", label: "Detections", icon: ShieldAlert, keywords: "rules matches lolbin" },
+      { suffix: "/hunting", label: "Hunting", icon: Crosshair, keywords: "rare periodic admin attack coverage" },
+      { suffix: "/hunts", label: "Hunts", icon: NotebookPen, keywords: "notebook" },
+    ],
+  },
+  {
+    heading: "Workspace",
+    items: [
+      { suffix: "/members", label: "Members", icon: Users, keywords: "people roles" },
+      { suffix: "/ai", label: "AI", icon: Bot, keywords: "model explain" },
+      { suffix: "/audit", label: "Audit log", icon: ScrollText, keywords: "history events" },
+    ],
+  },
+];
+
+export function isActive(pathname: string, base: string, suffix: string): boolean {
+  return suffix ? pathname === base + suffix || pathname.startsWith(`${base}${suffix}/`) : pathname === base;
+}

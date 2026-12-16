@@ -64,7 +64,7 @@ export default function HuntsPage() {
       {list.error && <p className="error">{list.error.message}</p>}
       {list.data?.items.length === 0 && <p className="muted">No hunts yet.</p>}
       {!!list.data?.items.length && (
-        <table className="grid">
+        <table className="data">
           <thead><tr><th>Hunt</th><th>Techniques</th><th>Entries</th><th>State</th><th>Started</th></tr></thead>
           <tbody>
             {list.data.items.map((h) => (

@@ -17,6 +17,7 @@ import {
   type NodeProps,
 } from "@xyflow/react";
 import { useCallback, useEffect, useMemo, useRef } from "react";
+import { AssetTypeIcon } from "@/components/assetIcons";
 import { label, type AssetSummary, type MapDetail, type Relationship, type Segment } from "@/lib/api";
 
 type AssetNodeData = { asset: AssetSummary };
@@ -33,18 +34,22 @@ const STATE_TEXT: Record<string, string> = {
 function AssetNode({ data, selected }: NodeProps<AssetFlowNode>) {
   const a = data.asset;
   const state = STATE_TEXT[a.assessment_state];
+  const critical = a.criticality === "critical" || a.criticality === "high";
   return (
-    <div className={`asset-node ${selected ? "selected" : ""}`}>
+    <div className={`asset-node ${selected ? "selected" : ""}`} data-state={a.assessment_state}>
       <Handle type="source" position={Position.Top} id="t" />
       <Handle type="source" position={Position.Right} id="r" />
       <Handle type="source" position={Position.Bottom} id="b" />
       <Handle type="source" position={Position.Left} id="l" />
+      <span className="glyph" role="img" aria-label={label(a.asset_type)} title={label(a.asset_type)}><AssetTypeIcon type={a.asset_type} /></span>
       <div className="name">{a.name}</div>
-      <div className="meta">{label(a.asset_type)}{a.primary_ip ? ` · ${a.primary_ip}` : ""}</div>
-      {state && <div className={`badge ${a.assessment_state}`}>{state}</div>}
-      {a.criticality === "critical" || a.criticality === "high" ? (
-        <div className={`badge ${a.criticality}`}>{a.criticality} criticality</div>
-      ) : null}
+      <div className="meta">{a.primary_ip ?? label(a.asset_type)}</div>
+      {(state || critical) && (
+        <div className="badges">
+          {state && <span className={`badge ${a.assessment_state}`}>{state}</span>}
+          {critical && <span className={`badge ${a.criticality}`}>{a.criticality} criticality</span>}
+        </div>
+      )}
     </div>
   );
 }

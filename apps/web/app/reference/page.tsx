@@ -65,7 +65,7 @@ function Reference() {
         <section className="stack" aria-label="Files in the reference folder">
           <h2 style={{ marginBottom: 0 }}>Files in the reference folder</h2>
           {o && <p className="small muted" style={{ margin: 0 }}>Folder: <code>{o.folder}</code> (read-only for Cartographer)</p>}
-          <table className="grid">
+          <table className="data">
             <thead><tr><th>File</th><th>Size</th><th>Format</th><th>Attribution to show</th><th /></tr></thead>
             <tbody>
               {o?.files.length === 0 && <tr><td colSpan={5} className="muted">The folder is empty or not mounted.</td></tr>}
@@ -98,7 +98,7 @@ function Reference() {
             A new load replaces any active set whose data it fully covers. Baselines record which sets they used; comparing
             with a baseline after the data changed is flagged.
           </p>
-          <table className="grid">
+          <table className="data">
             <thead><tr><th>File</th><th>Provides</th><th>Networks</th><th>Status</th><th>Loaded</th><th>In use</th><th /></tr></thead>
             <tbody>
               {o?.sets.length === 0 && <tr><td colSpan={7} className="muted">Nothing loaded. Baselines leave out networks and countries.</td></tr>}
