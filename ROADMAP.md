@@ -18,5 +18,5 @@ this file tracks progress.
 | Interface refresh and map overlays | New shell and command palette (ADR 0016); drawing layer, adversary paths, observed traffic over time (ADR 0017) | Overlays isolated per workspace, labelled as assertions or observations | In review |
 | M5 Authorized active discovery | Opt-in scanner (locally built Nmap image), scope enforcement | Out-of-scope targets refused | Merged (ADR 0014) |
 | M6 Evidence-grounded AI | Local gateway, explanations, citation validation | Demo step 9; core works with AI off | Gateway and command-line explanations in review (ADR 0015); blast radius, connection purpose and citation checks next |
-| M7 Investigations core | Findings, hypotheses, ATT&CK, timeline, reports | Demo steps 11 and 12 | Not started |
+| M7 Investigations core | Findings, hypotheses, ATT&CK, timeline, reports | Demo steps 11 and 12 | Findings, hypotheses and indicators in review (ADR 0018); graph, ATT&CK matrix and reports next |
 | M8 Release hardening, 1.0 | Offline bundle, backup and restore, security tests, benchmarks | All 13 demo steps offline | Not started |

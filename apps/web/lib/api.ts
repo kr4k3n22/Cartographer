@@ -1703,3 +1703,174 @@ export interface MapActivity {
   ambiguous_addresses: string[];
   records_read: number;
 }
+
+// --- findings, hypotheses, indicators -------------------------------------------------------
+
+export type Severity = "informational" | "low" | "medium" | "high" | "critical";
+export const SEVERITIES: Severity[] = ["critical", "high", "medium", "low", "informational"];
+export type FindingVerification = "observed" | "inferred" | "suspected" | "confirmed" | "disproven" | "unresolved";
+export const FINDING_VERIFICATIONS: FindingVerification[] = [
+  "suspected", "inferred", "observed", "confirmed", "disproven", "unresolved",
+];
+export type ReviewStatus = "draft" | "in_review" | "approved" | "changes_requested";
+export type HypothesisStatus = "open" | "supported" | "refuted" | "inconclusive" | "converted";
+export type ConfidenceLevel = "unknown" | "low" | "moderate" | "high";
+export const CONFIDENCE_LEVELS: ConfidenceLevel[] = ["unknown", "low", "moderate", "high"];
+export type IndicatorType =
+  | "ipv4" | "ipv6" | "domain" | "url" | "email" | "md5" | "sha1" | "sha256" | "filename"
+  | "file_path" | "registry_key" | "mutex" | "certificate_sha1" | "account" | "yara_rule" | "sigma_rule";
+export const INDICATOR_TYPES: IndicatorType[] = [
+  "ipv4", "ipv6", "domain", "url", "email", "md5", "sha1", "sha256", "filename", "file_path",
+  "registry_key", "mutex", "certificate_sha1", "account", "yara_rule", "sigma_rule",
+];
+export type Disposition = "unknown" | "benign" | "suspicious" | "malicious";
+export const DISPOSITIONS: Disposition[] = ["unknown", "benign", "suspicious", "malicious"];
+export type LinkSource = "finding" | "hypothesis";
+export type LinkTarget = "asset" | "evidence" | "indicator" | "path" | "hypothesis" | "finding" | "relationship";
+export type LinkRole = "affected" | "supporting" | "contradicting" | "related";
+export const LINK_ROLES: LinkRole[] = ["affected", "supporting", "contradicting", "related"];
+
+export interface InvestigationLinkOut {
+  id: string;
+  target_type: LinkTarget;
+  target_id: string;
+  role: LinkRole;
+  note: string;
+  label: string;
+  detail: string;
+  exists: boolean;
+  created_by_name: string;
+  created_at: string;
+}
+
+export interface Finding {
+  id: string;
+  title: string;
+  summary: string;
+  description: string;
+  severity: Severity;
+  confidence: ConfidenceLevel;
+  verification: FindingVerification;
+  review_status: ReviewStatus;
+  techniques: string[];
+  impact: string;
+  remediation: string;
+  evidence_exception: string;
+  assigned_to: string | null;
+  assigned_to_name: string;
+  reviewed_by_name: string;
+  reviewed_at: string | null;
+  review_note: string;
+  created_at: string;
+  created_by: string;
+  created_by_name: string;
+  updated_at: string | null;
+  version: number;
+  counts: Record<string, number>;
+  links: InvestigationLinkOut[];
+}
+
+export interface Hypothesis {
+  id: string;
+  statement: string;
+  status: HypothesisStatus;
+  confidence: ConfidenceLevel;
+  techniques: string[];
+  needed_collection: string;
+  conclusion: string;
+  converted_finding_id: string | null;
+  created_at: string;
+  created_by_name: string;
+  updated_at: string | null;
+  version: number;
+  counts: Record<string, number>;
+  links: InvestigationLinkOut[];
+}
+
+export interface Indicator {
+  id: string;
+  type: IndicatorType;
+  value: string;
+  description: string;
+  disposition: Disposition;
+  confidence: ConfidenceLevel;
+  severity: Severity;
+  source: string;
+  tags: string[];
+  expires_at: string | null;
+  expired: boolean;
+  matchable: boolean;
+  created_at: string;
+  created_by_name: string;
+  version: number;
+}
+
+export interface IndicatorImportResult {
+  dry_run: boolean;
+  created: number;
+  existing: number;
+  errors: number;
+  rows: { line: number; type: string; value: string; status: "new" | "exists" | "error"; message: string }[];
+}
+
+export interface IndicatorMatches {
+  indicator_id: string;
+  total: number;
+  items: { record_type: string; record_id: string; evidence_id: string; ts: string; field: string; summary: string }[];
+}
+
+export interface ReferencedBy {
+  source_type: LinkSource;
+  source_id: string;
+  role: LinkRole;
+  label: string;
+  detail: string;
+}
+
+/** Sum of a record's link counts for one target type, across roles. */
+export function linkCount(counts: Record<string, number>, target: LinkTarget, role?: LinkRole): number {
+  let n = 0;
+  for (const [key, value] of Object.entries(counts)) {
+    const [r, t] = [key.slice(0, key.indexOf("_")), key.slice(key.indexOf("_") + 1)];
+    if (t === target && (!role || r === role)) n += value;
+  }
+  return n;
+}
+
+/** Sum of a record's link counts for one role, across target types. */
+export function roleCount(counts: Record<string, number>, role: LinkRole): number {
+  let n = 0;
+  for (const [key, value] of Object.entries(counts)) if (key.startsWith(`${role}_`)) n += value;
+  return n;
+}
+
+/** What a finding still needs before it can be marked confirmed, in plain words. */
+export function confirmBlockers(f: Pick<Finding, "review_status" | "evidence_exception" | "counts">): string[] {
+  const out: string[] = [];
+  if (f.review_status !== "approved") out.push("approval by a reviewer other than the author");
+  if (!linkCount(f.counts, "evidence", "supporting") && !f.evidence_exception.trim()) {
+    out.push("supporting evidence, or a recorded reason there is none");
+  }
+  return out;
+}
+
+export const words = (s: string): string => s.replaceAll("_", " ");
+
+const ACTION_TEXT: Record<string, string> = {
+  "link.created": "Link added",
+  "link.deleted": "Link removed",
+  "review.submit": "Submitted for review",
+  "review.approve": "Approved",
+  "review.request_changes": "Changes requested",
+  created: "Created",
+  updated: "Edited",
+  converted: "Turned into a finding",
+  imported: "Imported",
+};
+
+/** Audit action names in words: "finding.review.approve" reads "Approved". */
+export function actionText(action: string): string {
+  if (ACTION_TEXT[action]) return ACTION_TEXT[action];
+  const rest = action.slice(action.indexOf(".") + 1);
+  return ACTION_TEXT[rest] ?? words(rest).replaceAll(".", " ");
+}

@@ -1921,3 +1921,260 @@ class MapActivity(Model):
     nodes: list[ActivityNode]
     ambiguous_addresses: list[str]
     records_read: int
+
+
+# --- investigation core: findings, hypotheses, indicators (M7) ------------------------------
+
+Severity = Literal["informational", "low", "medium", "high", "critical"]
+FindingVerification = Literal[
+    "observed", "inferred", "suspected", "confirmed", "disproven", "unresolved"
+]
+ReviewStatus = Literal["draft", "in_review", "approved", "changes_requested"]
+HypothesisStatus = Literal["open", "supported", "refuted", "inconclusive", "converted"]
+IndicatorType = Literal[
+    "ipv4",
+    "ipv6",
+    "domain",
+    "url",
+    "email",
+    "md5",
+    "sha1",
+    "sha256",
+    "filename",
+    "file_path",
+    "registry_key",
+    "mutex",
+    "certificate_sha1",
+    "account",
+    "yara_rule",
+    "sigma_rule",
+]
+Disposition = Literal["unknown", "benign", "suspicious", "malicious"]
+LinkSource = Literal["finding", "hypothesis"]
+LinkTarget = Literal[
+    "asset", "evidence", "indicator", "path", "hypothesis", "finding", "relationship"
+]
+LinkRole = Literal["affected", "supporting", "contradicting", "related"]
+LongText = Annotated[str, StringConstraints(max_length=20000)]
+TechniqueList = list[TechniqueId]
+
+
+class LinkOut(Model):
+    id: uuid.UUID
+    target_type: LinkTarget
+    target_id: uuid.UUID
+    role: LinkRole
+    note: str
+    label: str
+    detail: str
+    exists: bool
+    created_by_name: str
+    created_at: datetime
+
+
+class LinkCreate(Model):
+    source_type: LinkSource
+    source_id: uuid.UUID
+    target_type: LinkTarget
+    target_id: uuid.UUID
+    role: LinkRole
+    note: Annotated[str, StringConstraints(max_length=2000)] = ""
+
+
+class FindingCreate(Model):
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+    summary: LongText = ""
+    description: LongText = ""
+    severity: Severity = "medium"
+    confidence: Confidence = Confidence.UNKNOWN
+    verification: FindingVerification = "suspected"
+    techniques: TechniqueList = Field(default_factory=list, max_length=50)
+    impact: LongText = ""
+    remediation: LongText = ""
+    assigned_to: uuid.UUID | None = None
+
+    @field_validator("verification")
+    @classmethod
+    def _not_confirmed(cls, v: str) -> str:
+        if v == "confirmed":
+            raise ValueError("A new finding cannot start as confirmed; it needs review first.")
+        return v
+
+
+class FindingUpdate(Model):
+    version: int
+    title: (
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+        | None
+    ) = None
+    summary: LongText | None = None
+    description: LongText | None = None
+    severity: Severity | None = None
+    confidence: Confidence | None = None
+    verification: FindingVerification | None = None
+    techniques: TechniqueList | None = Field(default=None, max_length=50)
+    impact: LongText | None = None
+    remediation: LongText | None = None
+    evidence_exception: Annotated[str, StringConstraints(max_length=5000)] | None = None
+    assigned_to: uuid.UUID | None = None
+    unassign: bool = False
+
+
+class FindingReview(Model):
+    version: int
+    decision: Literal["submit", "approve", "request_changes"]
+    note: Annotated[str, StringConstraints(max_length=5000)] = ""
+
+
+class FindingOut(Model):
+    id: uuid.UUID
+    title: str
+    summary: str
+    description: str
+    severity: Severity
+    confidence: Confidence
+    verification: FindingVerification
+    review_status: ReviewStatus
+    techniques: list[str]
+    impact: str
+    remediation: str
+    evidence_exception: str
+    assigned_to: uuid.UUID | None
+    assigned_to_name: str
+    reviewed_by_name: str
+    reviewed_at: datetime | None
+    review_note: str
+    created_at: datetime
+    created_by: uuid.UUID
+    created_by_name: str
+    updated_at: datetime | None
+    version: int
+    counts: dict[str, int]
+    links: list[LinkOut] = Field(default_factory=list)
+
+
+class HypothesisCreate(Model):
+    statement: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=5000)
+    ]
+    confidence: Confidence = Confidence.UNKNOWN
+    techniques: TechniqueList = Field(default_factory=list, max_length=50)
+    needed_collection: Annotated[str, StringConstraints(max_length=5000)] = ""
+
+
+class HypothesisUpdate(Model):
+    version: int
+    statement: (
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=5000)]
+        | None
+    ) = None
+    status: Literal["open", "supported", "refuted", "inconclusive"] | None = None
+    confidence: Confidence | None = None
+    techniques: TechniqueList | None = Field(default=None, max_length=50)
+    needed_collection: Annotated[str, StringConstraints(max_length=5000)] | None = None
+    conclusion: Annotated[str, StringConstraints(max_length=5000)] | None = None
+
+
+class HypothesisOut(Model):
+    id: uuid.UUID
+    statement: str
+    status: HypothesisStatus
+    confidence: Confidence
+    techniques: list[str]
+    needed_collection: str
+    conclusion: str
+    converted_finding_id: uuid.UUID | None
+    created_at: datetime
+    created_by_name: str
+    updated_at: datetime | None
+    version: int
+    counts: dict[str, int]
+    links: list[LinkOut] = Field(default_factory=list)
+
+
+class IndicatorCreate(Model):
+    type: IndicatorType
+    value: Annotated[str, StringConstraints(min_length=1, max_length=2000)]
+    description: Annotated[str, StringConstraints(max_length=5000)] = ""
+    disposition: Disposition = "unknown"
+    confidence: Confidence = Confidence.UNKNOWN
+    severity: Severity = "medium"
+    source: Annotated[str, StringConstraints(max_length=300)] = ""
+    tags: list[Tag] = Field(default_factory=list, max_length=20)
+    expires_at: datetime | None = None
+
+
+class IndicatorUpdate(Model):
+    version: int
+    description: Annotated[str, StringConstraints(max_length=5000)] | None = None
+    disposition: Disposition | None = None
+    confidence: Confidence | None = None
+    severity: Severity | None = None
+    source: Annotated[str, StringConstraints(max_length=300)] | None = None
+    tags: list[Tag] | None = Field(default=None, max_length=20)
+    expires_at: datetime | None = None
+    clear_expiry: bool = False
+
+
+class IndicatorOut(Model):
+    id: uuid.UUID
+    type: IndicatorType
+    value: str
+    description: str
+    disposition: Disposition
+    confidence: Confidence
+    severity: Severity
+    source: str
+    tags: list[str]
+    expires_at: datetime | None
+    expired: bool
+    matchable: bool
+    created_at: datetime
+    created_by_name: str
+    version: int
+
+
+class IndicatorImport(Model):
+    """CSV text: type,value[,disposition[,description]] per line. A header line is optional."""
+
+    text: Annotated[str, StringConstraints(max_length=2_000_000)]
+    source: Annotated[str, StringConstraints(max_length=300)] = ""
+    dry_run: bool = True
+
+
+class IndicatorImportRow(Model):
+    line: int
+    type: str
+    value: str
+    status: Literal["new", "exists", "error"]
+    message: str = ""
+
+
+class IndicatorImportResult(Model):
+    dry_run: bool
+    created: int
+    existing: int
+    errors: int
+    rows: list[IndicatorImportRow]
+
+
+class IndicatorMatch(Model):
+    """A stored record that contains the indicator. A lead, not a confirmed compromise."""
+
+    record_type: str
+    record_id: uuid.UUID
+    evidence_id: uuid.UUID
+    ts: datetime
+    field: str
+    summary: str
+
+
+class IndicatorMatches(Model):
+    indicator_id: uuid.UUID
+    total: int
+    items: list[IndicatorMatch]
+
+
+class IndicatorSweepRow(Model):
+    indicator_id: uuid.UUID
+    total: int

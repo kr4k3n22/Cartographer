@@ -1,6 +1,7 @@
 "use client";
 
 import { DeviceProfile } from "@/components/DeviceProfile";
+import { ReferencedByList } from "@/components/investigate/parts";
 import { AssetRole } from "@/components/RoleAssessments";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
@@ -474,6 +475,9 @@ export function AssetPanel({
           <button>Add</button>
         </form>
       )}
+
+      <h3>Findings and hypotheses</h3>
+      <ReferencedByList targetType="asset" targetId={a.id} />
 
       <h3>Analyst notes</h3>
       <AssetNotes workspaceId={workspaceId} assetId={a.id} canEdit={canEdit} />

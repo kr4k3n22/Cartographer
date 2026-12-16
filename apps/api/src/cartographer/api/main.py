@@ -10,6 +10,7 @@ from cartographer.api import (
     routes_detections,
     routes_discovery,
     routes_evidence,
+    routes_findings,
     routes_hunting,
     routes_hunts,
     routes_imports,
@@ -64,6 +65,7 @@ def create_app() -> FastAPI:
         routes_hunting,
         routes_hunts,
         routes_discovery,
+        routes_findings,
         routes_ai,
         routes_overlays,
     ):

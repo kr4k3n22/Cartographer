@@ -3,6 +3,20 @@
 ## Unreleased
 
 ### Added
+- Findings, hypotheses and indicators (ADR 0018, migration 0017_findings):
+  - Findings with severity, confidence, ATT&CK techniques, impact and remediation, linked to
+    affected assets, supporting or contradicting evidence, indicators, adversary paths and
+    other records. Verification and review are separate. Confirmed needs approval by a lead
+    analyst or admin other than the author, plus supporting evidence or a written reason there
+    is none. Confirmed findings are locked until moved off confirmed.
+  - Hypotheses with links for and against, the collection still needed, and an outcome. A lead
+    analyst can turn one into a draft finding marked inferred.
+  - Indicators (IPs, domains, URLs, hashes, file names and paths, registry keys, accounts and
+    more), normalized from defanged input, with disposition and source. CSV import with a dry
+    run, CSV export with formula cells neutralized, and a search of stored connection, protocol
+    and endpoint records for where each value appears.
+  - The asset panel lists the findings and hypotheses that cite the asset. New "Investigate"
+    section in the navigation.
 - Map overlays (ADR 0017, migration 0016_map_overlays):
   - Drawing layer: rectangles, ellipses, arrows, freehand strokes, text and sticky notes drawn
     on the map with a floating toolbar (keys V, R, O, A, P, T, N). Drawings sit on named

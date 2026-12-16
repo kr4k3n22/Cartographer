@@ -1,5 +1,5 @@
 import {
-  Activity, Boxes, Bot, Crosshair, FileArchive, GitMerge, ListChecks, Network, NotebookPen,
+  Activity, Boxes, Bot, Crosshair, FileArchive, FileWarning, Fingerprint, GitMerge, Lightbulb, ListChecks, Network, NotebookPen,
   Radar, RadioTower, ScrollText, Server, ShieldAlert, SlidersHorizontal, Users, type LucideIcon,
 } from "lucide-react";
 
@@ -39,6 +39,14 @@ export const NAV: NavSection[] = [
       { suffix: "/detections", label: "Detections", icon: ShieldAlert, keywords: "rules matches lolbin" },
       { suffix: "/hunting", label: "Hunting", icon: Crosshair, keywords: "rare periodic admin attack coverage" },
       { suffix: "/hunts", label: "Hunts", icon: NotebookPen, keywords: "notebook" },
+    ],
+  },
+  {
+    heading: "Investigate",
+    items: [
+      { suffix: "/findings", label: "Findings", icon: FileWarning, keywords: "conclusion incident report review confirm" },
+      { suffix: "/hypotheses", label: "Hypotheses", icon: Lightbulb, keywords: "theory idea test" },
+      { suffix: "/indicators", label: "Indicators", icon: Fingerprint, keywords: "ioc hash domain ip threat intel" },
     ],
   },
   {
