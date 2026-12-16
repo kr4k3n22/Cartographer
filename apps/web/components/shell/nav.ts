@@ -1,5 +1,5 @@
 import {
-  Activity, Boxes, Bot, Crosshair, FileArchive, FileWarning, Fingerprint, GitMerge, Lightbulb, LayoutGrid, ListChecks, Network, NotebookPen,
+  Activity, Boxes, Gauge, Bot, Crosshair, FileArchive, FileWarning, Fingerprint, GitMerge, Lightbulb, LayoutGrid, ListChecks, Network, NotebookPen,
   Radar, RadioTower, ScrollText, Server, ShieldAlert, SlidersHorizontal, Users, Waypoints, type LucideIcon,
 } from "lucide-react";
 
@@ -11,6 +11,7 @@ export const NAV: NavSection[] = [
   {
     heading: "Map",
     items: [
+      { suffix: "/overview", label: "Overview", icon: Gauge, keywords: "dashboard summary counts gaps" },
       { suffix: "", label: "Network map", icon: Network, keywords: "topology canvas" },
       { suffix: "/assets", label: "Assets", icon: Server, keywords: "inventory hosts devices" },
       { suffix: "/segments", label: "Segments", icon: Boxes, keywords: "subnet vlan dmz" },

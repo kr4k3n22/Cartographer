@@ -7,6 +7,9 @@
   the network value). Present since M1.
 
 ### Added
+- Workspace overview (ADR 0023): assets, compromise assessments, new communicating pairs, open
+  findings, detection matches, imports and collection per day, each count printed with what it
+  is taken from. Collection gaps are listed by rule, with a table view of the daily counts.
 - ATT&CK matrix (ADR 0022, migration 0019_attack): techniques laid out by tactic with
   sub-techniques folded under their parent, coloured by coverage (rule with data, hunting view
   with data, data missing) or by activity (rule matches plus findings, hypotheses, hunts and

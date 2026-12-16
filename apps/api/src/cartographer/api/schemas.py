@@ -2312,3 +2312,93 @@ class AttackMatrix(Model):
     # (revoked, deprecated, mistyped or from another domain).
     unmatched: list[str]
     attribution: str
+
+
+# Workspace overview. Every number is a count of stored rows; the page prints what it counts.
+class OverviewAssetRef(Model):
+    id: uuid.UUID
+    name: str
+
+
+class OverviewAssets(Model):
+    total: int
+    by_assessment: dict[str, int]
+    by_lifecycle: dict[str, int]
+    by_source: dict[str, int]
+    with_address: int
+    seen_in_window: int
+    unseen_examples: list[OverviewAssetRef]
+
+
+class OverviewCommunications(Model):
+    pairs: int
+    records: int
+    new_pairs: int | None
+
+
+class OverviewFindings(Model):
+    total: int
+    by_verification: dict[str, int]
+    open_by_severity: dict[str, int]
+    in_review: int
+    hypotheses: dict[str, int]
+
+
+class OverviewRuleCount(Model):
+    id: str
+    title: str
+    count: int
+
+
+class OverviewDetections(Model):
+    matches: int
+    suppressed: int
+    by_rule: list[OverviewRuleCount]
+
+
+class OverviewFailure(Model):
+    evidence_id: uuid.UUID
+    filename: str
+    error: str
+    at: datetime
+
+
+class OverviewImports(Model):
+    evidence_uploaded: int
+    jobs: dict[str, int]
+    recent_failures: list[OverviewFailure]
+    pending_observations: int
+
+
+class OverviewSource(Model):
+    id: str
+    label: str
+    days: list[int]
+    last: datetime
+
+
+class OverviewLiveSource(Model):
+    id: uuid.UUID
+    name: str
+    kind: str
+    last_seen_at: datetime | None
+    revoked: bool
+
+
+class OverviewCollection(Model):
+    day_starts: list[datetime]
+    sources: list[OverviewSource]
+    live_sources: list[OverviewLiveSource]
+    gaps: list[str]
+
+
+class Overview(Model):
+    start: datetime
+    end: datetime
+    days: int
+    assets: OverviewAssets
+    communications: OverviewCommunications
+    findings: OverviewFindings
+    detections: OverviewDetections
+    imports: OverviewImports
+    collection: OverviewCollection
