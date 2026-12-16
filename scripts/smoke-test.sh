@@ -377,7 +377,9 @@ api GET "/workspaces/$ws/evidence/$ev/content" | cmp -s - apps/api/tests/fixture
   || fail "stored evidence changed or was lost across restart"
 echo "ok: data, session and audit trail persist across restart"
 
+# The newest revision in the repository; revision ids start with a zero-padded number.
+head=$(sed -n 's/^revision: str = "\(.*\)"$/\1/p' apps/api/migrations/versions/*.py | sort | tail -n 1)
 [ "$(compose exec -T cartographer-postgres psql -U cartographer -d cartographer -qtAc \
-  "SELECT version_num FROM alembic_version")" = "0015_ai" ] || fail "migrations not applied"
+  "SELECT version_num FROM alembic_version")" = "$head" ] || fail "migrations not applied (expected $head)"
 echo "ok: migrations at head"
 echo "smoke test passed"
