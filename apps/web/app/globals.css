@@ -496,3 +496,50 @@
   .map-hint.preview-bar { background: var(--panel); color: var(--text); border: 1px solid var(--border); box-shadow: var(--shadow-pop); padding: 6px 6px 6px 12px; }
   .map-hint.preview-bar button { height: 26px; }
 }
+
+/* Investigation graph */
+@layer components {
+  .stack-sm { display: flex; flex-direction: column; gap: 6px; }
+  a.button-link {
+    display: inline-flex; align-items: center; height: 30px; padding: 0 10px; border-radius: var(--radius);
+    border: 1px solid var(--border); background: var(--raised); color: var(--text); text-decoration: none; font-size: 13px;
+  }
+  a.button-link:hover { background: var(--hover); }
+  .g-left .g-h4, .g-h4 { margin: 0 0 6px; font-size: 11.5px; color: var(--muted); font-weight: 500; }
+  .g-seed button, .g-edges .g-edge-row { justify-content: flex-start; gap: 6px; height: 26px; padding: 0 6px; min-width: 0; }
+  .g-edges li { flex-direction: column; align-items: stretch; gap: 2px; padding: 4px 0; border-bottom: 1px solid var(--line-soft); }
+  .g-edge-meta { display: flex; gap: 8px; align-items: center; padding: 0 6px; flex-wrap: wrap; }
+  .g-edges .g-edge-row { flex-direction: column; align-items: flex-start; height: auto; padding: 3px 6px; gap: 0; }
+  .g-edges .g-edge-row > span { max-width: 100%; }
+  .g-empty { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; max-width: 420px; margin: auto; z-index: 1; pointer-events: none; }
+  .g-legend line.lg { stroke: var(--muted); stroke-width: 1.5; }
+  .g-legend line.asserted { stroke-dasharray: 5 3; }
+  .g-legend line.inferred { stroke-dasharray: 1.5 3; }
+  .g-legend > div { display: flex; gap: 8px; align-items: center; }
+
+  .g-node {
+    width: 168px; min-height: 44px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg);
+    padding: 6px 9px 6px 7px; font-size: 12px; box-shadow: var(--shadow);
+    display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: 8px; align-items: center;
+    transition: opacity 120ms ease;
+  }
+  .g-node .glyph { grid-row: span 2; width: 24px; height: 24px; border-radius: var(--radius); display: grid; place-items: center; background: var(--raised); color: var(--muted); }
+  .g-node .name { font-weight: 600; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .g-node .meta { color: var(--muted); font-size: 11px; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .g-node.expanded { border-color: color-mix(in srgb, var(--text) 28%, var(--border)); }
+  .g-node:not(.expanded) .glyph { background: transparent; border: 1px dashed var(--border); }
+  .g-node.type-asset .glyph { color: var(--accent); }
+  .g-node.type-indicator .glyph, .g-node.type-finding .glyph { color: var(--warn); }
+  .g-node.selected { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .g-node.path { border-color: var(--accent); }
+  .g-node.common { border-color: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
+  .g-node.dim { opacity: 0.35; }
+}
+
+.g-node .react-flow__handle { opacity: 0; pointer-events: none; }
+
+/* Graph edges sit outside the layer so they win over React Flow's own unlayered styles. */
+.react-flow__edge.g-edge.basis-asserted .react-flow__edge-path { stroke-dasharray: 6 4; }
+.react-flow__edge.g-edge.basis-inferred .react-flow__edge-path { stroke-dasharray: 1.5 4; }
+.react-flow__edge.g-edge.on-path .react-flow__edge-path { stroke: var(--accent); stroke-width: 2; }
+.react-flow__edge.g-edge.dim { opacity: 0.2; }

@@ -1,6 +1,6 @@
 import {
   Activity, Boxes, Bot, Crosshair, FileArchive, FileWarning, Fingerprint, GitMerge, Lightbulb, ListChecks, Network, NotebookPen,
-  Radar, RadioTower, ScrollText, Server, ShieldAlert, SlidersHorizontal, Users, type LucideIcon,
+  Radar, RadioTower, ScrollText, Server, ShieldAlert, SlidersHorizontal, Users, Waypoints, type LucideIcon,
 } from "lucide-react";
 
 export type NavItem = { suffix: string; label: string; icon: LucideIcon; keywords?: string };
@@ -47,6 +47,7 @@ export const NAV: NavSection[] = [
       { suffix: "/findings", label: "Findings", icon: FileWarning, keywords: "conclusion incident report review confirm" },
       { suffix: "/hypotheses", label: "Hypotheses", icon: Lightbulb, keywords: "theory idea test" },
       { suffix: "/indicators", label: "Indicators", icon: Fingerprint, keywords: "ioc hash domain ip threat intel" },
+      { suffix: "/graph", label: "Graph", icon: Waypoints, keywords: "pivot path neighbours account process investigation" },
     ],
   },
   {

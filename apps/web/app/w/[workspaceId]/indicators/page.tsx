@@ -182,6 +182,9 @@ function Detail({ i, onChanged, onDeleted }: { i: Indicator; onChanged: () => vo
       <section>
         <h4 className="inv-h4">Cited by</h4>
         <ReferencedByList targetType="indicator" targetId={i.id} />
+        <p className="small" style={{ margin: "8px 0 0" }}>
+          <Link href={`/w/${ws.id}/graph?n=${encodeURIComponent(`indicator:${i.id}`)}`}>Open in investigation graph</Link>
+        </p>
       </section>
     </div>
   );

@@ -7,6 +7,13 @@
   the network value). Present since M1.
 
 ### Added
+- Investigation graph (ADR 0021): a separate, read-only graph page. Start from an asset,
+  address, account, process, host name or domain, expand nodes into what the records connect
+  them to (addresses, peers, accounts seen, processes and parents, DNS, Kerberos, indicators,
+  findings), select several to see common neighbours, and find the shortest path between two
+  nodes. Edges show whether they were observed, asserted or inferred, with counts, last seen and
+  evidence. Expanded nodes are kept in the URL. Opened from the asset panel, indicator details
+  and finding pages.
 - Views in the URL (ADR 0020): the map keeps its selection, layers, time window, colouring,
   filters, folded segments and position in the address, with a button to copy the link.
   Findings, hypotheses and indicators keep their filters and selection the same way.

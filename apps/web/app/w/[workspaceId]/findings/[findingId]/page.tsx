@@ -230,6 +230,7 @@ export default function FindingPage() {
               <span className="badge">confidence {f.confidence}</span>
               {f.techniques.map((t) => <span key={t} className="badge mono">{t}</span>)}
               <span className="muted">by {f.created_by_name}, <Time value={f.created_at} /></span>
+              <Link href={`/w/${ws.id}/graph?n=${encodeURIComponent(`finding:${f.id}`)}`}>Open in graph</Link>
             </div>
             {TEXT_FIELDS.map(([k, label]) => f[k] && (
               <section key={k} className="inv-text">

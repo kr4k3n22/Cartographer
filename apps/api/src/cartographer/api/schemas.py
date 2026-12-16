@@ -2184,3 +2184,41 @@ class IndicatorMatches(Model):
 class IndicatorSweepRow(Model):
     indicator_id: uuid.UUID
     total: int
+
+
+# --- investigation graph --------------------------------------------------------------------
+
+GraphBasis = Literal["observed", "asserted", "inferred"]
+
+
+class GraphNodeOut(Model):
+    key: str
+    type: str
+    label: str
+    detail: str
+
+
+class GraphEdgeOut(Model):
+    source: str
+    target: str
+    kind: str
+    basis: GraphBasis
+    count: int
+    first_seen: datetime | None
+    last_seen: datetime | None
+    evidence_ids: list[uuid.UUID]
+
+
+class GraphExpansion(Model):
+    node: GraphNodeOut
+    nodes: list[GraphNodeOut]
+    edges: list[GraphEdgeOut]
+    truncated: list[str]
+
+
+class GraphPath(Model):
+    found: bool
+    nodes: list[GraphNodeOut]
+    edges: list[GraphEdgeOut]
+    expanded: int
+    max_depth: int

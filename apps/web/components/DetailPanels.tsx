@@ -478,6 +478,9 @@ export function AssetPanel({
 
       <h3>Findings and hypotheses</h3>
       <ReferencedByList targetType="asset" targetId={a.id} />
+      <p className="small" style={{ margin: "6px 0 0" }}>
+        <Link href={`/w/${workspaceId}/graph?n=${encodeURIComponent(`asset:${a.id}`)}`}>Open in investigation graph</Link>
+      </p>
 
       <h3>Analyst notes</h3>
       <AssetNotes workspaceId={workspaceId} assetId={a.id} canEdit={canEdit} />
