@@ -4,12 +4,12 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import {
   api, CONFIDENCE_LEVELS, DISPOSITIONS, INDICATOR_TYPES, SEVERITIES, words,
   type Disposition, type Indicator, type IndicatorImportResult, type IndicatorMatches, type IndicatorType,
 } from "@/lib/api";
+import { useUrlState } from "@/lib/urlState";
 import { useWorkspace } from "@/lib/workspace";
 import { Time } from "@/components/Time";
 import { ReferencedByList } from "@/components/investigate/parts";
@@ -190,11 +190,18 @@ function Detail({ i, onChanged, onDeleted }: { i: Indicator; onChanged: () => vo
 export default function IndicatorsPage() {
   const ws = useWorkspace();
   const qc = useQueryClient();
-  const params = useSearchParams();
-  const [selected, setSelected] = useState<string | null>(params.get("id"));
-  const [type, setType] = useState<IndicatorType | "">("");
-  const [disposition, setDisposition] = useState<Disposition | "">("");
-  const [q, setQ] = useState("");
+  const [url, setUrl] = useUrlState(
+    { id: "", type: "", disposition: "", q: "" },
+    { type: INDICATOR_TYPES, disposition: DISPOSITIONS },
+  );
+  const selected = /^[0-9a-f-]{36}$/.test(url.id) ? url.id : null;
+  const setSelected = (v: string | null) => setUrl({ id: v ?? "" });
+  const type = url.type as IndicatorType | "";
+  const disposition = url.disposition as Disposition | "";
+  const q = url.q;
+  const setType = (v: IndicatorType | "") => setUrl({ type: v });
+  const setDisposition = (v: Disposition | "") => setUrl({ disposition: v });
+  const setQ = (v: string) => setUrl({ q: v });
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState("");
   const list = useQuery({

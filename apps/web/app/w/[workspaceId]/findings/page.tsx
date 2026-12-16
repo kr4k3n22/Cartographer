@@ -8,6 +8,7 @@ import {
   api, CONFIDENCE_LEVELS, linkCount, parseTechniques, SEVERITIES,
   type ConfidenceLevel, type Finding, type ReviewStatus, type Severity,
 } from "@/lib/api";
+import { useUrlState } from "@/lib/urlState";
 import { useWorkspace } from "@/lib/workspace";
 import { Time } from "@/components/Time";
 import { ReviewBadge, SeverityBadge, VerificationBadge } from "@/components/investigate/parts";
@@ -24,9 +25,16 @@ export default function FindingsPage() {
   const ws = useWorkspace();
   const router = useRouter();
   const qc = useQueryClient();
-  const [review, setReview] = useState<ReviewStatus | "">("");
-  const [severity, setSeverity] = useState<Severity | "">("");
-  const [q, setQ] = useState("");
+  const [url, setUrl] = useUrlState(
+    { review: "", severity: "", q: "" },
+    { review: ["draft", "in_review", "changes_requested", "approved"], severity: SEVERITIES },
+  );
+  const review = url.review as ReviewStatus | "";
+  const severity = url.severity as Severity | "";
+  const q = url.q;
+  const setReview = (v: ReviewStatus | "") => setUrl({ review: v });
+  const setSeverity = (v: Severity | "") => setUrl({ severity: v });
+  const setQ = (v: string) => setUrl({ q: v });
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState("");
 

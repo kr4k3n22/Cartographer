@@ -7,6 +7,9 @@
   the network value). Present since M1.
 
 ### Added
+- Views in the URL (ADR 0020): the map keeps its selection, layers, time window, colouring,
+  filters, folded segments and position in the address, with a button to copy the link.
+  Findings, hypotheses and indicators keep their filters and selection the same way.
 - Map views, layouts and scale (ADR 0019, migration 0018_purdue_levels):
   - Arrange a map automatically: hierarchical, force-directed, radial, by segment, or Purdue
     levels. Each shows a preview first; Keep layout saves positions and can be undone.

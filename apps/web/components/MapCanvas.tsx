@@ -357,7 +357,11 @@ export function MapCanvas({
   onDrawn,
   onPickAsset,
   view,
+  initialViewport,
+  onViewport,
 }: {
+  initialViewport: { x: number; y: number; zoom: number } | null;
+  onViewport: (v: { x: number; y: number; zoom: number }) => void;
   view: MapView;
   detail: MapDetail;
   canEdit: boolean;
@@ -382,9 +386,13 @@ export function MapCanvas({
   useEffect(() => setNodes(flow.nodes), [flow.nodes, setNodes]);
   const dragStart = useRef(new Map<string, Position2D>());
   const { fitView } = useReactFlow();
-  // A layout preview, or leaving one, can move everything: bring it all into view.
+  // A layout preview, or leaving one, can move everything: bring it all into view. Not on the
+  // first render, so a viewport from a shared link is kept.
   const previewing = view.preview;
+  const lastPreview = useRef(previewing);
   useEffect(() => {
+    if (lastPreview.current === previewing) return;
+    lastPreview.current = previewing;
     const t = window.setTimeout(() => void fitView({ maxZoom: 1.1, padding: 0.12, duration: 250 }), 60);
     return () => window.clearTimeout(t);
   }, [previewing, fitView]);
@@ -431,7 +439,9 @@ export function MapCanvas({
       deleteKeyCode={null}
       snapToGrid
       snapGrid={[10, 10]}
-      fitView
+      fitView={!initialViewport}
+      {...(initialViewport ? { defaultViewport: initialViewport } : {})}
+      onMoveEnd={(_, v) => onViewport(v)}
       fitViewOptions={{ maxZoom: 1.1, padding: 0.12 }}
       minZoom={0.05}
       maxZoom={3}

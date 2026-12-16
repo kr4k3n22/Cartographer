@@ -2,13 +2,15 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ReactFlowProvider } from "@xyflow/react";
-import { Plus, Route, X } from "lucide-react";
+import { Check, Link2, Plus, Route, X } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { readMapUrl, writeMapUrl } from "@/lib/mapUrl";
 import { AssetPanel, RelationshipPanel } from "@/components/DetailPanels";
 import { MapCanvas, type MapView, type NodeMove, type Overlays } from "@/components/MapCanvas";
 import { ViewPanel } from "@/components/map/ViewPanel";
 import {
-  applyFilter, cluster, filterActive, LAYOUTS, NO_FILTER, tone,
+  applyFilter, cluster, filterActive, LAYOUTS, tone,
   type ColorBy, type LayoutKind, type LayoutResult, type MapFilter,
 } from "@/components/map/views";
 import { AnnotationPanel, PathPanel, Section, TrafficPanel, VisibilityRow } from "@/components/map/Panels";
@@ -47,8 +49,12 @@ export default function MapPage() {
   const ws = useWorkspace();
   const qc = useQueryClient();
   const base = `/workspaces/${ws.id}`;
-  const [chosenMapId, setMapId] = useState<string | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
+  const searchParams = useSearchParams();
+  // The view (map, selection, layers, filters, time window, viewport) is read from the URL once,
+  // then written back as it changes, so the address bar always holds a shareable link.
+  const [initial] = useState(() => readMapUrl(new URLSearchParams(searchParams.toString())));
+  const [chosenMapId, setMapId] = useState<string | null>(initial.map);
+  const [selected, setSelected] = useState<string | null>(initial.selected);
   const [filter, setFilter] = useState("");
   const [error, setError] = useState("");
   const undoStack = useRef<NodeMove[][]>([]);
@@ -56,20 +62,30 @@ export default function MapPage() {
   const [tool, setToolState] = useState<Tool>("select");
   const [drawColor, setDrawColor] = useState<OverlayColor>("accent");
   const [drawLayer, setDrawLayer] = useState("Notes");
-  const [hiddenLayers, setHiddenLayers] = useState<Set<string>>(new Set());
-  const [hiddenPaths, setHiddenPaths] = useState<Set<string>>(new Set());
-  const [showTraffic, setShowTraffic] = useState(false);
-  const [showRelationships, setShowRelationships] = useState(true);
+  const [hiddenLayers, setHiddenLayers] = useState<Set<string>>(() => new Set(initial.hiddenLayers));
+  const [hiddenPaths, setHiddenPaths] = useState<Set<string>>(() => new Set(initial.hiddenPaths));
+  const [showTraffic, setShowTraffic] = useState(initial.traffic);
+  const [showRelationships, setShowRelationships] = useState(initial.relationships);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [activePath, setActivePath] = useState<string | null>(null);
   const [highlightedHop, setHighlightedHop] = useState<string | null>(null);
   const [pickFrom, setPickFrom] = useState<string | null>(null);
-  const [win, setWin] = useState<TimeWindow>(null);
+  const [win, setWin] = useState<TimeWindow>(initial.window);
   const [newMapName, setNewMapName] = useState<string | null>(null);
   const [preview, setPreview] = useState<{ kind: LayoutKind; result: LayoutResult } | null>(null);
-  const [mapFilter, setMapFilter] = useState<MapFilter>(NO_FILTER);
-  const [colorBy, setColorBy] = useState<ColorBy>("none");
-  const [folded, setFolded] = useState<Set<string>>(new Set());
+  const [mapFilter, setMapFilter] = useState<MapFilter>(() => ({
+    hiddenTypes: initial.hiddenTypes,
+    minCriticality: initial.minCriticality,
+    tag: initial.tag,
+    hiddenRelTypes: initial.hiddenRelTypes,
+    hideIsolated: initial.hideIsolated,
+  }));
+  const [colorBy, setColorBy] = useState<ColorBy>(initial.colorBy);
+  const [folded, setFolded] = useState<Set<string>>(() => new Set(initial.folded));
+  const [viewport, setViewport] = useState(initial.viewport);
+  // The URL's viewport applies to the map it was saved with, once.
+  const [urlViewport, setUrlViewport] = useState(initial.viewport);
+  const [copied, setCopied] = useState(false);
   const setTool = useCallback((t: Tool) => {
     setToolState(t);
     if (t !== "path") setPickFrom(null);
@@ -366,7 +382,7 @@ export default function MapPage() {
 
   const [arranging, setArranging] = useState<LayoutKind | null>(null);
   // Large maps open with their segments folded, so the first view is readable and quick.
-  const [autoFoldedFor, setAutoFoldedFor] = useState<string | null>(null);
+  const [autoFoldedFor, setAutoFoldedFor] = useState<string | null>(initial.map && initial.folded.length ? initial.map : null);
   if (detail.data && mapId && autoFoldedFor !== mapId) {
     setAutoFoldedFor(mapId);
     if (mapAssets.length > LARGE_MAP && mapSegmentIds.length) setFolded(new Set(mapSegmentIds));
@@ -477,14 +493,47 @@ export default function MapPage() {
     : undefined;
   const annCount = (layer: string) => (annotations.data ?? []).filter((a) => a.layer === layer).length;
 
+  useEffect(() => {
+    const qs = writeMapUrl({
+      map: mapId,
+      selected: selected && /^(asset|segment|rel|ann|path):/.test(selected) ? selected : null,
+      hiddenLayers: [...hiddenLayers],
+      hiddenPaths: [...hiddenPaths],
+      relationships: showRelationships,
+      traffic: showTraffic,
+      window: showTraffic ? win : null,
+      colorBy,
+      ...mapFilter,
+      folded: [...folded].filter((id) => mapSegmentIds.includes(id)),
+      viewport,
+    }).toString();
+    const url = `${window.location.pathname}${qs ? `?${qs}` : ""}`;
+    if (url !== `${window.location.pathname}${window.location.search}`) window.history.replaceState(null, "", url);
+  }, [mapId, selected, hiddenLayers, hiddenPaths, showRelationships, showTraffic, win, colorBy, mapFilter, folded, mapSegmentIds, viewport]);
+
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      setError("Could not copy. The address bar holds the link to this view.");
+    }
+  }
+
   return (
     <div className={`workbench map-workbench ${selected ? "" : "no-detail"}`}>
       <aside aria-label="Maps, layers and palette" className="map-left">
         <div className="map-picker">
-          <select className="grow" value={mapId ?? ""} aria-label="Map" onChange={(e) => { setMapId(e.target.value); setSelected(null); setPreview(null); setFolded(new Set()); }}>
+          <select className="grow" value={mapId ?? ""} aria-label="Map" onChange={(e) => { setMapId(e.target.value); setSelected(null); setPreview(null); setFolded(new Set()); setUrlViewport(null); setViewport(null); }}>
             {maps.data?.length === 0 && <option value="">No maps yet</option>}
             {maps.data?.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
           </select>
+          {mapId && (
+            <button className="icon" aria-label="Copy a link to this view" title="Copy a link to this view (map, selection, layers, filters, time window and position)" onClick={() => void copyLink()}>
+              {copied ? <Check size={15} /> : <Link2 size={15} />}
+            </button>
+          )}
           {ws.canEdit && (
             <button className="icon" aria-label="New map" title="New map" onClick={() => setNewMapName("")}><Plus size={15} /></button>
           )}
@@ -680,6 +729,9 @@ export default function MapPage() {
               </div>
             )}
             <MapCanvas
+              key={mapId}
+              initialViewport={urlViewport}
+              onViewport={setViewport}
               view={view}
               detail={detail.data}
               canEdit={ws.canEdit}

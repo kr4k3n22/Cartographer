@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { api, parseTechniques, roleCount, type Hypothesis, type HypothesisStatus } from "@/lib/api";
+import { useUrlState } from "@/lib/urlState";
 import { useWorkspace } from "@/lib/workspace";
 import { Time } from "@/components/Time";
 import { HypothesisStatusBadge } from "@/components/investigate/parts";
@@ -18,7 +19,9 @@ export default function HypothesesPage() {
   const ws = useWorkspace();
   const router = useRouter();
   const qc = useQueryClient();
-  const [tab, setTab] = useState<HypothesisStatus | "">("");
+  const [url, setUrl] = useUrlState({ state: "" }, { state: ["open", "supported", "refuted", "inconclusive", "converted"] });
+  const tab = url.state as HypothesisStatus | "";
+  const setTab = (v: HypothesisStatus | "") => setUrl({ state: v });
   const [error, setError] = useState("");
   const list = useQuery({
     queryKey: ["hypotheses", ws.id],
