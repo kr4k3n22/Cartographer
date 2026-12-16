@@ -228,3 +228,21 @@ def test_map_activity_counts_only_assets_on_the_map(
         params={"start": "2020-01-02T00:00:00Z", "end": "2020-01-01T00:00:00Z"},
     )
     assert bad.status_code == 422
+
+
+def test_segments_take_a_purdue_level(admin: Client, workspace: dict[str, Any]) -> None:
+    base = f"/api/v1/workspaces/{workspace['id']}"
+    # A CIDR on the segment also checks that its audit snapshot can be stored.
+    body = {"kind": "vlan", "name": "Cell 2", "cidr": "10.40.2.0/24", "purdue_level": "1"}
+    r = admin.post(f"{base}/segments", json=body)
+    assert r.status_code == 201 and r.json()["purdue_level"] == "1"
+    seg = r.json()
+    bad = {"kind": "vlan", "name": "x", "purdue_level": "6"}
+    assert admin.post(f"{base}/segments", json=bad).status_code == 422
+    r = admin.patch(
+        f"{base}/segments/{seg['id']}", json={"version": seg["version"], "purdue_level": "3.5"}
+    )
+    assert r.status_code == 200 and r.json()["purdue_level"] == "3.5"
+    r = admin.patch(f"{base}/segments/{seg['id']}", json={"version": 2, "purdue_level": None})
+    assert r.status_code == 200 and r.json()["purdue_level"] is None
+    assert admin.get(f"{base}/segments").json()[0]["purdue_level"] is None

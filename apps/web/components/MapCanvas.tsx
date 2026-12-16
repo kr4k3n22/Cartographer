@@ -11,6 +11,8 @@ import {
   Position,
   ReactFlow,
   useNodesState,
+  useReactFlow,
+  useViewportStore,
   type Connection,
   type Edge,
   type Node,
@@ -31,6 +33,7 @@ import {
   type TrafficFlowEdge,
 } from "@/components/map/overlays";
 import type { Tool } from "@/components/map/Toolbar";
+import type { Band, ClusterEdge, LayoutResult } from "@/components/map/views";
 import {
   label,
   type AdversaryPath,
@@ -45,11 +48,20 @@ import {
   type Segment,
 } from "@/lib/api";
 
-type AssetNodeData = { asset: AssetSummary; activity: number | null; picked: boolean };
-type SegmentNodeData = { segment: Segment; canEdit: boolean; onResized: (id: string, w: number, h: number) => void };
+type Tone = "danger" | "warn" | "ok" | "accent" | "muted" | null;
+type AssetNodeData = { asset: AssetSummary; activity: number | null; picked: boolean; tone: Tone };
+type SegmentNodeData = {
+  segment: Segment;
+  canEdit: boolean;
+  onResized: (id: string, w: number, h: number) => void;
+  /** Number of member assets folded into this segment, or null when it is expanded. */
+  folded: number | null;
+};
+type BandNodeData = { band: Band };
 type AssetFlowNode = Node<AssetNodeData, "asset">;
 type SegmentFlowNode = Node<SegmentNodeData, "segment">;
-type FlowNode = AssetFlowNode | SegmentFlowNode | AnnotationFlowNode;
+type BandFlowNode = Node<BandNodeData, "band">;
+type FlowNode = AssetFlowNode | SegmentFlowNode | AnnotationFlowNode | BandFlowNode;
 type FlowEdge = Edge | RelationFlowEdge | PathFlowEdge | TrafficFlowEdge;
 
 const STATE_TEXT: Record<string, string> = {
@@ -57,27 +69,48 @@ const STATE_TEXT: Record<string, string> = {
   confirmed_compromise: "confirmed compromise",
 };
 
+/** Zoom below which nodes drop their detail, so large maps stay readable and fast. */
+const COMPACT_ZOOM = 0.5;
+const DOT_ZOOM = 0.22;
+const zoomLevel = (s: { transform: [number, number, number] }) =>
+  s.transform[2] < DOT_ZOOM ? 2 : s.transform[2] < COMPACT_ZOOM ? 1 : 0;
+
 function AssetNode({ data, selected }: NodeProps<AssetFlowNode>) {
   const a = data.asset;
+  const detail = useViewportStore(zoomLevel);
   const state = STATE_TEXT[a.assessment_state];
   const critical = a.criticality === "critical" || a.criticality === "high";
-  return (
-    <div className={`asset-node ${selected ? "selected" : ""} ${data.picked ? "picked" : ""}`} data-state={a.assessment_state}>
+  const cls = `asset-node ${selected ? "selected" : ""} ${data.picked ? "picked" : ""} ${data.tone ? `tone-${data.tone}` : ""}`;
+  const handles = (
+    <>
       <Handle type="source" position={Position.Top} id="t" />
       <Handle type="source" position={Position.Right} id="r" />
       <Handle type="source" position={Position.Bottom} id="b" />
       <Handle type="source" position={Position.Left} id="l" />
+    </>
+  );
+  if (detail === 2) {
+    // One handle is enough for the floating edges; fewer elements keep big maps fast.
+    return (
+      <div className={`${cls} dot-node`} data-state={a.assessment_state} title={a.name}>
+        <Handle type="source" position={Position.Top} id="t" isConnectable={false} />
+      </div>
+    );
+  }
+  return (
+    <div className={`${cls} ${detail === 1 ? "compact" : ""}`} data-state={a.assessment_state}>
+      {handles}
       <span className="glyph" role="img" aria-label={label(a.asset_type)} title={label(a.asset_type)}>
         <AssetTypeIcon type={a.asset_type} />
       </span>
       <div className="name">{a.name}</div>
-      <div className="meta">{a.primary_ip ?? label(a.asset_type)}</div>
+      {detail === 0 && <div className="meta">{a.primary_ip ?? label(a.asset_type)}</div>}
       {data.activity !== null && data.activity > 0 && (
         <span className="activity" title={`${data.activity} connection records in the time window`}>
           {compact(data.activity)}
         </span>
       )}
-      {(state || critical) && (
+      {detail === 0 && (state || critical) && (
         <div className="badges">
           {state && <span className={`badge ${a.assessment_state}`}>{state}</span>}
           {critical && <span className={`badge ${a.criticality}`}>{a.criticality} criticality</span>}
@@ -85,6 +118,10 @@ function AssetNode({ data, selected }: NodeProps<AssetFlowNode>) {
       )}
     </div>
   );
+}
+
+function BandNode({ data }: NodeProps<BandFlowNode>) {
+  return <div className="band-node"><span>{data.band.label}</span></div>;
 }
 
 function SegmentNode({ id, data, selected }: NodeProps<SegmentFlowNode>) {
@@ -97,14 +134,24 @@ function SegmentNode({ id, data, selected }: NodeProps<SegmentFlowNode>) {
         minHeight={100}
         onResizeEnd={(_, p) => data.onResized(id, p.width, p.height)}
       />
-      <div className="segment-node">
+      <div className={`segment-node ${data.folded !== null ? "folded" : ""}`}>
         <strong>{s.name}</strong> <span className="mono">{s.cidr ?? label(s.kind)}{s.vlan_id ? ` · VLAN ${s.vlan_id}` : ""}</span>
+        {s.purdue_level && <span className="badge">L{s.purdue_level}</span>}
+        {data.folded !== null && (
+          <div className="folded-count">{data.folded} asset{data.folded === 1 ? "" : "s"} folded in</div>
+        )}
       </div>
+      {data.folded !== null && (
+        <>
+          <Handle type="source" position={Position.Top} id="t" isConnectable={false} />
+          <Handle type="source" position={Position.Bottom} id="b" isConnectable={false} />
+        </>
+      )}
     </>
   );
 }
 
-const nodeTypes = { asset: AssetNode, segment: SegmentNode, annotation: AnnotationNode };
+const nodeTypes = { asset: AssetNode, segment: SegmentNode, annotation: AnnotationNode, band: BandNode };
 const edgeTypes = { relation: RelationEdge, path: PathEdge, traffic: TrafficEdge };
 
 export type Position2D = { x: number; y: number };
@@ -130,11 +177,25 @@ export type Overlays = {
   onEditDone: () => void;
 };
 
+/** What the current view hides, colours, folds or previews. Never saved by itself. */
+export type MapView = {
+  /** Assets that pass the filter, or null for all. */
+  visibleAssets: Set<string> | null;
+  /** Relationships that pass the filter, or null for all. */
+  visibleRelationships: Set<string> | null;
+  tones: Map<string, Tone>;
+  /** Folded segments: hidden members, counts, merged edges and the relationships they replace. */
+  folded: { hidden: Set<string>; members: Map<string, number>; edges: ClusterEdge[]; touched: Set<string> };
+  /** A layout being previewed; positions here win over the saved ones. */
+  preview: LayoutResult | null;
+};
+
 function toFlow(
   detail: MapDetail,
   canEdit: boolean,
   onResized: SegmentNodeData["onResized"],
   o: Overlays,
+  v: MapView,
 ): { nodes: FlowNode[]; edges: FlowEdge[] } {
   const assets = new Map(detail.assets.map((a) => [a.id, a]));
   const segments = new Map(detail.segments.map((s) => [s.id, s]));
@@ -145,29 +206,50 @@ function toFlow(
     if (n.segment_id) {
       const segment = segments.get(n.segment_id);
       if (!segment) continue;
+      const box = v.preview?.segments.get(n.segment_id);
+      const folded = v.folded.members.has(n.segment_id) ? (v.folded.members.get(n.segment_id) ?? 0) : null;
       nodes.push({
         id: `segment:${n.segment_id}`,
         type: "segment",
-        position: { x: n.x, y: n.y },
-        style: { width: n.width ?? 320, height: n.height ?? 220 },
-        zIndex: -2,
-        data: { segment, canEdit, onResized },
+        position: box ? { x: box.x, y: box.y } : { x: n.x, y: n.y },
+        style: folded !== null
+          ? { width: 220, height: 74 }
+          : { width: box?.width ?? n.width ?? 320, height: box?.height ?? n.height ?? 220 },
+        zIndex: folded !== null ? 1 : -2,
+        data: { segment, canEdit: canEdit && folded === null && !v.preview, onResized, folded },
       });
     } else if (n.asset_id) {
       const asset = assets.get(n.asset_id);
       if (!asset) continue;
+      if (v.folded.hidden.has(asset.id)) continue;
+      if (v.visibleAssets && !v.visibleAssets.has(asset.id)) continue;
       onMap.add(asset.id);
+      const p = v.preview?.assets.get(asset.id);
       nodes.push({
         id: `asset:${n.asset_id}`,
         type: "asset",
-        position: { x: n.x, y: n.y },
+        position: p ?? { x: n.x, y: n.y },
         data: {
           asset,
           activity: activityByAsset ? (activityByAsset.get(asset.id) ?? 0) : null,
           picked: o.pickedAsset === asset.id,
+          tone: v.tones.get(asset.id) ?? null,
         },
       });
     }
+  }
+  for (const [i, band] of (v.preview?.bands ?? []).entries()) {
+    nodes.push({
+      id: `band:${i}`,
+      type: "band",
+      position: { x: -40, y: band.y },
+      style: { width: 1880, height: band.height },
+      zIndex: -3,
+      draggable: false,
+      selectable: false,
+      connectable: false,
+      data: { band },
+    });
   }
   for (const a of o.annotations) {
     const behind = a.kind === "rect" || a.kind === "ellipse" || a.kind === "freehand";
@@ -194,6 +276,9 @@ function toFlow(
   const edges: FlowEdge[] = [];
   if (o.showRelationships) {
     for (const r of detail.relationships) {
+      if (v.folded.touched.has(r.id)) continue;
+      if (v.visibleRelationships && !v.visibleRelationships.has(r.id)) continue;
+      if (!onMap.has(r.source_asset_id) || !onMap.has(r.target_asset_id)) continue;
       edges.push({
         id: `rel:${r.id}`,
         type: "relation",
@@ -209,6 +294,20 @@ function toFlow(
         ...(r.direction === "bidirectional"
           ? { markerEnd: { type: MarkerType.ArrowClosed }, markerStart: { type: MarkerType.ArrowClosed } }
           : {}),
+      });
+    }
+  }
+  if (o.showRelationships) {
+    for (const e of v.folded.edges) {
+      const ends = [e.source, e.target];
+      if (ends.some((id) => id.startsWith("asset:") && !onMap.has(id.slice(6)))) continue;
+      edges.push({
+        id: e.id,
+        type: "relation",
+        source: e.source,
+        target: e.target,
+        data: { text: `${e.count} relationship${e.count === 1 ? "" : "s"}` },
+        style: { strokeWidth: Math.min(4, 1 + Math.log2(e.count)) },
       });
     }
   }
@@ -257,7 +356,9 @@ export function MapCanvas({
   drawColor,
   onDrawn,
   onPickAsset,
+  view,
 }: {
+  view: MapView;
   detail: MapDetail;
   canEdit: boolean;
   selectedId: string | null;
@@ -274,12 +375,19 @@ export function MapCanvas({
   onPickAsset: (assetId: string) => void;
 }) {
   const flow = useMemo(
-    () => toFlow(detail, canEdit, (id, w, h) => onResized(id.replace("segment:", ""), w, h), overlays),
-    [detail, canEdit, onResized, overlays],
+    () => toFlow(detail, canEdit, (id, w, h) => onResized(id.replace("segment:", ""), w, h), overlays, view),
+    [detail, canEdit, onResized, overlays, view],
   );
   const [nodes, setNodes, onNodesChange] = useNodesState<FlowNode>(flow.nodes);
   useEffect(() => setNodes(flow.nodes), [flow.nodes, setNodes]);
   const dragStart = useRef(new Map<string, Position2D>());
+  const { fitView } = useReactFlow();
+  // A layout preview, or leaving one, can move everything: bring it all into view.
+  const previewing = view.preview;
+  useEffect(() => {
+    const t = window.setTimeout(() => void fitView({ maxZoom: 1.1, padding: 0.12, duration: 250 }), 60);
+    return () => window.clearTimeout(t);
+  }, [previewing, fitView]);
 
   const edges = useMemo(
     () => flow.edges.map((e) => ({ ...e, selected: e.id === selectedId })),
@@ -316,8 +424,9 @@ export function MapCanvas({
       nodeTypes={nodeTypes}
       edgeTypes={edgeTypes}
       onNodesChange={onNodesChange}
-      nodesDraggable={canEdit && tool === "select"}
-      nodesConnectable={canEdit && tool === "select"}
+      nodesDraggable={canEdit && tool === "select" && !view.preview}
+      nodesConnectable={canEdit && tool === "select" && !view.preview}
+      onlyRenderVisibleElements={nodes.length > 300}
       connectionMode={ConnectionMode.Loose}
       deleteKeyCode={null}
       snapToGrid
@@ -328,6 +437,7 @@ export function MapCanvas({
       maxZoom={3}
       onConnect={handleConnect}
       onNodeClick={(_, n) => {
+        if (n.type === "band") return;
         if (tool === "path" && n.id.startsWith("asset:")) {
           onPickAsset(n.id.slice(6));
           return;
@@ -361,7 +471,7 @@ export function MapCanvas({
     >
       <Background gap={20} />
       <Controls fitViewOptions={{ maxZoom: 1.1, padding: 0.12 }} showInteractive={false} />
-      <MiniMap pannable zoomable nodeStrokeWidth={2} nodeColor={(n) => (n.type === "segment" ? "transparent" : "var(--muted)")} />
+      <MiniMap pannable zoomable nodeStrokeWidth={2} nodeColor={(n) => (n.type === "segment" || n.type === "band" ? "transparent" : "var(--muted)")} />
       {drawing && canEdit && <DrawLayer tool={tool} color={drawColor} onDrawn={onDrawn} />}
     </ReactFlow>
   );

@@ -3,9 +3,14 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ReactFlowProvider } from "@xyflow/react";
 import { Plus, Route, X } from "lucide-react";
-import { useCallback, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { AssetPanel, RelationshipPanel } from "@/components/DetailPanels";
-import { MapCanvas, type NodeMove, type Overlays } from "@/components/MapCanvas";
+import { MapCanvas, type MapView, type NodeMove, type Overlays } from "@/components/MapCanvas";
+import { ViewPanel } from "@/components/map/ViewPanel";
+import {
+  applyFilter, cluster, filterActive, LAYOUTS, NO_FILTER, tone,
+  type ColorBy, type LayoutKind, type LayoutResult, type MapFilter,
+} from "@/components/map/views";
 import { AnnotationPanel, PathPanel, Section, TrafficPanel, VisibilityRow } from "@/components/map/Panels";
 import { TimeScrubber, type TimeWindow } from "@/components/map/TimeScrubber";
 import { Toolbar, type Tool } from "@/components/map/Toolbar";
@@ -28,6 +33,9 @@ import {
   type Segment,
 } from "@/lib/api";
 import { useWorkspace } from "@/lib/workspace";
+
+/** Above this many assets, a map opens with its segments folded. */
+const LARGE_MAP = 800;
 
 type LayoutBody = {
   upsert?: { asset_id?: string; segment_id?: string; x: number; y: number; width?: number; height?: number }[];
@@ -58,6 +66,10 @@ export default function MapPage() {
   const [pickFrom, setPickFrom] = useState<string | null>(null);
   const [win, setWin] = useState<TimeWindow>(null);
   const [newMapName, setNewMapName] = useState<string | null>(null);
+  const [preview, setPreview] = useState<{ kind: LayoutKind; result: LayoutResult } | null>(null);
+  const [mapFilter, setMapFilter] = useState<MapFilter>(NO_FILTER);
+  const [colorBy, setColorBy] = useState<ColorBy>("none");
+  const [folded, setFolded] = useState<Set<string>>(new Set());
   const setTool = useCallback((t: Tool) => {
     setToolState(t);
     if (t !== "path") setPickFrom(null);
@@ -325,6 +337,115 @@ export default function MapPage() {
     return ids;
   }, [detail.data]);
 
+  const mapAssets = useMemo(() => {
+    const byId = new Map((detail.data?.assets ?? []).map((a) => [a.id, a]));
+    return (detail.data?.nodes ?? []).flatMap((n) => (n.asset_id && byId.has(n.asset_id) ? [byId.get(n.asset_id) as AssetSummary] : []));
+  }, [detail.data]);
+  const mapSegmentIds = useMemo(
+    () => (detail.data?.nodes ?? []).flatMap((n) => (n.segment_id ? [n.segment_id] : [])),
+    [detail.data],
+  );
+
+  const view: MapView = useMemo(() => {
+    const rels = detail.data?.relationships ?? [];
+    const filtered = filterActive(mapFilter) ? applyFilter(mapAssets, rels, mapFilter) : null;
+    const segs = new Map((segments.data ?? []).map((s) => [s.id, s]));
+    const tones = new Map(mapAssets.map((a) => [a.id, tone(a, colorBy, segs)]));
+    const live = new Set([...folded].filter((id) => mapSegmentIds.includes(id)));
+    // Folding works on what the filter leaves, so hidden assets do not come back as counts.
+    const shownAssets = filtered ? mapAssets.filter((a) => filtered.assets.has(a.id)) : mapAssets;
+    const shownRels = filtered ? rels.filter((r) => filtered.relationships.has(r.id)) : rels;
+    return {
+      visibleAssets: filtered?.assets ?? null,
+      visibleRelationships: filtered?.relationships ?? null,
+      tones,
+      folded: cluster(shownAssets, shownRels, mapSegmentIds, live),
+      preview: preview?.result ?? null,
+    };
+  }, [detail.data, mapAssets, mapSegmentIds, mapFilter, colorBy, segments.data, folded, preview]);
+
+  const [arranging, setArranging] = useState<LayoutKind | null>(null);
+  // Large maps open with their segments folded, so the first view is readable and quick.
+  const [autoFoldedFor, setAutoFoldedFor] = useState<string | null>(null);
+  if (detail.data && mapId && autoFoldedFor !== mapId) {
+    setAutoFoldedFor(mapId);
+    if (mapAssets.length > LARGE_MAP && mapSegmentIds.length) setFolded(new Set(mapSegmentIds));
+  }
+
+  const worker = useRef<Worker | null>(null);
+  const request = useRef(0);
+  useEffect(() => () => worker.current?.terminate(), []);
+
+  function startPreview(kind: LayoutKind) {
+    const shown = mapAssets.filter((a) => (!view.visibleAssets || view.visibleAssets.has(a.id)) && !view.folded.hidden.has(a.id));
+    const center = selected?.startsWith("asset:") ? selected.slice(6) : null;
+    const start = (detail.data?.nodes ?? []).flatMap((n) => (n.asset_id ? [[n.asset_id, { x: n.x, y: n.y }] as [string, { x: number; y: number }]] : []));
+    const mapSegments = (segments.data ?? []).filter((s) => mapSegmentIds.includes(s.id) && !folded.has(s.id));
+    const id = ++request.current;
+    setArranging(kind);
+    if (!worker.current) {
+      worker.current = new Worker(new URL("../../../components/map/layout.worker.ts", import.meta.url), { type: "module" });
+    }
+    worker.current.onmessage = (e: MessageEvent<{ id: number; result?: LayoutResult; error?: string }>) => {
+      if (e.data.id !== request.current) return; // a newer request replaced this one
+      setArranging(null);
+      if (e.data.error || !e.data.result) setError(`Layout failed: ${e.data.error ?? "no result"}`);
+      else setPreview({ kind, result: e.data.result });
+    };
+    worker.current.postMessage({
+      id, kind, assets: shown, relationships: detail.data?.relationships ?? [], mapSegments,
+      allSegments: segments.data ?? [], center, start,
+    });
+  }
+
+  function keepPreview() {
+    if (!preview || !detail.data) return;
+    const moves: NodeMove[] = [];
+    for (const n of detail.data.nodes) {
+      const p = n.asset_id ? preview.result.assets.get(n.asset_id) : n.segment_id ? preview.result.segments.get(n.segment_id) : undefined;
+      if (!p) continue;
+      moves.push({ kind: n.asset_id ? "asset" : "segment", id: (n.asset_id ?? n.segment_id) as string, from: { x: n.x, y: n.y }, to: { x: p.x, y: p.y } });
+    }
+    const sized = [...preview.result.segments.entries()];
+    if (sized.length) {
+      // Segment boxes change size as well as position; save both in one request.
+      layout.mutate({
+        upsert: [
+          ...moves.filter((m) => m.kind === "asset").map((m) => ({ asset_id: m.id, ...m.to })),
+          ...sized.map(([id, b]) => ({ segment_id: id, x: b.x, y: b.y, width: b.width, height: b.height })),
+        ],
+      });
+    } else {
+      applyMoves(moves, "to");
+    }
+    undoStack.current.push(moves);
+    redoStack.current = [];
+    setPreview(null);
+  }
+
+  const addSegmentMembers = useMutation({
+    mutationFn: async (segmentId: string) => {
+      const node = detail.data?.nodes.find((n) => n.segment_id === segmentId);
+      const page = await api<Page<AssetSummary>>(`${base}/assets`, { query: { segment_id: segmentId, limit: 500 } });
+      const missing = page.items.filter((a) => !onMap.has(a.id));
+      const cols = Math.max(1, Math.min(6, Math.ceil(Math.sqrt(missing.length))));
+      const x0 = (node?.x ?? 0) + 24;
+      const y0 = (node?.y ?? 0) + 40;
+      await api(`${base}/maps/${mapId}/layout`, {
+        method: "PUT",
+        body: {
+          upsert: missing.map((a, i) => ({ asset_id: a.id, x: x0 + (i % cols) * 210, y: y0 + Math.floor(i / cols) * 86 })),
+        },
+      });
+      return { added: missing.length, total: page.total };
+    },
+    onSuccess: (r) => {
+      void qc.invalidateQueries({ queryKey: ["map", ws.id, mapId] });
+      setError(r.total > 500 ? `Added ${r.added}. This segment has ${r.total} assets; only the first 500 were considered.` : "");
+    },
+    onError: (e) => setError(e.message),
+  });
+
   function place(kind: "asset" | "segment", id: string) {
     const count = detail.data?.nodes.length ?? 0;
     const pos = { x: 40 + (count % 6) * 190, y: 40 + Math.floor(count / 6) * 110 };
@@ -360,7 +481,7 @@ export default function MapPage() {
     <div className={`workbench map-workbench ${selected ? "" : "no-detail"}`}>
       <aside aria-label="Maps, layers and palette" className="map-left">
         <div className="map-picker">
-          <select className="grow" value={mapId ?? ""} aria-label="Map" onChange={(e) => { setMapId(e.target.value); setSelected(null); }}>
+          <select className="grow" value={mapId ?? ""} aria-label="Map" onChange={(e) => { setMapId(e.target.value); setSelected(null); setPreview(null); setFolded(new Set()); }}>
             {maps.data?.length === 0 && <option value="">No maps yet</option>}
             {maps.data?.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
           </select>
@@ -421,6 +542,28 @@ export default function MapPage() {
               </form>
             )}
             <p className="muted small mt-1 mb-0">New drawings go on <strong>{drawLayer}</strong>. Click a layer to draw on it.</p>
+          </Section>
+        )}
+
+        {mapId && detail.data && (
+          <Section title="View" open={false}>
+            <ViewPanel
+              assets={mapAssets}
+              relationships={detail.data.relationships}
+              shown={mapAssets.length - (view.visibleAssets ? mapAssets.filter((a) => !view.visibleAssets?.has(a.id)).length : 0)}
+              filter={mapFilter}
+              onFilter={setMapFilter}
+              colorBy={colorBy}
+              onColorBy={setColorBy}
+              canEdit={ws.canEdit}
+              previewing={arranging ?? preview?.kind ?? null}
+              busy={arranging !== null}
+              largeMap={mapAssets.length > LARGE_MAP}
+              onPreview={startPreview}
+              segmentsOnMap={mapSegmentIds.length}
+              folded={mapSegmentIds.filter((id) => folded.has(id)).length}
+              onFoldAll={(fold) => setFolded(fold ? new Set(mapSegmentIds) : new Set())}
+            />
           </Section>
         )}
 
@@ -526,7 +669,18 @@ export default function MapPage() {
                   : <>Choose or create an adversary path in the left panel first.</>}
               </div>
             )}
+            {preview && (
+              <div className="map-hint preview-bar" role="status">
+                <span>
+                  Layout preview: <strong>{LAYOUTS.find((l) => l.kind === preview.kind)?.text}</strong>
+                  {view.visibleAssets || view.folded.hidden.size ? ", assets shown only" : ""}
+                </span>
+                {ws.canEdit && <button className="primary" onClick={keepPreview} disabled={layout.isPending}>Keep layout</button>}
+                <button onClick={() => setPreview(null)}>Discard</button>
+              </div>
+            )}
             <MapCanvas
+              view={view}
               detail={detail.data}
               canEdit={ws.canEdit}
               selectedId={selected}
@@ -575,7 +729,19 @@ export default function MapPage() {
         {selected?.startsWith("segment:") && (
           <div className="stack">
             <h2>{detail.data?.segments.find((s) => `segment:${s.id}` === selected)?.name}</h2>
-            <p className="muted small">Edit segment details on the Segments tab.</p>
+            <p className="muted small">Edit segment details, including its Purdue level, on the Segments tab.</p>
+            <div>
+              <button onClick={() => setFolded((f) => toggle(f, selected.slice(8)))}>
+                {folded.has(selected.slice(8)) ? "Unfold" : "Fold into one node"}
+              </button>
+            </div>
+            {ws.canEdit && (
+              <div>
+                <button disabled={addSegmentMembers.isPending} onClick={() => addSegmentMembers.mutate(selected.slice(8))}>
+                  Add its assets to this map
+                </button>
+              </div>
+            )}
             {ws.canEdit && (
               <div><button onClick={() => { layout.mutate({ remove_segment_ids: [selected.slice(8)] }); setSelected(null); }}>Remove from this map</button></div>
             )}

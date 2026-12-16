@@ -145,6 +145,8 @@ export interface Segment {
   name: string;
   cidr: string | null;
   vlan_id: number | null;
+  /** Purdue model level ("0" to "5", or "3.5" for the industrial DMZ), set by an analyst. */
+  purdue_level?: PurdueLevel | null;
   parent_id: string | null;
   description: string;
   source_kind: SourceKind;
@@ -295,6 +297,16 @@ export const REL_TYPES = [
   "connected_to", "communicates_with", "routes_through", "resolves_to", "hosted_on", "member_of",
   "authenticates_to", "administers", "depends_on", "accesses_share", "rdp_connection",
   "smb_connection", "ssh_connection", "http_connection", "sends_email", "backs_up_to",
+];
+export type PurdueLevel = "0" | "1" | "2" | "3" | "3.5" | "4" | "5";
+export const PURDUE_LEVELS: { value: PurdueLevel; text: string }[] = [
+  { value: "5", text: "Level 5, enterprise network" },
+  { value: "4", text: "Level 4, business systems" },
+  { value: "3.5", text: "Level 3.5, industrial DMZ" },
+  { value: "3", text: "Level 3, site operations" },
+  { value: "2", text: "Level 2, area supervisory control" },
+  { value: "1", text: "Level 1, basic control" },
+  { value: "0", text: "Level 0, physical process" },
 ];
 export const SEGMENT_KINDS = ["subnet", "vlan", "segment", "dmz", "external"];
 

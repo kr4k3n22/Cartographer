@@ -7,6 +7,7 @@ import {
   getStraightPath,
   NodeResizer,
   useInternalNode,
+  useViewportStore,
   type Edge,
   type EdgeProps,
   type Node,
@@ -305,9 +306,13 @@ export type RelationEdgeData = { text: string };
 export type RelationFlowEdge = Edge<RelationEdgeData, "relation">;
 
 /** A relationship record, drawn straight between the two assets' borders. */
+const farOut = (s: { transform: [number, number, number] }) => s.transform[2] < 0.5;
+
 export function RelationEdge(props: EdgeProps<RelationFlowEdge>) {
   const { source, target, data, id, style, markerEnd, markerStart } = props;
   const f = useFloating(source, target);
+  // Labels are unreadable when zoomed far out and cost the most to draw on large maps.
+  const hideLabel = useViewportStore(farOut);
   if (!f) return null;
   const [path, labelX, labelY] = getStraightPath({ sourceX: f.sx, sourceY: f.sy, targetX: f.tx, targetY: f.ty });
   return (
@@ -318,7 +323,7 @@ export function RelationEdge(props: EdgeProps<RelationFlowEdge>) {
       {...(markerEnd ? { markerEnd } : {})}
       {...(markerStart ? { markerStart } : {})}
       interactionWidth={14}
-      label={data?.text ?? ""}
+      label={hideLabel ? "" : (data?.text ?? "")}
       labelX={labelX}
       labelY={labelY}
       labelShowBg

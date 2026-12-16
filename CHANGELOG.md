@@ -2,7 +2,23 @@
 
 ## Unreleased
 
+### Fixed
+- Editing a segment that had a CIDR failed with a server error (the audit record could not hold
+  the network value). Present since M1.
+
 ### Added
+- Map views, layouts and scale (ADR 0019, migration 0018_purdue_levels):
+  - Arrange a map automatically: hierarchical, force-directed, radial, by segment, or Purdue
+    levels. Each shows a preview first; Keep layout saves positions and can be undone.
+  - Filter the map by asset type, minimum criticality, tag and relationship type, or hide
+    assets with no shown relationship. Colour nodes by compromise assessment, criticality or
+    Purdue level, with a legend.
+  - Fold a segment into one node with a member count; its relationships merge into one line
+    per pair with a count. Maps with more than 800 assets open folded.
+  - Purdue level on segments (set on the Segments page). Segment panel: add all of a segment's
+    assets to the map in one step.
+  - Nodes drop detail when zoomed out, labels hide, and only visible elements are drawn.
+    Layouts run in a web worker.
 - Findings, hypotheses and indicators (ADR 0018, migration 0017_findings):
   - Findings with severity, confidence, ATT&CK techniques, impact and remediation, linked to
     affected assets, supporting or contradicting evidence, indicators, adversary paths and

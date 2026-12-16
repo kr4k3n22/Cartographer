@@ -212,11 +212,15 @@ class InvestigationOut(Model):
 # --- segments -------------------------------------------------------------------------------
 
 
+PurdueLevel = Literal["0", "1", "2", "3", "3.5", "4", "5"]
+
+
 class SegmentCreate(Model):
     kind: SegmentKind
     name: Name
     cidr: str | None = None
     vlan_id: int | None = Field(default=None, ge=1, le=4094)
+    purdue_level: PurdueLevel | None = None
     parent_id: uuid.UUID | None = None
     description: Text = ""
 
@@ -227,6 +231,7 @@ class SegmentUpdate(Model):
     name: Name | None = None
     cidr: str | None = None
     vlan_id: int | None = Field(default=None, ge=1, le=4094)
+    purdue_level: PurdueLevel | None = None
     parent_id: uuid.UUID | None = None
     description: Text | None = None
 
@@ -237,6 +242,7 @@ class SegmentOut(Model):
     name: str
     cidr: str | None
     vlan_id: int | None
+    purdue_level: str | None = None
     parent_id: uuid.UUID | None
     description: str
     source_kind: SourceKind

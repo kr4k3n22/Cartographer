@@ -253,6 +253,9 @@ class Segment(Base):
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     cidr: Mapped[str | None] = mapped_column(CIDR)
     vlan_id: Mapped[int | None] = mapped_column(Integer)
+    # Purdue reference model level, set by an analyst for OT networks: 0 to 5, or 3.5 for the
+    # industrial DMZ. Assets take the level of the segments they belong to.
+    purdue_level: Mapped[str | None] = mapped_column(String(4))
     parent_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("segments.id", ondelete="SET NULL")
     )
@@ -266,6 +269,10 @@ class Segment(Base):
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
     __table_args__ = (
         CheckConstraint("vlan_id IS NULL OR (vlan_id BETWEEN 1 AND 4094)", name="ck_segments_vlan"),
+        CheckConstraint(
+            "purdue_level IS NULL OR purdue_level IN ('0', '1', '2', '3', '3.5', '4', '5')",
+            name="ck_segments_purdue",
+        ),
         Index("ix_segments_ws", "workspace_id"),
     )
 

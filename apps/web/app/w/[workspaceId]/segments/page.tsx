@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { SourceBadge } from "@/components/DetailPanels";
-import { SEGMENT_KINDS, api, label, type Segment } from "@/lib/api";
+import { PURDUE_LEVELS, SEGMENT_KINDS, api, label, type Segment } from "@/lib/api";
 import { useWorkspace } from "@/lib/workspace";
 
 export default function SegmentsPage() {
@@ -39,6 +39,7 @@ export default function SegmentsPage() {
       name: f.get("name"),
       cidr: String(f.get("cidr")).trim() || null,
       vlan_id: vlan ? Number(vlan) : null,
+      purdue_level: f.get("purdue_level") || null,
       parent_id: f.get("parent_id") || null,
       description: f.get("description"),
     });
@@ -49,12 +50,12 @@ export default function SegmentsPage() {
     <main className="pad">
       <h1>Segments, subnets and VLANs</h1>
       <table className="data">
-        <thead><tr><th>Name</th><th>Kind</th><th>CIDR</th><th>VLAN</th><th>Parent</th><th>Source</th><th /></tr></thead>
+        <thead><tr><th>Name</th><th>Kind</th><th>CIDR</th><th>VLAN</th><th>Purdue</th><th>Parent</th><th>Source</th><th /></tr></thead>
         <tbody>
           {segments.data?.map((s) => (
             <tr key={s.id}>
               <td>{s.name}</td><td>{label(s.kind)}</td><td className="mono">{s.cidr ?? ""}</td>
-              <td>{s.vlan_id ?? ""}</td><td>{s.parent_id ? byId.get(s.parent_id)?.name : ""}</td>
+              <td>{s.vlan_id ?? ""}</td><td className="mono">{s.purdue_level ?? ""}</td><td>{s.parent_id ? byId.get(s.parent_id)?.name : ""}</td>
               <td><SourceBadge source={s.source_kind} /></td>
               <td>
                 {ws.canEdit && (
@@ -86,6 +87,12 @@ export default function SegmentsPage() {
               <label className="field grow">CIDR (network address)<input name="cidr" placeholder="10.10.20.0/24" defaultValue={editing?.cidr ?? ""} /></label>
               <label className="field" style={{ width: 100 }}>VLAN ID<input name="vlan_id" type="number" min={1} max={4094} defaultValue={editing?.vlan_id ?? ""} /></label>
             </div>
+            <label className="field">Purdue level (OT networks)
+              <select name="purdue_level" defaultValue={editing?.purdue_level ?? ""}>
+                <option value="">Not set</option>
+                {PURDUE_LEVELS.map((l) => <option key={l.value} value={l.value}>{l.text}</option>)}
+              </select>
+            </label>
             <label className="field">Parent
               <select name="parent_id" defaultValue={editing?.parent_id ?? ""}>
                 <option value="">None</option>
