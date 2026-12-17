@@ -1777,3 +1777,40 @@ class IdentityEdge(Base):
         Index("ix_identity_edge_ws_tgt", "workspace_id", "target_sid"),
         Index("ix_identity_edge_ev", "evidence_id"),
     )
+
+
+REPORT_TEMPLATES = ("executive", "technical")
+
+
+class Report(Base):
+    """A report an analyst composes from the workspace (ADR 0027). Only the analyst's own text
+    and the scope are stored; findings, indicators and the rest are read fresh when the report
+    is opened or exported, so the report never holds a stale copy."""
+
+    __tablename__ = "reports"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    template: Mapped[str] = mapped_column(String(16), nullable=False)
+    summary: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    recommendations: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    # Empty means every finding that is not disproven.
+    finding_ids: Mapped[list[uuid.UUID]] = mapped_column(
+        ARRAY(UUID(as_uuid=True)), server_default="{}", nullable=False
+    )
+    map_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("topology_maps.id", ondelete="SET NULL")
+    )
+    days: Mapped[int] = mapped_column(Integer, server_default=text("30"), nullable=False)
+    created_at: Mapped[datetime] = _created()
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    version: Mapped[int] = mapped_column(Integer, server_default=text("1"), nullable=False)
+    __table_args__ = (
+        CheckConstraint(_in("template", REPORT_TEMPLATES), name="ck_report_template"),
+        CheckConstraint("days BETWEEN 1 AND 92", name="ck_report_days"),
+        Index("ix_report_ws", "workspace_id", "created_at"),
+    )

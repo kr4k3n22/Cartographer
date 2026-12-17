@@ -7,6 +7,10 @@
   the network value). Present since M1.
 
 ### Added
+- Report builder (ADR 0027, migration 0022_reports): executive and technical reports over the
+  workspace's findings, read fresh each time so verification and review state always show.
+  Exports to Markdown (escaped), STIX 2.1 (validated in tests), PDF through the print dialog, and
+  the chosen map as an SVG or PNG figure with a legend. Every export is audited.
 - Identity view (ADR 0026, migration 0021_identity): accounts with the hosts they used (Sysmon,
   Kerberos, collector sessions) and the hosts they could reach (BloodHound rights, directly or
   through nested groups), kept apart in a figure and a table with the basis of every row.

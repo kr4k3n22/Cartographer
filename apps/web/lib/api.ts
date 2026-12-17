@@ -1895,3 +1895,80 @@ export function actionText(action: string): string {
   const rest = action.slice(action.indexOf(".") + 1);
   return ACTION_TEXT[rest] ?? words(rest).replaceAll(".", " ");
 }
+
+// --- reports ----------------------------------------------------------------------------------
+
+export type ReportTemplate = "executive" | "technical";
+
+export interface Report {
+  id: string;
+  title: string;
+  template: ReportTemplate;
+  summary: string;
+  recommendations: string;
+  finding_ids: string[];
+  map_id: string | null;
+  days: number;
+  created_at: string;
+  created_by_name: string;
+  updated_at: string | null;
+  version: number;
+}
+
+export interface ReportFinding {
+  id: string;
+  title: string;
+  severity: Severity;
+  verification: FindingVerification;
+  review_status: ReviewStatus;
+  confidence: string;
+  reviewed_by: string;
+  reviewed_at: string | null;
+  summary: string;
+  description: string;
+  impact: string;
+  remediation: string;
+  techniques: { id: string; name: string }[];
+  assets: { id: string; name: string; role: string }[];
+  indicators: { id: string; type: string; value: string; disposition: string }[];
+  evidence: { id: string; filename: string; sha256: string }[];
+  evidence_exception: string;
+  created_at: string;
+}
+
+/** Everything a report shows, read fresh from the workspace each time. */
+export interface ReportContent {
+  report: {
+    id: string;
+    title: string;
+    template: ReportTemplate;
+    summary: string;
+    recommendations: string;
+    days: number;
+    map_id: string | null;
+    version: number;
+    scope: string;
+  };
+  workspace: { id: string; name: string; organization: string; handling_marking: string };
+  generated_at: string;
+  window: { start: string; end: string };
+  counts: {
+    findings: number;
+    by_severity: Partial<Record<Severity, number>>;
+    by_verification: Partial<Record<FindingVerification, number>>;
+    approved: number;
+    assets: number;
+  };
+  findings: ReportFinding[];
+  techniques: { id: string; name: string }[];
+  assets: { id: string; name: string; asset_type: string; criticality: string; assessment_state: string }[];
+  indicators: { id: string; type: string; value: string; disposition: string; confidence: string; source: string; description: string }[];
+  hypotheses: { id: string; statement: string; status: string; needed_collection: string }[];
+  paths: {
+    id: string;
+    name: string;
+    status: string;
+    hops: { seq: number; source: string; target: string; technique: string; verification: string; occurred_at: string | null }[];
+  }[];
+  detections: { rule: string; title: string; matches: number }[];
+}

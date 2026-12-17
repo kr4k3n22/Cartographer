@@ -2601,3 +2601,48 @@ class IdentityView(Model):
     identities: list[IdentityOut]
     total: int
     directory: DirectoryCounts
+
+
+# --- reports (ADR 0027) -------------------------------------------------------------------------
+
+ReportTemplate = Literal["executive", "technical"]
+
+
+class ReportCreate(Model):
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+    template: ReportTemplate = "executive"
+    summary: str = Field(default="", max_length=20_000)
+    recommendations: str = Field(default="", max_length=20_000)
+    finding_ids: list[uuid.UUID] = Field(default_factory=list, max_length=500)
+    map_id: uuid.UUID | None = None
+    days: int = Field(default=30, ge=1, le=92)
+
+
+class ReportUpdate(Model):
+    version: int
+    title: (
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+        | None
+    ) = None
+    template: ReportTemplate | None = None
+    summary: str | None = Field(default=None, max_length=20_000)
+    recommendations: str | None = Field(default=None, max_length=20_000)
+    finding_ids: list[uuid.UUID] | None = Field(default=None, max_length=500)
+    map_id: uuid.UUID | None = None
+    clear_map: bool = False
+    days: int | None = Field(default=None, ge=1, le=92)
+
+
+class ReportOut(Model):
+    id: uuid.UUID
+    title: str
+    template: str
+    summary: str
+    recommendations: str
+    finding_ids: list[uuid.UUID]
+    map_id: uuid.UUID | None
+    days: int
+    created_at: datetime
+    created_by_name: str
+    updated_at: datetime | None
+    version: int

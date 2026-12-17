@@ -658,3 +658,65 @@
   .ov-gaps { margin: 4px 0 0; padding-left: 18px; color: var(--warn); }
   .ov-gaps li { color: var(--text); }
 }
+
+/* Reports */
+@layer components {
+  .rep-layout { display: grid; grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); gap: 24px; align-items: start; }
+  @media (max-width: 1000px) { .rep-layout { grid-template-columns: 1fr; } }
+  .rep-editor { position: sticky; top: 0; max-height: calc(100vh - 40px); overflow: auto; padding-right: 4px; }
+  .rep-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .rep-findings { border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 8px 8px; margin: 0; max-height: 280px; overflow: auto; }
+  .rep-findings legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
+  .rep-pick { display: grid; grid-template-columns: 16px 1fr; column-gap: 8px; padding: 5px 2px; border-bottom: 1px solid var(--line-soft); cursor: pointer; }
+  .rep-pick:last-child { border-bottom: 0; }
+  .rep-pick input { margin-top: 2px; }
+  .rep-pick-title { font-size: 12.5px; line-height: 1.35; }
+  .rep-pick-meta { grid-column: 2; display: flex; gap: 4px; margin-top: 3px; }
+  .rep-toolbar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  .rep-toolbar button, .rep-toolbar a.button-link { gap: 6px; }
+  .rep-doc {
+    max-width: 860px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg);
+    padding: 32px 40px 28px; line-height: 1.55;
+  }
+  .rep-doc h2 { font-size: 15px; margin: 26px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--border); }
+  .rep-doc h3 { font-size: 13.5px; margin: 0 0 6px; }
+  .rep-marking { margin: 0 0 10px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--danger); }
+  .rep-title { font-size: 22px; margin: 0 0 4px; }
+  .rep-sub { margin: 0 0 10px; color: var(--muted); font-size: 12.5px; }
+  .rep-note { margin: 0 0 16px; font-size: 12.5px; padding: 8px 10px; border-left: 3px solid var(--border); background: var(--raised); }
+  .rep-para { margin: 0 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .rep-glance { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; margin: 0; background: var(--border); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+  .rep-glance > div { background: var(--panel); padding: 8px 12px; }
+  .rep-glance > div.wide { grid-column: 1 / -1; }
+  .rep-glance dt { font-size: 11.5px; color: var(--muted); }
+  .rep-glance dd { margin: 0; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .rep-glance dd.small { font-size: 12.5px; font-weight: 500; }
+  .rep-figure { margin: 20px 0 0; }
+  .rep-figure svg { border: 1px solid var(--border); border-radius: var(--radius); }
+  .rep-figure figcaption { margin-top: 6px; }
+  .rep-finding { padding: 12px 0 12px 12px; border-left: 3px solid var(--ok); margin-bottom: 10px; break-inside: avoid; }
+  .rep-finding.lead { border-left: 3px dashed var(--warn); }
+  .rep-badges { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 0 0 8px; }
+  .rep-facts { display: grid; grid-template-columns: 90px 1fr; gap: 3px 12px; margin: 6px 0 0; font-size: 12.5px; }
+  .rep-facts dt { color: var(--muted); }
+  .rep-facts dd { margin: 0; overflow-wrap: anywhere; }
+  .rep-table { margin-top: 4px; }
+  .rep-break { overflow-wrap: anywhere; word-break: break-all; }
+  .rep-path ol, .rep-list { margin: 4px 0 12px; padding-left: 20px; }
+  .rep-foot { margin: 28px 0 0; padding-top: 8px; border-top: 1px solid var(--border); font-size: 11px; color: var(--muted); }
+}
+
+@media print {
+  .no-print, .shell > nav { display: none !important; }
+  .shell, .shell > .content, .shell > .content > .page { display: block; height: auto; overflow: visible; }
+  .rep-layout { display: block; padding: 0; }
+  .rep-doc {
+    --panel: #ffffff; --raised: #f2f4f7; --border: #cfd6df; --text: #17202b; --muted: #56606d;
+    --danger: #b42318; --warn: #8a5d00; --ok: #1a7f37; --accent: #2459c9; --line-soft: #e4e8ee;
+    max-width: none; border: 0; padding: 0; color: var(--text); background: #fff;
+  }
+  .rep-doc .badge { border: 1px solid #cfd6df; }
+  .rep-doc h2 { break-after: avoid; }
+  .rep-figure { break-inside: avoid; }
+  @page { margin: 16mm 14mm; }
+}
