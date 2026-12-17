@@ -7,6 +7,12 @@
   the network value). Present since M1.
 
 ### Added
+- Backup, restore and offline installation (ADR 0028). `scripts/backup.sh` writes the database and
+  every evidence file into one tar with a manifest of hashes and checks it before reporting
+  success; `scripts/restore.sh` verifies a backup, restores into a temporary database and swaps it
+  in, keeping the previous database. `scripts/offline-bundle.sh` and `scripts/offline-install.sh`
+  move the images, compose file and docs to a host with no internet access, checked by SHA-256.
+  The smoke test now runs a backup and restore round trip.
 - Report builder (ADR 0027, migration 0022_reports): executive and technical reports over the
   workspace's findings, read fresh each time so verification and review state always show.
   Exports to Markdown (escaped), STIX 2.1 (validated in tests), PDF through the print dialog, and

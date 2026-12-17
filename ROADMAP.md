@@ -19,4 +19,4 @@ this file tracks progress.
 | M5 Authorized active discovery | Opt-in scanner (locally built Nmap image), scope enforcement | Out-of-scope targets refused | Merged (ADR 0014) |
 | M6 Evidence-grounded AI | Local gateway, explanations, citation validation | Demo step 9; core works with AI off | Gateway and command-line explanations (ADR 0015), blast radius and cited selection explanations (ADR 0024) in review; connection purpose next |
 | M7 Investigations core | Findings, hypotheses, ATT&CK, timeline, reports | Demo steps 11 and 12 | Findings, hypotheses and indicators (ADR 0018), the investigation graph (ADR 0021) and the ATT&CK matrix (ADR 0022) the workspace overview (ADR 0023) and reports (ADR 0027) in review |
-| M8 Release hardening, 1.0 | Offline bundle, backup and restore, security tests, benchmarks | All 13 demo steps offline | Not started |
+| M8 Release hardening, 1.0 | Offline bundle, backup and restore, security tests, benchmarks | All 13 demo steps offline | Offline bundle and backup/restore (ADR 0028) in review; security tests and benchmarks next |

@@ -85,6 +85,38 @@ docker build -t cartographer-packets:dev apps/packets
 example `CARTOGRAPHER_VERSION=2026.12 docker compose build`. Use the same value in `.env` so
 Compose starts the images you built.
 
+### Offline installation (no internet on the target host)
+
+On a connected build machine, build the images as above and make a bundle:
+
+```sh
+CARTOGRAPHER_VERSION=2026.12 docker compose build
+CARTOGRAPHER_VERSION=2026.12 scripts/offline-bundle.sh dist      # add --with-ai for the AI images
+```
+
+This writes `dist/cartographer-2026.12-offline.tar` and a `.sha256` file next to it. The bundle
+holds every image the stack runs (saved with `docker save`), the compose file, docs and
+scripts, a `SHA256SUMS` file for its contents, and `BUNDLE.txt` listing the image ids. It does
+not hold the Nmap scanner image, which you build yourself ([section 8](#8-active-discovery-with-nmap);
+its source is in the bundle), or any AI models.
+
+Carry both files to the target host, then:
+
+```sh
+sha256sum -c cartographer-2026.12-offline.tar.sha256
+tar xf cartographer-2026.12-offline.tar
+cd cartographer-2026.12-offline
+scripts/offline-install.sh          # checks every file, loads the images, writes .env
+docker compose up -d
+```
+
+`offline-install.sh` writes `.env` with new random database and queue passwords if there is
+none, and sets `COMPOSE_FILE=docker-compose.yml:compose.offline.yml`. That override tells
+Compose to use the loaded images only and never to build or pull them. Continue with
+[section 3](#3-configure-env) to review the other settings. To upgrade, unpack the newer bundle
+in a new folder, copy `.env` and `reference/` across, take a backup, run `offline-install.sh`,
+and start the stack from the new folder.
+
 ## 3. Configure `.env`
 
 ```sh
@@ -549,53 +581,54 @@ A rollback only makes sense together with going back to the matching code (`git 
 
 ## 15. Backups and restore
 
-Two things hold your data:
+Two things hold your data: the database (`postgres-data` volume) and the evidence store
+(`evidence-data` volume, every uploaded file and live batch, stored by SHA-256). A backup takes
+both together into one file. The queue holds only pending jobs, and the reference folder is your
+own copy of downloaded files, so neither is in the backup.
 
-- **The database** (`postgres-data` volume): inventory, observations, audit trail, baselines,
-  hunts and everything else.
-- **Evidence** (`evidence-data` volume): every uploaded file and live batch, stored unchanged by
-  SHA-256.
-
-Back up both at the same time. The queue volume holds only pending jobs, and the reference
-folder is your own copy of downloaded files.
-
-**Back up** while the stack is running:
+**Back up** while the stack is running. The API keeps serving.
 
 ```sh
-mkdir -p backups
-docker compose exec -T cartographer-postgres \
-  pg_dump -U cartographer -d cartographer -Fc > backups/cartographer-$(date +%F).dump
-docker run --rm -v cartographer_evidence-data:/data:ro -v "$PWD/backups":/backup alpine:3 \
-  tar czf /backup/evidence-$(date +%F).tgz -C /data .
+scripts/backup.sh /srv/backups/cartographer
 ```
 
-The volume name is the Compose project name plus `_evidence-data`. Run `docker volume ls` if
-you changed the project name. Store backups somewhere other than this host, and treat them as
-sensitive, since they hold everything Cartographer knows.
+This writes `cartographer-<UTC time>.tar` and a `.sha256` file. Inside are the database dump
+(made by `pg_dump` in the database container), every evidence file, and `manifest.json` with the
+size and SHA-256 of each file, the schema revision and the Cartographer version. The script
+reads the finished file back and checks every hash before it reports success. If an evidence
+file is missing from the store or no longer matches its hash, the backup says so and lists it in
+the manifest rather than copying the damage. Store backups somewhere other than this host and
+treat them as sensitive: they hold everything Cartographer knows.
 
-**Restore** into a fresh install, or over the current one:
+To check a backup at any time without restoring it:
 
 ```sh
-docker compose stop                                   # skip on a fresh install
-docker compose create                                 # makes sure Compose owns the volumes
-docker compose up -d cartographer-postgres
-docker compose run --rm cartographer-migrate          # creates the app role and the schema
-docker compose exec -T cartographer-postgres \
-  pg_restore -U cartographer -d cartographer --clean --if-exists < backups/cartographer-2026-12-13.dump
-docker run --rm -v cartographer_evidence-data:/data -v "$PWD/backups":/backup alpine:3 \
-  sh -c 'tar xzf /backup/evidence-2026-12-13.tgz -C /data && chown -R 10001:10001 /data'
-docker compose up -d
+docker compose --profile ops run --rm --no-deps -T cartographer-ops \
+  python -m cartographer.cli backup-verify < /srv/backups/cartographer/cartographer-20261217T005141Z.tar
 ```
 
-Run `docker compose create` before the `docker run` line. If the evidence volume is created by
-`docker run` instead, Compose warns that it "was not created by Docker Compose" and `docker
-compose down -v` will not remove it later. On a fresh install the migrate step prints a setup
-token; ignore it, because the restored database already has its administrator. Sign in with the
-accounts from the backup.
+**Restore** into this install, or into a fresh one (after `docker compose up -d` has run once):
 
-These steps were tested by backing up a running install and restoring it into a second, empty
-Compose project: row counts, the migration version and row-level security policies matched, the
-original accounts could sign in, and every evidence file downloaded.
+```sh
+scripts/restore.sh /srv/backups/cartographer/cartographer-20261217T005141Z.tar --yes
+```
+
+The script:
+
+1. checks the `.sha256` file if it is next to the backup, then every file inside the backup;
+2. refuses a backup made by a newer Cartographer than the one installed (install that version
+   first); an older backup is fine, and its schema is upgraded at the end;
+3. adds the backup's evidence files to the store, each one checked against its hash before it
+   is moved into place (files already there are kept);
+4. restores the database under a temporary name, so a failed restore changes nothing;
+5. stops the app, swaps the databases, runs the migrations and starts the services that were
+   running before.
+
+The previous database is kept as `cartographer_before_restore_<time>`. When you are sure the
+restore is right, drop it with the command the script prints. Sign in with the accounts from the
+backup; on a fresh install, ignore the setup token, since the restored database already has its
+administrator. Evidence files that are in the store but not in the backup are left in place;
+they are unreferenced and take only disk space.
 
 ## 16. Troubleshooting
 
