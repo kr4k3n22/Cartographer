@@ -10,11 +10,12 @@ compose() { docker compose -p "$project" "$@"; }
 jar="$(mktemp)"
 # A throwaway reference folder holding the test MMDB (documentation address ranges only).
 refdir="$(mktemp -d)"
+backupdir="$(mktemp -d)"
 cp apps/api/tests/fixtures/reference_test.mmdb "$refdir/"
 chmod 755 "$refdir" && chmod 644 "$refdir/reference_test.mmdb"
 export CARTOGRAPHER_REFERENCE_PATH="$refdir"
 target="${project}-scan-target"
-trap 'docker rm -f "$target" >/dev/null 2>&1 || true; compose --profile discovery down -v >/dev/null 2>&1 || true; rm -f "$jar"; rm -rf "$refdir"' EXIT
+trap 'docker rm -f "$target" >/dev/null 2>&1 || true; compose --profile discovery down -v >/dev/null 2>&1 || true; rm -f "$jar"; rm -rf "$refdir" "$backupdir"' EXIT
 port="${CARTOGRAPHER_HTTP_PORT:-8080}"
 base="http://127.0.0.1:${port}"
 
@@ -377,7 +378,28 @@ api GET "/workspaces/$ws/evidence/$ev/content" | cmp -s - apps/api/tests/fixture
   || fail "stored evidence changed or was lost across restart"
 echo "ok: data, session and audit trail persist across restart"
 
+# Backup and restore (ADR 0028): back up, change something, restore, and check the change is gone
+# while everything from before the backup, evidence included, is back.
+COMPOSE_PROJECT_NAME="$project" scripts/backup.sh "$backupdir" >/dev/null || fail "backup"
+api POST "/workspaces/$ws/assets" '{"name":"after-backup","asset_type":"server"}' \
+  | grep -q '"after-backup"' || fail "create asset after backup"
+COMPOSE_PROJECT_NAME="$project" scripts/restore.sh "$backupdir"/cartographer-*.tar --yes >/dev/null \
+  || fail "restore"
+wait_healthy
+assets="$(api GET "/workspaces/$ws/assets")"
+printf '%s' "$assets" | grep -q '"smoke-host"' || fail "asset missing after restore"
+printf '%s' "$assets" | grep -q '"after-backup"' && fail "restore did not roll back a later change"
+api GET "/workspaces/$ws/evidence/$ev/content" | cmp -s - apps/api/tests/fixtures/nmap_small.xml \
+  || fail "evidence differs after restore"
+previous="$(compose exec -T cartographer-postgres psql -U cartographer -d postgres -qtAc \
+  "SELECT datname FROM pg_database WHERE datname LIKE 'cartographer_before_restore_%'")"
+[ -n "$previous" ] || fail "previous database was not kept"
+compose exec -T cartographer-postgres dropdb -U cartographer "$previous"
+echo "ok: backup and restore round trip"
+
+# The newest revision in the repository; revision ids start with a zero-padded number.
+head=$(sed -n 's/^revision: str = "\(.*\)"$/\1/p' apps/api/migrations/versions/*.py | sort | tail -n 1)
 [ "$(compose exec -T cartographer-postgres psql -U cartographer -d cartographer -qtAc \
-  "SELECT version_num FROM alembic_version")" = "0015_ai" ] || fail "migrations not applied"
+  "SELECT version_num FROM alembic_version")" = "$head" ] || fail "migrations not applied (expected $head)"
 echo "ok: migrations at head"
 echo "smoke test passed"

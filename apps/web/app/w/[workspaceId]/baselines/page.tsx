@@ -187,7 +187,7 @@ function Deviations({ base, wsId, baseline, canEdit }: { base: string; wsId: str
         </p>
       )}
       {d && (
-        <table className="grid">
+        <table className="data">
           <thead><tr><th>Attention</th><th>What differs</th><th>Asset</th><th>Times</th><th>First</th><th>Last</th><th>Why it is listed</th><th /></tr></thead>
           <tbody>
             {d.items.length === 0 && <tr><td colSpan={8} className="muted">Nothing in this window differs from the baseline.</td></tr>}
@@ -324,7 +324,7 @@ function Entries({ base, baseline }: { base: string; baseline: Baseline }) {
           <input value={subject} onChange={(e) => setSubject(e.target.value.trim())} maxLength={300} placeholder="10.0.0.1" />
         </label>
       </div>
-      <table className="grid small">
+      <table className="data small">
         <thead><tr><th>{FACET_TEXT[facet]?.[0] ?? "Subject"}</th><th>{FACET_TEXT[facet]?.[1] ?? "Value"}</th><th>{facet.endsWith("_group") ? "Hosts" : "Times"}</th><th>First</th><th>Last</th></tr></thead>
         <tbody>
           {entries.data?.items.map((e) => (
@@ -407,7 +407,7 @@ function Suppressions({ base, wsId, canEdit }: { base: string; wsId: string; can
         Analyst decisions that a difference is expected. They apply to every baseline in this workspace and each change
         is in the audit log.
       </p>
-      <table className="grid small">
+      <table className="data small">
         <thead><tr><th>Kind</th><th>Subject</th><th>Value</th><th>Reason</th><th>By</th><th>Expires</th><th /></tr></thead>
         <tbody>
           {rows.data?.length === 0 && <tr><td colSpan={7} className="muted">None.</td></tr>}
@@ -473,7 +473,7 @@ export default function BaselinesPage() {
         is new. Peer groups come from the asset types recorded in the inventory.
       </p>
       {error && <p className="error" role="alert">{error}</p>}
-      <table className="grid">
+      <table className="data">
         <thead><tr><th>Name</th><th>Training window</th><th>Status</th><th>Addresses</th><th>Created</th><th /></tr></thead>
         <tbody>
           {baselines.data?.length === 0 && <tr><td colSpan={6} className="muted">No baselines yet.</td></tr>}

@@ -383,7 +383,7 @@ function Traffic() {
       {error && <p className="error" role="alert">{error.message}</p>}
 
       {view === "hosts" && (
-        <table className="grid" style={{ marginTop: 8 }}>
+        <table className="data" style={{ marginTop: 8 }}>
           <thead>
             <tr><th>Address</th><th>Asset</th><th>Sessions started</th><th>Sessions answered</th><th>Sent</th><th>Received</th><th>Peers</th><th>First seen</th><th>Last seen</th></tr>
           </thead>
@@ -407,7 +407,7 @@ function Traffic() {
       )}
 
       {view === "communications" && (
-        <table className="grid" style={{ marginTop: 8 }}>
+        <table className="data" style={{ marginTop: 8 }}>
           <thead>
             <tr><th>From</th><th>To</th><th>Port</th><th>Service</th><th>Sessions</th><th>Answered</th><th>Sent</th><th>Returned</th><th>First</th><th>Last</th></tr>
           </thead>
@@ -443,7 +443,7 @@ function Traffic() {
               <input type="number" min={0} max={65535} value={port} onChange={(e) => { setPort(e.target.value); setOffset(0); }} style={{ width: 100 }} />
             </label>
           </div>
-          <table className="grid" style={{ marginTop: 8 }}>
+          <table className="data" style={{ marginTop: 8 }}>
             <thead>
               <tr><th>Started</th><th>Originator</th><th>Responder</th><th>Service</th><th>State</th><th>Sent</th><th>Returned</th><th>Duration</th></tr>
             </thead>
@@ -483,7 +483,7 @@ function Traffic() {
               <input value={search} maxLength={200} onChange={(e) => { setSearch(e.target.value); setOffset(0); }} placeholder="example.test" />
             </label>
           </div>
-          <table className="grid" style={{ marginTop: 8 }}>
+          <table className="data" style={{ marginTop: 8 }}>
             <thead><tr><th>Time</th><th>Protocol</th><th>Client</th><th>Server</th><th>What happened</th></tr></thead>
             <tbody>
               {events.data?.items.length === 0 && <tr><td colSpan={5} className="muted">No events match.</td></tr>}
@@ -525,7 +525,7 @@ function Traffic() {
               </span>
             )}
           </div>
-          <table className="grid" style={{ marginTop: 8 }}>
+          <table className="data" style={{ marginTop: 8 }}>
             <thead><tr><th>Time</th><th>Computer</th><th>Event</th><th>Process</th><th>User</th><th>What happened</th></tr></thead>
             <tbody>
               {endpoint.data?.items.length === 0 && (

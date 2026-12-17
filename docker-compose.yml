@@ -87,6 +87,23 @@ services:
     depends_on:
       cartographer-postgres: { condition: service_healthy }
 
+  # Operator commands for backup and restore (ADR 0028). Only scripts/backup.sh and
+  # scripts/restore.sh start it, with "--profile ops"; it reads and writes the tar on stdin/stdout.
+  cartographer-ops:
+    <<: *hardening
+    profiles: [ops]
+    image: cartographer-backend:${CARTOGRAPHER_VERSION:-dev}
+    build: { context: ./apps/api }
+    restart: "no"
+    command: ["python", "-m", "cartographer.cli", "--help"]
+    environment: *backend-env
+    tmpfs: [/tmp]
+    volumes:
+      - evidence-data:/var/lib/cartographer/evidence
+    networks: [backend]
+    depends_on:
+      cartographer-postgres: { condition: service_healthy }
+
   cartographer-api:
     <<: *hardening
     image: cartographer-backend:${CARTOGRAPHER_VERSION:-dev}

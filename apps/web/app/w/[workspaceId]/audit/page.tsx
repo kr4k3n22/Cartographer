@@ -27,7 +27,7 @@ export default function AuditPage() {
     <main className="pad">
       <h1>Audit log</h1>
       <p className="muted small">Append-only record of every change in this workspace.</p>
-      <table className="grid small">
+      <table className="data small">
         <thead><tr><th>Time</th><th>User</th><th>Action</th><th>Object</th><th>Fields changed</th><th>Outcome</th></tr></thead>
         <tbody>
           {events.data?.items.map((e) => (

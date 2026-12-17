@@ -48,7 +48,7 @@ function Workspaces() {
           </p>
         )}
         {!!list.data?.length && (
-          <table className="grid">
+          <table className="data">
             <thead>
               <tr><th>Name</th><th>Organization</th><th>Environment</th><th>Handling</th><th>Your role</th><th>Status</th></tr>
             </thead>

@@ -12,6 +12,7 @@ from typing import Any
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     CheckConstraint,
     DateTime,
     Enum,
@@ -253,6 +254,9 @@ class Segment(Base):
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     cidr: Mapped[str | None] = mapped_column(CIDR)
     vlan_id: Mapped[int | None] = mapped_column(Integer)
+    # Purdue reference model level, set by an analyst for OT networks: 0 to 5, or 3.5 for the
+    # industrial DMZ. Assets take the level of the segments they belong to.
+    purdue_level: Mapped[str | None] = mapped_column(String(4))
     parent_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("segments.id", ondelete="SET NULL")
     )
@@ -266,6 +270,10 @@ class Segment(Base):
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
     __table_args__ = (
         CheckConstraint("vlan_id IS NULL OR (vlan_id BETWEEN 1 AND 4094)", name="ck_segments_vlan"),
+        CheckConstraint(
+            "purdue_level IS NULL OR purdue_level IN ('0', '1', '2', '3', '3.5', '4', '5')",
+            name="ck_segments_purdue",
+        ),
         Index("ix_segments_ws", "workspace_id"),
     )
 
@@ -451,6 +459,7 @@ class EvidenceFormat(enum.StrEnum):
     ZEEK_LOG = "zeek_log"
     FLOW_CSV = "flow_csv"
     SYSMON = "sysmon"
+    BLOODHOUND = "bloodhound"
     UNKNOWN = "unknown"
 
 
@@ -1006,7 +1015,7 @@ class BaselineSuppression(Base):
     workspace_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
     )
-    facet: Mapped[str] = mapped_column(String(32), nullable=False)
+    facet: Mapped[str] = mapped_column(String(64), nullable=False)
     subject: Mapped[str] = mapped_column(String(300), server_default="", nullable=False)
     value: Mapped[str] = mapped_column(String(500), server_default="", nullable=False)
     reason: Mapped[str] = mapped_column(Text, nullable=False)
@@ -1108,6 +1117,32 @@ class IpReferenceNetwork(Base):
             postgresql_using="gist",
             postgresql_ops={"network": "inet_ops"},
         ),
+    )
+
+
+class AttackSet(Base):
+    """An ATT&CK STIX bundle the operator placed in the reference folder and loaded. Only IDs,
+    names, tactic membership, parents and platforms are kept, in ``matrix``. Instance-wide; one
+    set per domain is active."""
+
+    __tablename__ = "attack_sets"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    domain: Mapped[str] = mapped_column(String(16), nullable=False)
+    filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    size: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    version: Mapped[str] = mapped_column(String(20), server_default="", nullable=False)
+    modified: Mapped[str] = mapped_column(String(40), server_default="", nullable=False)
+    tactic_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    technique_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    matrix: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    active: Mapped[bool] = mapped_column(server_default=text("false"), nullable=False)
+    loaded_at: Mapped[datetime] = _created()
+    loaded_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    __table_args__ = (
+        CheckConstraint("domain IN ('enterprise', 'ics', 'mobile')", name="ck_attack_domain"),
+        Index("ux_attack_active_domain", "domain", unique=True, postgresql_where=text("active")),
     )
 
 
@@ -1345,4 +1380,437 @@ class AiRequest(Base):
         ),
         Index("ix_ai_request_ws", "workspace_id", "requested_at"),
         Index("ix_ai_request_subject", "workspace_id", "subject_id"),
+    )
+
+
+# --- map overlays: analyst drawings and adversary paths ------------------------------------
+
+
+class MapAnnotation(Base):
+    """A shape, label or note an analyst drew on one map. An analyst assertion, never an
+    observation; it is drawn in map coordinates and is not tied to any entity record."""
+
+    __tablename__ = "map_annotations"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    map_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("topology_maps.id", ondelete="CASCADE"), nullable=False
+    )
+    layer: Mapped[str] = mapped_column(String(64), nullable=False)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    # {"x", "y", "w", "h"} in map coordinates, plus "points" (relative to x, y) for arrows and
+    # freehand strokes. Validated by the API.
+    geometry: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    color: Mapped[str] = mapped_column(String(16), nullable=False)
+    body: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    created_at: Mapped[datetime] = _created()
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    version: Mapped[int] = mapped_column(Integer, server_default=text("1"), nullable=False)
+    __table_args__ = (
+        CheckConstraint(
+            "kind IN ('rect', 'ellipse', 'text', 'note', 'arrow', 'freehand')",
+            name="ck_annotation_kind",
+        ),
+        CheckConstraint("length(body) <= 2000", name="ck_annotation_body"),
+        Index("ix_annotation_map", "map_id", "created_at"),
+    )
+
+
+class PathStatus(enum.StrEnum):
+    HYPOTHESIS = "hypothesis"
+    SUPPORTED = "supported"
+    CONFIRMED = "confirmed"
+    DISPROVEN = "disproven"
+
+
+class AdversaryPath(Base):
+    """An analyst's account of how an adversary moved, hop by hop. An analyst assertion kept in
+    its own layer: a path is not proof of movement, and its status says how far it is backed."""
+
+    __tablename__ = "adversary_paths"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    status: Mapped[PathStatus] = mapped_column(
+        _enum(PathStatus, "path_status"), server_default="hypothesis", nullable=False
+    )
+    confidence: Mapped[Confidence] = mapped_column(
+        _enum(Confidence, "confidence"), server_default="unknown", nullable=False
+    )
+    color: Mapped[str] = mapped_column(String(16), server_default="danger", nullable=False)
+    created_at: Mapped[datetime] = _created()
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    version: Mapped[int] = mapped_column(Integer, server_default=text("1"), nullable=False)
+    __table_args__ = (Index("ix_path_ws", "workspace_id", "created_at"),)
+
+
+class AdversaryPathHop(Base):
+    """One step of an adversary path: from one asset to another, optionally with a time, an
+    ATT&CK technique and the evidence the analyst relied on."""
+
+    __tablename__ = "adversary_path_hops"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    path_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("adversary_paths.id", ondelete="CASCADE"), nullable=False
+    )
+    seq: Mapped[int] = mapped_column(Integer, nullable=False)
+    source_asset_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("assets.id", ondelete="CASCADE"), nullable=False
+    )
+    target_asset_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("assets.id", ondelete="CASCADE"), nullable=False
+    )
+    technique: Mapped[str] = mapped_column(String(16), server_default="", nullable=False)
+    occurred_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    verification: Mapped[Verification] = mapped_column(
+        _enum(Verification, "verification"), server_default="asserted", nullable=False
+    )
+    note: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    evidence_ids: Mapped[list[str]] = mapped_column(
+        JSONB, server_default=text("'[]'::jsonb"), nullable=False
+    )
+    created_at: Mapped[datetime] = _created()
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    version: Mapped[int] = mapped_column(Integer, server_default=text("1"), nullable=False)
+    __table_args__ = (
+        CheckConstraint(
+            "technique = '' OR technique ~ '^T[0-9]{4}(\\.[0-9]{3})?$'", name="ck_hop_technique"
+        ),
+        CheckConstraint("length(note) <= 5000", name="ck_hop_note"),
+        Index("ix_hop_path", "path_id", "seq"),
+        Index("ix_hop_source", "source_asset_id"),
+        Index("ix_hop_target", "target_asset_id"),
+    )
+
+
+# --- investigation core: findings, hypotheses, indicators (M7) -----------------------------
+
+FINDING_SEVERITIES = ("informational", "low", "medium", "high", "critical")
+FINDING_VERIFICATION = ("observed", "inferred", "suspected", "confirmed", "disproven", "unresolved")
+REVIEW_STATES = ("draft", "in_review", "approved", "changes_requested")
+HYPOTHESIS_STATES = ("open", "supported", "refuted", "inconclusive", "converted")
+INDICATOR_TYPES = (
+    "ipv4",
+    "ipv6",
+    "domain",
+    "url",
+    "email",
+    "md5",
+    "sha1",
+    "sha256",
+    "filename",
+    "file_path",
+    "registry_key",
+    "mutex",
+    "certificate_sha1",
+    "account",
+    "yara_rule",
+    "sigma_rule",
+)
+DISPOSITIONS = ("unknown", "benign", "suspicious", "malicious")
+LINK_SOURCES = ("finding", "hypothesis")
+LINK_TARGETS = (
+    "asset",
+    "evidence",
+    "indicator",
+    "path",
+    "hypothesis",
+    "finding",
+    "relationship",
+)
+LINK_ROLES = ("affected", "supporting", "contradicting", "related")
+
+
+def _in(col: str, values: tuple[str, ...]) -> str:
+    return f"{col} IN (" + ", ".join(f"'{v}'" for v in values) + ")"
+
+
+class Finding(Base):
+    """An analytical conclusion. Severity, confidence and verification are kept apart, and a
+    finding is confirmed only with linked evidence (or a written exception) after review."""
+
+    __tablename__ = "findings"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    summary: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    description: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    severity: Mapped[str] = mapped_column(String(16), server_default="medium", nullable=False)
+    confidence: Mapped[Confidence] = mapped_column(
+        _enum(Confidence, "confidence"), server_default="unknown", nullable=False
+    )
+    verification: Mapped[str] = mapped_column(
+        String(16), server_default="suspected", nullable=False
+    )
+    review_status: Mapped[str] = mapped_column(String(20), server_default="draft", nullable=False)
+    techniques: Mapped[list[str]] = mapped_column(
+        JSONB, server_default=text("'[]'::jsonb"), nullable=False
+    )
+    impact: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    remediation: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    evidence_exception: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    assigned_to: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    review_note: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    created_at: Mapped[datetime] = _created()
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    version: Mapped[int] = mapped_column(Integer, server_default=text("1"), nullable=False)
+    __table_args__ = (
+        CheckConstraint(_in("severity", FINDING_SEVERITIES), name="ck_finding_severity"),
+        CheckConstraint(_in("verification", FINDING_VERIFICATION), name="ck_finding_verification"),
+        CheckConstraint(_in("review_status", REVIEW_STATES), name="ck_finding_review"),
+        CheckConstraint(
+            "verification <> 'confirmed' OR review_status = 'approved'",
+            name="ck_finding_confirmed_reviewed",
+        ),
+        Index("ix_finding_ws", "workspace_id", "created_at"),
+    )
+
+
+class Hypothesis(Base):
+    """A statement under test, with what would support or refute it. Not a finding."""
+
+    __tablename__ = "hypotheses"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    statement: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), server_default="open", nullable=False)
+    confidence: Mapped[Confidence] = mapped_column(
+        _enum(Confidence, "confidence"), server_default="unknown", nullable=False
+    )
+    techniques: Mapped[list[str]] = mapped_column(
+        JSONB, server_default=text("'[]'::jsonb"), nullable=False
+    )
+    needed_collection: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    conclusion: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    converted_finding_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("findings.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = _created()
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    version: Mapped[int] = mapped_column(Integer, server_default=text("1"), nullable=False)
+    __table_args__ = (
+        CheckConstraint(_in("status", HYPOTHESIS_STATES), name="ck_hypothesis_status"),
+        CheckConstraint("length(statement) BETWEEN 1 AND 5000", name="ck_hypothesis_statement"),
+        Index("ix_hypothesis_ws", "workspace_id", "created_at"),
+    )
+
+
+class Indicator(Base):
+    """An indicator value with its disposition. A match against stored records is a lead, not
+    a confirmed compromise."""
+
+    __tablename__ = "indicators"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    type: Mapped[str] = mapped_column(String(20), nullable=False)
+    value: Mapped[str] = mapped_column(String(2000), nullable=False)
+    description: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    disposition: Mapped[str] = mapped_column(String(16), server_default="unknown", nullable=False)
+    confidence: Mapped[Confidence] = mapped_column(
+        _enum(Confidence, "confidence"), server_default="unknown", nullable=False
+    )
+    severity: Mapped[str] = mapped_column(String(16), server_default="medium", nullable=False)
+    source: Mapped[str] = mapped_column(String(300), server_default="", nullable=False)
+    tags: Mapped[list[str]] = mapped_column(
+        JSONB, server_default=text("'[]'::jsonb"), nullable=False
+    )
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = _created()
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    version: Mapped[int] = mapped_column(Integer, server_default=text("1"), nullable=False)
+    __table_args__ = (
+        CheckConstraint(_in("type", INDICATOR_TYPES), name="ck_indicator_type"),
+        CheckConstraint(_in("disposition", DISPOSITIONS), name="ck_indicator_disposition"),
+        CheckConstraint(_in("severity", FINDING_SEVERITIES), name="ck_indicator_severity"),
+        UniqueConstraint("workspace_id", "type", "value", name="uq_indicator_value"),
+        Index("ix_indicator_ws", "workspace_id", "type"),
+    )
+
+
+class InvestigationLink(Base):
+    """A typed link from a finding or hypothesis to something it is about or rests on."""
+
+    __tablename__ = "investigation_links"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    source_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    source_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    target_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    target_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    role: Mapped[str] = mapped_column(String(16), nullable=False)
+    note: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    created_at: Mapped[datetime] = _created()
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    __table_args__ = (
+        CheckConstraint(_in("source_type", LINK_SOURCES), name="ck_link_source"),
+        CheckConstraint(_in("target_type", LINK_TARGETS), name="ck_link_target"),
+        CheckConstraint(_in("role", LINK_ROLES), name="ck_link_role"),
+        UniqueConstraint(
+            "source_type", "source_id", "target_type", "target_id", "role", name="uq_link"
+        ),
+        Index("ix_link_source", "source_type", "source_id"),
+        Index("ix_link_target", "target_type", "target_id"),
+    )
+
+
+class SigmaRule(Base):
+    """A detection rule an analyst added in Sigma format (ADR 0025). The YAML is kept as written
+    and compiled again each time it runs; the columns beside it are read from the YAML when it
+    is saved, for listing and coverage."""
+
+    __tablename__ = "sigma_rules"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    source: Mapped[str] = mapped_column(Text, nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    rule_uid: Mapped[str] = mapped_column(String(64), server_default="", nullable=False)
+    description: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    author: Mapped[str] = mapped_column(String(300), server_default="", nullable=False)
+    sigma_status: Mapped[str] = mapped_column(String(32), server_default="", nullable=False)
+    sigma_level: Mapped[str] = mapped_column(String(16), nullable=False)
+    level: Mapped[str] = mapped_column(String(8), nullable=False)
+    category: Mapped[str] = mapped_column(String(32), nullable=False)
+    techniques: Mapped[list[str]] = mapped_column(
+        ARRAY(String(16)), server_default="{}", nullable=False
+    )
+    enabled: Mapped[bool] = mapped_column(Boolean, server_default=text("true"), nullable=False)
+    created_at: Mapped[datetime] = _created()
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    version: Mapped[int] = mapped_column(Integer, server_default=text("1"), nullable=False)
+    __table_args__ = (
+        CheckConstraint("level IN ('low', 'medium', 'high')", name="ck_sigma_level"),
+        UniqueConstraint("workspace_id", "sha256", name="uq_sigma_source"),
+        Index("ix_sigma_ws", "workspace_id", "enabled"),
+    )
+
+
+class IdentityObject(Base):
+    """A user, group, computer or domain read from directory collector output (BloodHound).
+    It records what the directory said at collection time, with the evidence it came from."""
+
+    __tablename__ = "identity_objects"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    evidence_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("evidence_items.id", ondelete="CASCADE"), nullable=False
+    )
+    job_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("import_jobs.id", ondelete="CASCADE"), nullable=False
+    )
+    sid: Mapped[str] = mapped_column(String(200), nullable=False)
+    object_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    name: Mapped[str] = mapped_column(String(300), nullable=False)
+    domain: Mapped[str] = mapped_column(String(253), server_default="", nullable=False)
+    sam: Mapped[str] = mapped_column(String(256), server_default="", nullable=False)
+    enabled: Mapped[bool | None] = mapped_column(Boolean)
+    admin_count: Mapped[bool | None] = mapped_column(Boolean)
+    __table_args__ = (
+        CheckConstraint(
+            "object_type IN ('user', 'group', 'computer', 'domain')", name="ck_identity_type"
+        ),
+        Index("ix_identity_ws_sid", "workspace_id", "sid"),
+        Index("ix_identity_ev", "evidence_id"),
+    )
+
+
+class IdentityEdge(Base):
+    """Potential access from directory collector output: group membership, local admin,
+    remote desktop, PowerShell remoting and DCOM rights, and collector-seen sessions."""
+
+    __tablename__ = "identity_edges"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    evidence_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("evidence_items.id", ondelete="CASCADE"), nullable=False
+    )
+    job_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("import_jobs.id", ondelete="CASCADE"), nullable=False
+    )
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    source_sid: Mapped[str] = mapped_column(String(200), nullable=False)
+    target_sid: Mapped[str] = mapped_column(String(200), nullable=False)
+    __table_args__ = (
+        CheckConstraint(
+            "kind IN ('MemberOf', 'AdminTo', 'CanRDP', 'CanPSRemote', 'ExecuteDCOM', 'HasSession')",
+            name="ck_identity_edge_kind",
+        ),
+        Index("ix_identity_edge_ws_src", "workspace_id", "source_sid"),
+        Index("ix_identity_edge_ws_tgt", "workspace_id", "target_sid"),
+        Index("ix_identity_edge_ev", "evidence_id"),
+    )
+
+
+REPORT_TEMPLATES = ("executive", "technical")
+
+
+class Report(Base):
+    """A report an analyst composes from the workspace (ADR 0027). Only the analyst's own text
+    and the scope are stored; findings, indicators and the rest are read fresh when the report
+    is opened or exported, so the report never holds a stale copy."""
+
+    __tablename__ = "reports"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    template: Mapped[str] = mapped_column(String(16), nullable=False)
+    summary: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    recommendations: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    # Empty means every finding that is not disproven.
+    finding_ids: Mapped[list[uuid.UUID]] = mapped_column(
+        ARRAY(UUID(as_uuid=True)), server_default="{}", nullable=False
+    )
+    map_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("topology_maps.id", ondelete="SET NULL")
+    )
+    days: Mapped[int] = mapped_column(Integer, server_default=text("30"), nullable=False)
+    created_at: Mapped[datetime] = _created()
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    version: Mapped[int] = mapped_column(Integer, server_default=text("1"), nullable=False)
+    __table_args__ = (
+        CheckConstraint(_in("template", REPORT_TEMPLATES), name="ck_report_template"),
+        CheckConstraint("days BETWEEN 1 AND 92", name="ck_report_days"),
+        Index("ix_report_ws", "workspace_id", "created_at"),
     )

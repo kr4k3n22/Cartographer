@@ -37,7 +37,7 @@ export function DeviceProfile({ workspaceId, assetId }: { workspaceId: string; a
         </p>
       )}
       {people.length > 0 && (
-        <table className="grid">
+        <table className="data">
           <thead><tr><th>Account</th><th>How it was seen</th><th>Records</th><th>Last seen</th></tr></thead>
           <tbody>
             {people.map((a) => (

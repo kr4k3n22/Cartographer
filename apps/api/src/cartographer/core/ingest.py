@@ -5,7 +5,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import insert, select
 from sqlalchemy.orm import Session
 
 from cartographer.core import audit, evidence, inventory
@@ -15,6 +15,8 @@ from cartographer.core.models import (
     EvidenceItem,
     HostObservation,
     IdentifierKind,
+    IdentityEdge,
+    IdentityObject,
     ImportJob,
     JobStatus,
     ServiceObservation,
@@ -23,6 +25,7 @@ from cartographer.core.models import (
 from cartographer.core.parsers import (
     ParseError,
     ParseResult,
+    bloodhound,
     flow_csv,
     inventory_csv,
     nmap_xml,
@@ -38,6 +41,8 @@ PARSERS: dict[EvidenceFormat, tuple[str, Callable[[Path], ParseResult] | None, S
     EvidenceFormat.ZEEK_LOG: (zeek_log.VERSION, None, SourceKind.OBSERVATION),
     EvidenceFormat.FLOW_CSV: (flow_csv.VERSION, None, SourceKind.OBSERVATION),
     EvidenceFormat.SYSMON: (sysmon.VERSION, None, SourceKind.OBSERVATION),
+    # Directory collector output is stored as identity objects and potential-access edges.
+    EvidenceFormat.BLOODHOUND: (bloodhound.VERSION, None, SourceKind.INVENTORY_IMPORT),
     EvidenceFormat.NMAP_XML: (nmap_xml.VERSION, nmap_xml.parse, SourceKind.OBSERVATION),
     EvidenceFormat.INVENTORY_CSV: (
         inventory_csv.VERSION,
@@ -113,6 +118,8 @@ def run_job(db: Session, job_id: uuid.UUID) -> ImportJob:
         elif job.parser == EvidenceFormat.SYSMON:
             path = evidence.path_for(item.sha256)
             result = zeek_capture.ingest(db, job, item, sysmon.records(path))
+        elif job.parser == EvidenceFormat.BLOODHOUND:
+            result = _bloodhound(db, job, item)
         elif job.parser == EvidenceFormat.FLOW_CSV:
             mapping = job.options.get("mapping")
             if not isinstance(mapping, dict):
@@ -184,6 +191,37 @@ def run_job(db: Session, job_id: uuid.UUID) -> ImportJob:
         stats["hosts_already_proposed"] = already
     stats["with_suggested_match"] = suggested
     return _finish(db, job, JobStatus.SUCCEEDED, stats=stats, warnings=warnings)
+
+
+def _bloodhound(db: Session, job: ImportJob, item: EvidenceItem) -> ParseResult:
+    parsed = bloodhound.parse(evidence.path_for(item.sha256))
+    ref = {"workspace_id": job.workspace_id, "evidence_id": item.id, "job_id": job.id}
+    objects = [
+        {
+            **ref,
+            "sid": o.sid,
+            "object_type": o.object_type,
+            "name": o.name,
+            "domain": o.domain,
+            "sam": o.sam,
+            "enabled": o.enabled,
+            "admin_count": o.admin_count,
+        }
+        for o in parsed.objects
+    ]
+    edges = [{**ref, "kind": k, "source_sid": s, "target_sid": t} for k, s, t in parsed.edges]
+    for start in range(0, len(objects), 5000):
+        db.execute(insert(IdentityObject), objects[start : start + 5000])
+    for start in range(0, len(edges), 5000):
+        db.execute(insert(IdentityEdge), edges[start : start + 5000])
+    counts: dict[str, int] = {}
+    for k, _s, _t in parsed.edges:
+        counts[k] = counts.get(k, 0) + 1
+    return ParseResult(
+        hosts=[],
+        stats={"bloodhound_type": parsed.file_type, "identities": len(objects), **counts},
+        warnings=parsed.warnings,
+    )
 
 
 def _finish(

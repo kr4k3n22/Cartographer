@@ -35,12 +35,13 @@ function messageFrom(body: unknown, status: number): string {
 
 export async function api<T>(
   path: string,
-  init: { method?: string; body?: unknown; query?: Record<string, string | number | undefined> } = {},
+  init: { method?: string; body?: unknown; query?: Record<string, string | number | undefined | readonly (string | number)[]> } = {},
 ): Promise<T> {
   const method = init.method ?? "GET";
   const params = new URLSearchParams();
   for (const [k, v] of Object.entries(init.query ?? {})) {
-    if (v !== undefined && v !== "") params.set(k, String(v));
+    if (Array.isArray(v)) for (const item of v) params.append(k, String(item));
+    else if (v !== undefined && v !== "") params.set(k, String(v));
   }
   const qs = params.size ? `?${params}` : "";
   const headers: Record<string, string> = {};
@@ -145,6 +146,8 @@ export interface Segment {
   name: string;
   cidr: string | null;
   vlan_id: number | null;
+  /** Purdue model level ("0" to "5", or "3.5" for the industrial DMZ), set by an analyst. */
+  purdue_level?: PurdueLevel | null;
   parent_id: string | null;
   description: string;
   source_kind: SourceKind;
@@ -296,6 +299,16 @@ export const REL_TYPES = [
   "authenticates_to", "administers", "depends_on", "accesses_share", "rdp_connection",
   "smb_connection", "ssh_connection", "http_connection", "sends_email", "backs_up_to",
 ];
+export type PurdueLevel = "0" | "1" | "2" | "3" | "3.5" | "4" | "5";
+export const PURDUE_LEVELS: { value: PurdueLevel; text: string }[] = [
+  { value: "5", text: "Level 5, enterprise network" },
+  { value: "4", text: "Level 4, business systems" },
+  { value: "3.5", text: "Level 3.5, industrial DMZ" },
+  { value: "3", text: "Level 3, site operations" },
+  { value: "2", text: "Level 2, area supervisory control" },
+  { value: "1", text: "Level 1, basic control" },
+  { value: "0", text: "Level 0, physical process" },
+];
 export const SEGMENT_KINDS = ["subnet", "vlan", "segment", "dmz", "external"];
 
 export function label(value: string): string {
@@ -311,6 +324,7 @@ export type EvidenceFormat =
   | "zeek_log"
   | "flow_csv"
   | "sysmon"
+  | "bloodhound"
   | "unknown";
 export type JobStatus = "queued" | "running" | "succeeded" | "failed";
 export type ReviewState = "pending" | "accepted" | "rejected";
@@ -400,6 +414,7 @@ export const FORMAT_LABEL: Record<EvidenceFormat, string> = {
   zeek_log: "Zeek log",
   flow_csv: "Flow CSV",
   sysmon: "Sysmon events",
+  bloodhound: "BloodHound collector file",
   unknown: "Not recognized",
 };
 
@@ -1176,6 +1191,9 @@ export interface DetectionRule {
   needs: string;
   description: string;
   data_present: boolean;
+  /** "builtin" for the fixed rules, "sigma" for rules analysts added. */
+  source: "builtin" | "sigma" | string;
+  enabled: boolean;
 }
 
 /** Records that match a rule. The match is read from the records; intent is not claimed. */
@@ -1183,6 +1201,7 @@ export interface DetectionHit {
   rule: string;
   title: string;
   techniques: string[];
+  rule_source: "builtin" | "sigma" | string;
   ts: string;
   last_ts: string | null;
   subject: string;
@@ -1214,6 +1233,8 @@ export interface DetectionPage {
   suppressed: number;
   by_rule: Record<string, number>;
   truncated_rules: string[];
+  /** Sigma rules that could not run, with the reason. */
+  failed_rules: Record<string, string>;
 }
 
 export interface ProcessTree {
@@ -1605,4 +1626,349 @@ export function aiHost(baseUrl: string): string {
 
 export function aiPending(r: Pick<AiRequest, "status">): boolean {
   return r.status === "queued" || r.status === "running";
+}
+
+export interface SearchHit {
+  kind: "asset" | "segment";
+  id: string;
+  label: string;
+  detail: string;
+}
+
+// --- map overlays ----------------------------------------------------------------------------
+
+export type AnnotationKind = "rect" | "ellipse" | "text" | "note" | "arrow" | "freehand";
+export type OverlayColor = "accent" | "danger" | "warn" | "ok" | "muted" | "text";
+export const OVERLAY_COLORS: OverlayColor[] = ["accent", "danger", "warn", "ok", "muted", "text"];
+
+export interface AnnotationGeometry {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  points?: [number, number][] | null;
+}
+
+/** A shape, label or note an analyst drew on a map: an analyst assertion. */
+export interface Annotation {
+  id: string;
+  map_id: string;
+  layer: string;
+  kind: AnnotationKind;
+  geometry: AnnotationGeometry;
+  color: OverlayColor;
+  body: string;
+  created_at: string;
+  created_by: string;
+  created_by_name: string;
+  updated_at: string | null;
+  version: number;
+  can_edit: boolean;
+}
+
+export type PathStatus = "hypothesis" | "supported" | "confirmed" | "disproven";
+export const PATH_STATUSES: PathStatus[] = ["hypothesis", "supported", "confirmed", "disproven"];
+export const HOP_VERIFICATION = ["asserted", "suspected", "observed", "confirmed", "disproven"] as const;
+
+export interface PathHop {
+  id: string;
+  seq: number;
+  source_asset_id: string;
+  target_asset_id: string;
+  source_name: string;
+  target_name: string;
+  technique: string;
+  occurred_at: string | null;
+  verification: (typeof HOP_VERIFICATION)[number];
+  note: string;
+  evidence_ids: string[];
+  created_by_name: string;
+  version: number;
+}
+
+/** An analyst's account of adversary movement. Not proof: the status says how far it is backed. */
+export interface AdversaryPath {
+  id: string;
+  name: string;
+  description: string;
+  status: PathStatus;
+  confidence: string;
+  color: OverlayColor;
+  created_at: string;
+  created_by: string;
+  created_by_name: string;
+  updated_at: string | null;
+  version: number;
+  hops: PathHop[];
+}
+
+export interface ActivityEdge {
+  source_asset_id: string;
+  target_asset_id: string;
+  connections: number;
+  bytes: number;
+  first_seen: string;
+  last_seen: string;
+  services: string[];
+}
+
+/** Observed connection records for the assets on a map; only what was collected. */
+export interface MapActivity {
+  range_start: string | null;
+  range_end: string | null;
+  window_start: string | null;
+  window_end: string | null;
+  buckets: { start: string; end: string; connections: number }[];
+  edges: ActivityEdge[];
+  nodes: { asset_id: string; connections: number; peers_off_map: number }[];
+  ambiguous_addresses: string[];
+  records_read: number;
+}
+
+// --- findings, hypotheses, indicators -------------------------------------------------------
+
+export type Severity = "informational" | "low" | "medium" | "high" | "critical";
+export const SEVERITIES: Severity[] = ["critical", "high", "medium", "low", "informational"];
+export type FindingVerification = "observed" | "inferred" | "suspected" | "confirmed" | "disproven" | "unresolved";
+export const FINDING_VERIFICATIONS: FindingVerification[] = [
+  "suspected", "inferred", "observed", "confirmed", "disproven", "unresolved",
+];
+export type ReviewStatus = "draft" | "in_review" | "approved" | "changes_requested";
+export type HypothesisStatus = "open" | "supported" | "refuted" | "inconclusive" | "converted";
+export type ConfidenceLevel = "unknown" | "low" | "moderate" | "high";
+export const CONFIDENCE_LEVELS: ConfidenceLevel[] = ["unknown", "low", "moderate", "high"];
+export type IndicatorType =
+  | "ipv4" | "ipv6" | "domain" | "url" | "email" | "md5" | "sha1" | "sha256" | "filename"
+  | "file_path" | "registry_key" | "mutex" | "certificate_sha1" | "account" | "yara_rule" | "sigma_rule";
+export const INDICATOR_TYPES: IndicatorType[] = [
+  "ipv4", "ipv6", "domain", "url", "email", "md5", "sha1", "sha256", "filename", "file_path",
+  "registry_key", "mutex", "certificate_sha1", "account", "yara_rule", "sigma_rule",
+];
+export type Disposition = "unknown" | "benign" | "suspicious" | "malicious";
+export const DISPOSITIONS: Disposition[] = ["unknown", "benign", "suspicious", "malicious"];
+export type LinkSource = "finding" | "hypothesis";
+export type LinkTarget = "asset" | "evidence" | "indicator" | "path" | "hypothesis" | "finding" | "relationship";
+export type LinkRole = "affected" | "supporting" | "contradicting" | "related";
+export const LINK_ROLES: LinkRole[] = ["affected", "supporting", "contradicting", "related"];
+
+export interface InvestigationLinkOut {
+  id: string;
+  target_type: LinkTarget;
+  target_id: string;
+  role: LinkRole;
+  note: string;
+  label: string;
+  detail: string;
+  exists: boolean;
+  created_by_name: string;
+  created_at: string;
+}
+
+export interface Finding {
+  id: string;
+  title: string;
+  summary: string;
+  description: string;
+  severity: Severity;
+  confidence: ConfidenceLevel;
+  verification: FindingVerification;
+  review_status: ReviewStatus;
+  techniques: string[];
+  impact: string;
+  remediation: string;
+  evidence_exception: string;
+  assigned_to: string | null;
+  assigned_to_name: string;
+  reviewed_by_name: string;
+  reviewed_at: string | null;
+  review_note: string;
+  created_at: string;
+  created_by: string;
+  created_by_name: string;
+  updated_at: string | null;
+  version: number;
+  counts: Record<string, number>;
+  links: InvestigationLinkOut[];
+}
+
+export interface Hypothesis {
+  id: string;
+  statement: string;
+  status: HypothesisStatus;
+  confidence: ConfidenceLevel;
+  techniques: string[];
+  needed_collection: string;
+  conclusion: string;
+  converted_finding_id: string | null;
+  created_at: string;
+  created_by_name: string;
+  updated_at: string | null;
+  version: number;
+  counts: Record<string, number>;
+  links: InvestigationLinkOut[];
+}
+
+export interface Indicator {
+  id: string;
+  type: IndicatorType;
+  value: string;
+  description: string;
+  disposition: Disposition;
+  confidence: ConfidenceLevel;
+  severity: Severity;
+  source: string;
+  tags: string[];
+  expires_at: string | null;
+  expired: boolean;
+  matchable: boolean;
+  created_at: string;
+  created_by_name: string;
+  version: number;
+}
+
+export interface IndicatorImportResult {
+  dry_run: boolean;
+  created: number;
+  existing: number;
+  errors: number;
+  rows: { line: number; type: string; value: string; status: "new" | "exists" | "error"; message: string }[];
+}
+
+export interface IndicatorMatches {
+  indicator_id: string;
+  total: number;
+  items: { record_type: string; record_id: string; evidence_id: string; ts: string; field: string; summary: string }[];
+}
+
+export interface ReferencedBy {
+  source_type: LinkSource;
+  source_id: string;
+  role: LinkRole;
+  label: string;
+  detail: string;
+}
+
+/** Sum of a record's link counts for one target type, across roles. */
+export function linkCount(counts: Record<string, number>, target: LinkTarget, role?: LinkRole): number {
+  let n = 0;
+  for (const [key, value] of Object.entries(counts)) {
+    const [r, t] = [key.slice(0, key.indexOf("_")), key.slice(key.indexOf("_") + 1)];
+    if (t === target && (!role || r === role)) n += value;
+  }
+  return n;
+}
+
+/** Sum of a record's link counts for one role, across target types. */
+export function roleCount(counts: Record<string, number>, role: LinkRole): number {
+  let n = 0;
+  for (const [key, value] of Object.entries(counts)) if (key.startsWith(`${role}_`)) n += value;
+  return n;
+}
+
+/** What a finding still needs before it can be marked confirmed, in plain words. */
+export function confirmBlockers(f: Pick<Finding, "review_status" | "evidence_exception" | "counts">): string[] {
+  const out: string[] = [];
+  if (f.review_status !== "approved") out.push("approval by a reviewer other than the author");
+  if (!linkCount(f.counts, "evidence", "supporting") && !f.evidence_exception.trim()) {
+    out.push("supporting evidence, or a recorded reason there is none");
+  }
+  return out;
+}
+
+export const words = (s: string): string => s.replaceAll("_", " ");
+
+const ACTION_TEXT: Record<string, string> = {
+  "link.created": "Link added",
+  "link.deleted": "Link removed",
+  "review.submit": "Submitted for review",
+  "review.approve": "Approved",
+  "review.request_changes": "Changes requested",
+  created: "Created",
+  updated: "Edited",
+  converted: "Turned into a finding",
+  imported: "Imported",
+};
+
+/** Audit action names in words: "finding.review.approve" reads "Approved". */
+export function actionText(action: string): string {
+  if (ACTION_TEXT[action]) return ACTION_TEXT[action];
+  const rest = action.slice(action.indexOf(".") + 1);
+  return ACTION_TEXT[rest] ?? words(rest).replaceAll(".", " ");
+}
+
+// --- reports ----------------------------------------------------------------------------------
+
+export type ReportTemplate = "executive" | "technical";
+
+export interface Report {
+  id: string;
+  title: string;
+  template: ReportTemplate;
+  summary: string;
+  recommendations: string;
+  finding_ids: string[];
+  map_id: string | null;
+  days: number;
+  created_at: string;
+  created_by_name: string;
+  updated_at: string | null;
+  version: number;
+}
+
+export interface ReportFinding {
+  id: string;
+  title: string;
+  severity: Severity;
+  verification: FindingVerification;
+  review_status: ReviewStatus;
+  confidence: string;
+  reviewed_by: string;
+  reviewed_at: string | null;
+  summary: string;
+  description: string;
+  impact: string;
+  remediation: string;
+  techniques: { id: string; name: string }[];
+  assets: { id: string; name: string; role: string }[];
+  indicators: { id: string; type: string; value: string; disposition: string }[];
+  evidence: { id: string; filename: string; sha256: string }[];
+  evidence_exception: string;
+  created_at: string;
+}
+
+/** Everything a report shows, read fresh from the workspace each time. */
+export interface ReportContent {
+  report: {
+    id: string;
+    title: string;
+    template: ReportTemplate;
+    summary: string;
+    recommendations: string;
+    days: number;
+    map_id: string | null;
+    version: number;
+    scope: string;
+  };
+  workspace: { id: string; name: string; organization: string; handling_marking: string };
+  generated_at: string;
+  window: { start: string; end: string };
+  counts: {
+    findings: number;
+    by_severity: Partial<Record<Severity, number>>;
+    by_verification: Partial<Record<FindingVerification, number>>;
+    approved: number;
+    assets: number;
+  };
+  findings: ReportFinding[];
+  techniques: { id: string; name: string }[];
+  assets: { id: string; name: string; asset_type: string; criticality: string; assessment_state: string }[];
+  indicators: { id: string; type: string; value: string; disposition: string; confidence: string; source: string; description: string }[];
+  hypotheses: { id: string; statement: string; status: string; needed_collection: string }[];
+  paths: {
+    id: string;
+    name: string;
+    status: string;
+    hops: { seq: number; source: string; target: string; technique: string; verification: string; occurred_at: string | null }[];
+  }[];
+  detections: { rule: string; title: string; matches: number }[];
 }

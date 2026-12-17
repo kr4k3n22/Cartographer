@@ -65,8 +65,9 @@ host's LAN. Only the web container is reachable from the host.
 
 Every long-running service uses `restart: unless-stopped`. Data lives in the named volumes
 (`postgres-data`, `queue-data`, `evidence-data`; `packets-scratch` holds only temporary files) and survives `docker compose down` and host
-reboots. `docker compose down -v` deletes it. Back up `postgres-data` and `evidence-data` together:
-evidence records point at files by hash.
+reboots. `docker compose down -v` deletes it. Back up `postgres-data` and `evidence-data` together
+with `scripts/backup.sh`, and restore with `scripts/restore.sh` (install guide section 15,
+ADR 0028): evidence records point at files by hash.
 
 ## Evidence uploads
 
@@ -186,5 +187,6 @@ API keys and the request log are covered in [ai-setup.md](ai-setup.md) and ADR 0
 
 ## Not yet covered
 
-Offline installation from saved images, backup and restore, TLS termination and the optional
-TShark profile arrive in later milestones.
+TLS termination inside the stack and the optional TShark profile. Offline installation from a
+bundle of saved images, and backup and restore, are in the install guide (section 2 and
+section 15).

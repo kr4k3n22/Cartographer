@@ -1,6 +1,7 @@
 """Audit trail helpers. Every mutation goes through record()."""
 
 import enum
+import ipaddress
 import uuid
 from datetime import date, datetime
 from typing import Any
@@ -21,6 +22,17 @@ def _plain(value: Any) -> Any:
         return value.isoformat()
     if isinstance(value, enum.Enum):
         return value.value
+    # CIDR and INET columns load as ipaddress objects, which JSON cannot hold.
+    if isinstance(
+        value,
+        ipaddress.IPv4Network
+        | ipaddress.IPv6Network
+        | ipaddress.IPv4Address
+        | ipaddress.IPv6Address
+        | ipaddress.IPv4Interface
+        | ipaddress.IPv6Interface,
+    ):
+        return str(value)
     if isinstance(value, list):
         return [_plain(v) for v in value]
     if isinstance(value, dict):
@@ -28,12 +40,13 @@ def _plain(value: Any) -> Any:
     return value
 
 
-def snapshot(obj: Base) -> dict[str, Any]:
+def snapshot(obj: Base, exclude: frozenset[str] | set[str] = frozenset()) -> dict[str, Any]:
+    """Column values for an audit record. ``exclude`` leaves out bulky columns."""
     mapper = inspect(obj.__class__)
     return {
         col.key: _plain(getattr(obj, col.key))
         for col in mapper.column_attrs
-        if col.key not in _REDACTED_COLUMNS
+        if col.key not in _REDACTED_COLUMNS and col.key not in exclude
     }
 
 

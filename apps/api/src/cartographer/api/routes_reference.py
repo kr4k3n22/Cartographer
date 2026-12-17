@@ -33,7 +33,12 @@ def overview(actor: SystemAdmin, db: Db) -> IpReferenceOverview:
             name=f.name,
             size=f.size,
             file_format=f.file_format,
-            format_label=ip_reference.FORMATS.get(f.file_format or "", "not a supported format"),
+            format_label=ip_reference.FORMATS.get(
+                f.file_format or "",
+                "ATT&CK bundle, see ATT&CK data"
+                if f.name.lower().endswith(".json")
+                else "not a supported format",
+            ),
         )
         for f in ip_reference.list_files()
     ]

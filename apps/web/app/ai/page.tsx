@@ -104,7 +104,7 @@ function Provider() {
             <p className="error" style={{ margin: 0 }}>{relay.error || "The AI relay cannot be reached."}</p>
           )}
           {o?.operator_enabled && relay?.reachable && (
-            <table className="grid">
+            <table className="data">
               <tbody>
                 <tr>
                   <th scope="row">Allowed provider URLs</th>

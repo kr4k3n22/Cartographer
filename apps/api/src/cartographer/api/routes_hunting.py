@@ -92,13 +92,15 @@ def compute(
             **hunting.rare_and_slow(rows, names),
         }
     if view == "coverage":
-        hits, _info = detections.run(db, ws, start, end, None)
+        hits, info = detections.run(db, ws, start, end, None)
         counts = Counter(h.rule for h in hits if h.suppressed_by is None)
         have_conversations = (
             db.scalar(select(Conversation.id).where(Conversation.workspace_id == ws).limit(1))
             is not None
         )
-        rows_ = hunting.coverage(rule_data_present(db, ws), dict(counts), have_conversations)
+        rows_ = hunting.coverage(
+            rule_data_present(db, ws), dict(counts), have_conversations, info["rules"]
+        )
         return {"start": start, "end": end, "techniques": rows_, "attribution": ATTRIBUTION}
     raise ValueError(view)
 

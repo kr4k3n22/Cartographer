@@ -67,7 +67,7 @@ export default function WorkspaceAiPage() {
 
       <section className="stack" aria-label="AI request log">
         <h2 style={{ marginBottom: 0 }}>Request log</h2>
-        <table className="grid">
+        <table className="data">
           <thead><tr><th>Asked</th><th>By</th><th>Feature</th><th>Model</th><th>Status</th><th>Tokens in / out</th><th /></tr></thead>
           <tbody>
             {log.data?.length === 0 && <tr><td colSpan={7} className="muted">No AI requests in this workspace.</td></tr>}

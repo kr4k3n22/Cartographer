@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { AssetPanel, SourceBadge } from "@/components/DetailPanels";
 import { api, label, type AssetSummary, type CsvResult, type Page, type Segment } from "@/lib/api";
@@ -15,7 +16,15 @@ export default function AssetsPage() {
   const [q, setQ] = useState("");
   const [offset, setOffset] = useState(0);
   const [sort, setSort] = useState("name");
-  const [selected, setSelected] = useState<string | null>(null);
+  const params = useSearchParams();
+  const [selected, setSelected] = useState<string | null>(params.get("asset"));
+  // The command palette links here with ?asset=<id>; follow it when it changes.
+  const urlAsset = params.get("asset");
+  const [lastUrlAsset, setLastUrlAsset] = useState(urlAsset);
+  if (urlAsset !== lastUrlAsset) {
+    setLastUrlAsset(urlAsset);
+    if (urlAsset) setSelected(urlAsset);
+  }
   const [csv, setCsv] = useState("");
   const [preview, setPreview] = useState<CsvResult | null>(null);
   const [error, setError] = useState("");
@@ -54,7 +63,7 @@ export default function AssetsPage() {
           <a href={`/api/v1${base}/assets.csv`}>Export CSV</a>
         </div>
         <p className="muted small">{assets.data ? `${assets.data.total} assets` : "Loading…"}</p>
-        <table className="grid">
+        <table className="data">
           <thead>
             <tr>
               <th><button onClick={() => sortBy("name")} style={{ border: 0, background: "none", padding: 0, fontWeight: 600 }}>Name</button></th>
@@ -116,7 +125,7 @@ export default function AssetsPage() {
                   {preview.dry_run ? "Preview: nothing written yet. " : `Imported ${preview.created} assets. `}
                   {preview.errors} rows rejected, {preview.warnings} with warnings.
                 </p>
-                <table className="grid small">
+                <table className="data small">
                   <thead><tr><th>Row</th><th>Name</th><th>Result</th><th>Messages</th></tr></thead>
                   <tbody>
                     {preview.rows.map((r) => (

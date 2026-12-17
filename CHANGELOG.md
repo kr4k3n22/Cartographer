@@ -2,7 +2,110 @@
 
 ## Unreleased
 
+### Fixed
+- Editing a segment that had a CIDR failed with a server error (the audit record could not hold
+  the network value). Present since M1.
+
 ### Added
+- Backup, restore and offline installation (ADR 0028). `scripts/backup.sh` writes the database and
+  every evidence file into one tar with a manifest of hashes and checks it before reporting
+  success; `scripts/restore.sh` verifies a backup, restores into a temporary database and swaps it
+  in, keeping the previous database. `scripts/offline-bundle.sh` and `scripts/offline-install.sh`
+  move the images, compose file and docs to a host with no internet access, checked by SHA-256.
+  The smoke test now runs a backup and restore round trip.
+- Report builder (ADR 0027, migration 0022_reports): executive and technical reports over the
+  workspace's findings, read fresh each time so verification and review state always show.
+  Exports to Markdown (escaped), STIX 2.1 (validated in tests), PDF through the print dialog, and
+  the chosen map as an SVG or PNG figure with a legend. Every export is audited.
+- Identity view (ADR 0026, migration 0021_identity): accounts with the hosts they used (Sysmon,
+  Kerberos, collector sessions) and the hosts they could reach (BloodHound rights, directly or
+  through nested groups), kept apart in a figure and a table with the basis of every row.
+  BloodHound collector JSON files (SharpHound 4 to 6) are a new evidence format. Sysmon and
+  Kerberos names for the same account are joined and the join is marked as inferred.
+- Sigma rules (ADR 0025, migration 0020_sigma): analysts paste or load Sigma rules for Windows
+  Sysmon data, check and test them over recent records, and save them. Saved rules run next to
+  the built-in detections and count toward ATT&CK coverage, with suppressions and audit like the
+  built-in rules. Unsupported parts of Sigma are refused with a reason rather than ignored.
+- Blast radius and AI explanations on the map (ADR 0024): from an asset or segment, the assets
+  reachable within 1 to 3 hops through observed admin connections, recorded relationships and
+  accounts seen on several hosts, each step labelled observed, asserted or inferred and drawn on
+  the map as potential reach. "Explain with AI" on assets, relationships, segments and adversary
+  paths sends numbered facts, and the answer links each citation to its fact and flags citations
+  to facts that were never sent.
+- Workspace overview (ADR 0023): assets, compromise assessments, new communicating pairs, open
+  findings, detection matches, imports and collection per day, each count printed with what it
+  is taken from. Collection gaps are listed by rule, with a table view of the daily counts.
+- ATT&CK matrix (ADR 0022, migration 0019_attack): techniques laid out by tactic with
+  sub-techniques folded under their parent, coloured by coverage (rule with data, hunting view
+  with data, data missing) or by activity (rule matches plus findings, hypotheses, hunts and
+  adversary path hops citing the technique). Side panel with the rules, views and citations
+  behind each cell. Export as an ATT&CK Navigator layer. A system administrator can load MITRE's
+  enterprise and ICS STIX bundles from the reference folder; without one the matrix uses the
+  built-in list of techniques the rules refer to.
+- Investigation graph (ADR 0021): a separate, read-only graph page. Start from an asset,
+  address, account, process, host name or domain, expand nodes into what the records connect
+  them to (addresses, peers, accounts seen, processes and parents, DNS, Kerberos, indicators,
+  findings), select several to see common neighbours, and find the shortest path between two
+  nodes. Edges show whether they were observed, asserted or inferred, with counts, last seen and
+  evidence. Expanded nodes are kept in the URL. Opened from the asset panel, indicator details
+  and finding pages.
+- Views in the URL (ADR 0020): the map keeps its selection, layers, time window, colouring,
+  filters, folded segments and position in the address, with a button to copy the link.
+  Findings, hypotheses and indicators keep their filters and selection the same way.
+- Map views, layouts and scale (ADR 0019, migration 0018_purdue_levels):
+  - Arrange a map automatically: hierarchical, force-directed, radial, by segment, or Purdue
+    levels. Each shows a preview first; Keep layout saves positions and can be undone.
+  - Filter the map by asset type, minimum criticality, tag and relationship type, or hide
+    assets with no shown relationship. Colour nodes by compromise assessment, criticality or
+    Purdue level, with a legend.
+  - Fold a segment into one node with a member count; its relationships merge into one line
+    per pair with a count. Maps with more than 800 assets open folded.
+  - Purdue level on segments (set on the Segments page). Segment panel: add all of a segment's
+    assets to the map in one step.
+  - Nodes drop detail when zoomed out, labels hide, and only visible elements are drawn.
+    Layouts run in a web worker.
+- Findings, hypotheses and indicators (ADR 0018, migration 0017_findings):
+  - Findings with severity, confidence, ATT&CK techniques, impact and remediation, linked to
+    affected assets, supporting or contradicting evidence, indicators, adversary paths and
+    other records. Verification and review are separate. Confirmed needs approval by a lead
+    analyst or admin other than the author, plus supporting evidence or a written reason there
+    is none. Confirmed findings are locked until moved off confirmed.
+  - Hypotheses with links for and against, the collection still needed, and an outcome. A lead
+    analyst can turn one into a draft finding marked inferred.
+  - Indicators (IPs, domains, URLs, hashes, file names and paths, registry keys, accounts and
+    more), normalized from defanged input, with disposition and source. CSV import with a dry
+    run, CSV export with formula cells neutralized, and a search of stored connection, protocol
+    and endpoint records for where each value appears.
+  - The asset panel lists the findings and hypotheses that cite the asset. New "Investigate"
+    section in the navigation.
+- Map overlays (ADR 0017, migration 0016_map_overlays):
+  - Drawing layer: rectangles, ellipses, arrows, freehand strokes, text and sticky notes drawn
+    on the map with a floating toolbar (keys V, R, O, A, P, T, N). Drawings sit on named
+    layers that can be hidden, use theme color tokens, and are analyst assertions with author,
+    version and audit. Double-click to edit text.
+  - Adversary paths: create a path, press H (or Add hops) and click assets in order. Each hop
+    takes an ATT&CK technique, a time, a verification value, a note and linked evidence. Paths
+    carry a status (hypothesis, supported, confirmed, disproven) and confidence, are drawn as
+    numbered hops, and follow asset merges and their undo.
+  - Observed traffic layer and time scrubber: connection records between the assets on a map,
+    as moving dotted lines scaled by connection count, with per-asset counts. The scrubber
+    shows a histogram over all records; drag a window or press play to step through time.
+  - Map interface: collapsible left panel sections, a details panel that opens on selection,
+    inline map creation instead of a browser prompt, and edges drawn border to border.
+- Interface refresh, first part (ADR 0016):
+  - New workspace shell: a side navigation with icons that collapses to an icon rail (kept in
+    this browser), a workspace switcher, and an account menu that holds Preferences (theme, mode,
+    time zone), the administration pages and sign out. The old top bar links moved there.
+  - Command palette (Ctrl K or Cmd K): jump to any page or workspace, switch light and dark
+    mode, and search assets, IP addresses, hostnames and segments in the current workspace. It
+    uses the existing workspace-scoped search API; nothing new is exposed.
+  - Bundled Geist Sans and Geist Mono fonts (SIL OFL 1.1), served by the web app. Still no
+    external fonts or stylesheets.
+  - Tailwind CSS v4 (compiled at build time), Radix menus and dialogs, cmdk and Lucide icons.
+    The ten themes are unchanged and are exposed to Tailwind as color tokens.
+  - Denser tables, underline tabs, quieter buttons and badges. Map nodes show an icon for the
+    asset type, and connection handles only appear on hover.
+  - The Assets page opens the asset named in `?asset=`, which the palette uses.
 - AI gateway (ADR 0015, migration 0015_ai), off by default:
   - New AI relay container (Compose profile `ai`, standard-library Python). It is the only route
     to a language model:
