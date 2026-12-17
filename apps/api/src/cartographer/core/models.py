@@ -459,6 +459,7 @@ class EvidenceFormat(enum.StrEnum):
     ZEEK_LOG = "zeek_log"
     FLOW_CSV = "flow_csv"
     SYSMON = "sysmon"
+    BLOODHOUND = "bloodhound"
     UNKNOWN = "unknown"
 
 
@@ -1715,4 +1716,64 @@ class SigmaRule(Base):
         CheckConstraint("level IN ('low', 'medium', 'high')", name="ck_sigma_level"),
         UniqueConstraint("workspace_id", "sha256", name="uq_sigma_source"),
         Index("ix_sigma_ws", "workspace_id", "enabled"),
+    )
+
+
+class IdentityObject(Base):
+    """A user, group, computer or domain read from directory collector output (BloodHound).
+    It records what the directory said at collection time, with the evidence it came from."""
+
+    __tablename__ = "identity_objects"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    evidence_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("evidence_items.id", ondelete="CASCADE"), nullable=False
+    )
+    job_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("import_jobs.id", ondelete="CASCADE"), nullable=False
+    )
+    sid: Mapped[str] = mapped_column(String(200), nullable=False)
+    object_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    name: Mapped[str] = mapped_column(String(300), nullable=False)
+    domain: Mapped[str] = mapped_column(String(253), server_default="", nullable=False)
+    sam: Mapped[str] = mapped_column(String(256), server_default="", nullable=False)
+    enabled: Mapped[bool | None] = mapped_column(Boolean)
+    admin_count: Mapped[bool | None] = mapped_column(Boolean)
+    __table_args__ = (
+        CheckConstraint(
+            "object_type IN ('user', 'group', 'computer', 'domain')", name="ck_identity_type"
+        ),
+        Index("ix_identity_ws_sid", "workspace_id", "sid"),
+        Index("ix_identity_ev", "evidence_id"),
+    )
+
+
+class IdentityEdge(Base):
+    """Potential access from directory collector output: group membership, local admin,
+    remote desktop, PowerShell remoting and DCOM rights, and collector-seen sessions."""
+
+    __tablename__ = "identity_edges"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    evidence_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("evidence_items.id", ondelete="CASCADE"), nullable=False
+    )
+    job_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("import_jobs.id", ondelete="CASCADE"), nullable=False
+    )
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    source_sid: Mapped[str] = mapped_column(String(200), nullable=False)
+    target_sid: Mapped[str] = mapped_column(String(200), nullable=False)
+    __table_args__ = (
+        CheckConstraint(
+            "kind IN ('MemberOf', 'AdminTo', 'CanRDP', 'CanPSRemote', 'ExecuteDCOM', 'HasSession')",
+            name="ck_identity_edge_kind",
+        ),
+        Index("ix_identity_edge_ws_src", "workspace_id", "source_sid"),
+        Index("ix_identity_edge_ws_tgt", "workspace_id", "target_sid"),
+        Index("ix_identity_edge_ev", "evidence_id"),
     )

@@ -50,6 +50,12 @@ public SigmaHQ repository are under the Detection Rule License 1.1, which asks t
 source be kept when a rule is used; Cartographer stores each rule's text as written, including
 its author and references, and shows them with the rule.
 
+## BloodHound collector files
+
+Cartographer reads the JSON files that BloodHound collectors (SharpHound) write, with its own
+parser. No BloodHound code is linked or shipped, and Cartographer does not collect directory
+data itself.
+
 ## Nmap (optional scanner, built by the operator)
 
 The optional `cartographer-scanner` image installs Nmap from the Ubuntu package when the operator

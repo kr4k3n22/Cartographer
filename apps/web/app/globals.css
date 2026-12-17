@@ -203,6 +203,20 @@
   .blast-edge { padding-left: 10px; border-left: 1px solid var(--border); margin-top: 2px; }
   .cited .cite { font-family: var(--font-mono, ui-monospace, monospace); font-size: 11px; padding: 0 3px; margin: 0 1px; border-radius: 3px; background: var(--accent-soft); color: var(--accent); text-decoration: none; vertical-align: 1px; }
   .cited .cite.unknown { background: var(--danger-soft); color: var(--danger); }
+  tr.ev-row:target td { background: var(--accent-soft); }
+  .id-layout { display: grid; grid-template-columns: minmax(240px, 300px) 1fr; gap: 20px; align-items: start; }
+  @media (max-width: 900px) { .id-layout { grid-template-columns: 1fr; } }
+  .id-list { display: flex; flex-direction: column; gap: 2px; max-height: 70vh; overflow: auto; }
+  .id-list li.selected .sig-item { background: var(--accent-soft); }
+  .id-figure { margin: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
+  .id-figure svg { display: block; max-width: 640px; }
+  .id-line { fill: none; stroke-width: 1.5; }
+  .id-line.observed { stroke: var(--accent); }
+  .id-line.potential { stroke: var(--warn); stroke-dasharray: 5 4; }
+  .id-node { fill: var(--bg); stroke: var(--border); }
+  .id-node.account { stroke: var(--text); }
+  .id-node.unresolved { stroke-dasharray: 3 3; }
+  .id-text { font-size: 12px; fill: var(--text); font-family: var(--font-mono, ui-monospace, monospace); }
   .sig-layout { display: grid; grid-template-columns: minmax(260px, 320px) 1fr; gap: 20px; align-items: start; }
   @media (max-width: 900px) { .sig-layout { grid-template-columns: 1fr; } }
   .sig-list { display: flex; flex-direction: column; gap: 2px; }

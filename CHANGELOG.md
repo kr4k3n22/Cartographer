@@ -7,6 +7,11 @@
   the network value). Present since M1.
 
 ### Added
+- Identity view (ADR 0026, migration 0021_identity): accounts with the hosts they used (Sysmon,
+  Kerberos, collector sessions) and the hosts they could reach (BloodHound rights, directly or
+  through nested groups), kept apart in a figure and a table with the basis of every row.
+  BloodHound collector JSON files (SharpHound 4 to 6) are a new evidence format. Sysmon and
+  Kerberos names for the same account are joined and the join is marked as inferred.
 - Sigma rules (ADR 0025, migration 0020_sigma): analysts paste or load Sigma rules for Windows
   Sysmon data, check and test them over recent records, and save them. Saved rules run next to
   the built-in detections and count toward ATT&CK coverage, with suppressions and audit like the

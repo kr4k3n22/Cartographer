@@ -324,6 +324,7 @@ export type EvidenceFormat =
   | "zeek_log"
   | "flow_csv"
   | "sysmon"
+  | "bloodhound"
   | "unknown";
 export type JobStatus = "queued" | "running" | "succeeded" | "failed";
 export type ReviewState = "pending" | "accepted" | "rejected";
@@ -413,6 +414,7 @@ export const FORMAT_LABEL: Record<EvidenceFormat, string> = {
   zeek_log: "Zeek log",
   flow_csv: "Flow CSV",
   sysmon: "Sysmon events",
+  bloodhound: "BloodHound collector file",
   unknown: "Not recognized",
 };
 

@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from cartographer.core.models import EvidenceFormat
-from cartographer.core.parsers import flow_csv, sysmon, zeek_log
+from cartographer.core.parsers import bloodhound, flow_csv, sysmon, zeek_log
 from cartographer.core.settings import get_settings
 
 SNIFF_BYTES = 8192
@@ -170,6 +170,8 @@ def detect_format(head: bytes, filename: str) -> EvidenceFormat:
         return EvidenceFormat.ZEEK_LOG
     if sysmon.sniff(head):
         return EvidenceFormat.SYSMON
+    if bloodhound.sniff(head):
+        return EvidenceFormat.BLOODHOUND
     text = head.lstrip(b"\xef\xbb\xbf").lstrip()
     if text.startswith(b"<?xml") or text.startswith(b"<"):
         if b"<nmaprun" in head:

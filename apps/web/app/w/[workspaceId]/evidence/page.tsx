@@ -226,7 +226,7 @@ export default function EvidencePage() {
           )}
           {list.data?.map((e) => (
             <Fragment key={e.id}>
-              <tr>
+              <tr id={`ev-${e.id}`} className="ev-row">
                 <td>
                   <button className="link" onClick={() => setOpen(open === e.id ? null : e.id)} aria-expanded={open === e.id}>
                     {e.filename}

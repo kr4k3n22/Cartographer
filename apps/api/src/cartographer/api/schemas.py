@@ -2541,3 +2541,63 @@ class SigmaRuleOut(Model):
     updated_at: datetime | None
     updated_by_name: str
     version: int
+
+
+# --- identity view (ADR 0026) -------------------------------------------------------------------
+
+
+class IdentityName(Model):
+    name: str
+    sources: list[str]
+
+
+class IdentityAccess(Model):
+    kind: str
+    basis: Literal["observed", "potential"]
+    source: str
+    detail: str
+    count: int
+    first_seen: datetime | None
+    last_seen: datetime | None
+    via: str
+    evidence_ids: list[uuid.UUID]
+
+
+class IdentityHost(Model):
+    host: str
+    is_address: bool
+    asset_id: uuid.UUID | None
+    asset_name: str
+    observed: bool
+    potential: bool
+    access: list[IdentityAccess]
+
+
+class IdentityOut(Model):
+    key: str
+    user: str
+    domain: str
+    names: list[IdentityName]
+    join: Literal["inferred", "same_name"]
+    notes: list[str]
+    sid: str
+    enabled: bool | None
+    admin_count: bool | None
+    groups: list[str]
+    hosts: list[IdentityHost]
+
+
+class DirectoryCounts(Model):
+    objects: int
+    users: int
+    computers: int
+    groups: int
+    edges: int
+
+
+class IdentityView(Model):
+    start: datetime
+    end: datetime
+    identities: list[IdentityOut]
+    total: int
+    directory: DirectoryCounts
