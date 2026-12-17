@@ -163,7 +163,31 @@ def explain_command_input(event: EndpointEvent) -> str:
     return "Explain this process start.\n" + json.dumps(data, ensure_ascii=True, indent=1)
 
 
-FEATURES = {"explain_command": EXPLAIN_COMMAND_SYSTEM}
+EXPLAIN_SELECTION_SYSTEM = (
+    "You help defensive security analysts understand part of a network map. The user message "
+    "holds one JSON object with a list of numbered facts (F1, F2, ...) taken from the analyst's "
+    "workspace: assets, recorded relationships, observed connections, detection matches, "
+    "findings and, when asked, a computed blast radius. Explain how the selected assets relate, "
+    "what the observed traffic and matches suggest, and, if a blast radius is given, which "
+    "reachable assets matter most and why. Use only the facts given. After every claim, cite the "
+    "facts it rests on in square brackets, such as [F2] or [F2, F5]. If the facts do not answer "
+    "something, say so and name the record that would. A blast radius is potential reach from "
+    "records, not observed attacker movement; never describe it as movement that happened. "
+    "Keep it under 300 words. " + UNTRUSTED_RULES
+)
+
+FEATURES = {
+    "explain_command": EXPLAIN_COMMAND_SYSTEM,
+    "explain_selection": EXPLAIN_SELECTION_SYSTEM,
+}
+MAX_FACTS = 120
+
+
+def explain_selection_input(facts: list[str]) -> str:
+    numbered = [{"id": f"F{i + 1}", "text": _clip(f)} for i, f in enumerate(facts[:MAX_FACTS])]
+    return "Explain this selection.\n" + json.dumps(
+        {"facts": numbered}, ensure_ascii=True, indent=1
+    )
 
 
 def new_request(

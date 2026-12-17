@@ -7,6 +7,12 @@
   the network value). Present since M1.
 
 ### Added
+- Blast radius and AI explanations on the map (ADR 0024): from an asset or segment, the assets
+  reachable within 1 to 3 hops through observed admin connections, recorded relationships and
+  accounts seen on several hosts, each step labelled observed, asserted or inferred and drawn on
+  the map as potential reach. "Explain with AI" on assets, relationships, segments and adversary
+  paths sends numbered facts, and the answer links each citation to its fact and flags citations
+  to facts that were never sent.
 - Workspace overview (ADR 0023): assets, compromise assessments, new communicating pairs, open
   findings, detection matches, imports and collection per day, each count printed with what it
   is taken from. Collection gaps are listed by rule, with a table view of the daily counts.

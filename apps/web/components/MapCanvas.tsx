@@ -48,7 +48,7 @@ import {
   type Segment,
 } from "@/lib/api";
 
-type Tone = "danger" | "warn" | "ok" | "accent" | "muted" | null;
+type Tone = "danger" | "warn" | "ok" | "accent" | "muted" | "faint" | null;
 type AssetNodeData = { asset: AssetSummary; activity: number | null; picked: boolean; tone: Tone };
 type SegmentNodeData = {
   segment: Segment;

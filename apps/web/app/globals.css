@@ -198,6 +198,13 @@
     background: var(--panel); color: var(--muted); font-weight: 500;
   }
   .badge.assert { border-style: dashed; }
+  label.field.inline { flex-direction: row; align-items: center; gap: 6px; }
+  .blast-hop { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; font-size: 12px; font-weight: 600; }
+  .blast-edge { padding-left: 10px; border-left: 1px solid var(--border); margin-top: 2px; }
+  .cited .cite { font-family: var(--font-mono, ui-monospace, monospace); font-size: 11px; padding: 0 3px; margin: 0 1px; border-radius: 3px; background: var(--accent-soft); color: var(--accent); text-decoration: none; vertical-align: 1px; }
+  .cited .cite.unknown { background: var(--danger-soft); color: var(--danger); }
+  ol.facts { margin: 6px 0 0; display: flex; flex-direction: column; gap: 3px; }
+  ol.facts li:target { background: var(--accent-soft); border-radius: 3px; }
   .badge.critical, .badge.confirmed_compromise, .badge.level-high { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 35%, transparent); background: var(--danger-soft); }
   .badge.high, .badge.suspected_compromise, .badge.level-medium { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 35%, transparent); background: var(--warn-soft); }
   .badge.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 35%, transparent); background: var(--ok-soft); }
@@ -468,6 +475,7 @@
   .asset-node.tone-ok { box-shadow: inset 3px 0 0 var(--ok), var(--shadow); }
   .asset-node.tone-accent { box-shadow: inset 3px 0 0 var(--accent), var(--shadow); }
   .asset-node.tone-muted { opacity: 0.72; }
+  .asset-node.tone-faint { opacity: 0.32; }
   .asset-node.compact { min-width: 0; padding: 4px 8px 4px 4px; grid-template-columns: 22px auto; font-size: 13px; }
   .asset-node.compact .glyph { width: 22px; height: 22px; }
   .asset-node.dot-node { min-width: 0; width: 28px; height: 28px; padding: 0; border-radius: 50%; display: block; background: var(--muted); border-color: transparent; }
@@ -495,6 +503,8 @@
   .view-panel summary { cursor: pointer; color: var(--muted); }
   .map-hint.preview-bar { background: var(--panel); color: var(--text); border: 1px solid var(--border); box-shadow: var(--shadow-pop); padding: 6px 6px 6px 12px; }
   .map-hint.preview-bar button { height: 26px; }
+  .map-hint.blast-bar { white-space: normal; width: max-content; max-width: min(720px, calc(100% - 32px)); }
+  .map-hint.blast-bar button { flex: none; }
 }
 
 /* Investigation graph */

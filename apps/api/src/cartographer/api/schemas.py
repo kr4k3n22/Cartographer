@@ -2402,3 +2402,54 @@ class Overview(Model):
     detections: OverviewDetections
     imports: OverviewImports
     collection: OverviewCollection
+
+
+# Blast radius: assets reachable from a starting set according to records. An inference; every
+# edge carries its basis and the records it rests on.
+BlastKind = Literal["admin", "relationship", "account"]
+
+
+class BlastAsset(Model):
+    id: uuid.UUID
+    name: str
+    asset_type: str
+    criticality: str
+    assessment_state: str
+    hop: int
+
+
+class BlastEdge(Model):
+    source: uuid.UUID
+    target: uuid.UUID
+    hop: int
+    kind: BlastKind
+    basis: GraphBasis
+    detail: str
+    technique: str
+    count: int
+    first_seen: datetime | None
+    last_seen: datetime | None
+    evidence_ids: list[uuid.UUID]
+    relationship_id: uuid.UUID | None = None
+
+
+class BlastRadius(Model):
+    seeds: list[uuid.UUID]
+    depth: int
+    start: datetime
+    end: datetime
+    assets: list[BlastAsset]
+    edges: list[BlastEdge]
+    notes: list[str]
+
+
+class AiExplainSelection(Model):
+    asset_ids: list[uuid.UUID] = Field(default_factory=list, max_length=40)
+    relationship_ids: list[uuid.UUID] = Field(default_factory=list, max_length=40)
+    include_blast: bool = False
+    depth: int = Field(default=2, ge=1, le=3)
+    days: int = Field(default=7, ge=1, le=92)
+    # A set of assets can come from a segment or an adversary path; naming it keeps earlier
+    # answers listed with that segment or path.
+    segment_id: uuid.UUID | None = None
+    path_id: uuid.UUID | None = None

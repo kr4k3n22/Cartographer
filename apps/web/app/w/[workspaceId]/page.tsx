@@ -7,6 +7,8 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { readMapUrl, writeMapUrl } from "@/lib/mapUrl";
 import { AssetPanel, RelationshipPanel } from "@/components/DetailPanels";
+import { ExplainSelection, SegmentInsight } from "@/components/BlastRadius";
+import { hopTone, hops, type BlastRadius } from "@/lib/blast";
 import { MapCanvas, type MapView, type NodeMove, type Overlays } from "@/components/MapCanvas";
 import { ViewPanel } from "@/components/map/ViewPanel";
 import {
@@ -55,6 +57,7 @@ export default function MapPage() {
   const [initial] = useState(() => readMapUrl(new URLSearchParams(searchParams.toString())));
   const [chosenMapId, setMapId] = useState<string | null>(initial.map);
   const [selected, setSelected] = useState<string | null>(initial.selected);
+  const [blast, setBlast] = useState<{ owner: string; radius: BlastRadius } | null>(null);
   const [filter, setFilter] = useState("");
   const [error, setError] = useState("");
   const undoStack = useRef<NodeMove[][]>([]);
@@ -362,11 +365,20 @@ export default function MapPage() {
     [detail.data],
   );
 
+  const blastSeedText = blast
+    ? blast.radius.assets.filter((a) => a.hop === 0).map((a) => a.name).slice(0, 3).join(", ") +
+      (blast.radius.seeds.length > 3 ? ` and ${blast.radius.seeds.length - 3} more` : "")
+    : "";
+  const blastOffMap = blast ? blast.radius.assets.filter((a) => !onMap.has(a.id)).length : 0;
+
   const view: MapView = useMemo(() => {
     const rels = detail.data?.relationships ?? [];
     const filtered = filterActive(mapFilter) ? applyFilter(mapAssets, rels, mapFilter) : null;
     const segs = new Map((segments.data ?? []).map((s) => [s.id, s]));
-    const tones = new Map(mapAssets.map((a) => [a.id, tone(a, colorBy, segs)]));
+    // While a blast radius is shown it takes over the colours: seeds, hop 1, further hops, and
+    // everything it does not reach drawn faint.
+    const reach = blast ? hops(blast.radius) : null;
+    const tones = new Map(mapAssets.map((a) => [a.id, reach ? hopTone(reach.get(a.id)) : tone(a, colorBy, segs)]));
     const live = new Set([...folded].filter((id) => mapSegmentIds.includes(id)));
     // Folding works on what the filter leaves, so hidden assets do not come back as counts.
     const shownAssets = filtered ? mapAssets.filter((a) => filtered.assets.has(a.id)) : mapAssets;
@@ -378,7 +390,7 @@ export default function MapPage() {
       folded: cluster(shownAssets, shownRels, mapSegmentIds, live),
       preview: preview?.result ?? null,
     };
-  }, [detail.data, mapAssets, mapSegmentIds, mapFilter, colorBy, segments.data, folded, preview]);
+  }, [detail.data, mapAssets, mapSegmentIds, mapFilter, colorBy, segments.data, folded, preview, blast]);
 
   const [arranging, setArranging] = useState<LayoutKind | null>(null);
   // Large maps open with their segments folded, so the first view is readable and quick.
@@ -525,7 +537,7 @@ export default function MapPage() {
     <div className={`workbench map-workbench ${selected ? "" : "no-detail"}`}>
       <aside aria-label="Maps, layers and palette" className="map-left">
         <div className="map-picker">
-          <select className="grow" value={mapId ?? ""} aria-label="Map" onChange={(e) => { setMapId(e.target.value); setSelected(null); setPreview(null); setFolded(new Set()); setUrlViewport(null); setViewport(null); }}>
+          <select className="grow" value={mapId ?? ""} aria-label="Map" onChange={(e) => { setMapId(e.target.value); setSelected(null); setBlast(null); setPreview(null); setFolded(new Set()); setUrlViewport(null); setViewport(null); }}>
             {maps.data?.length === 0 && <option value="">No maps yet</option>}
             {maps.data?.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
           </select>
@@ -718,6 +730,16 @@ export default function MapPage() {
                   : <>Choose or create an adversary path in the left panel first.</>}
               </div>
             )}
+            {blast && !preview && tool !== "path" && (
+              <div className="map-hint preview-bar blast-bar" role="status">
+                <span>
+                  Blast radius from <strong>{blastSeedText}</strong>: {blast.radius.assets.length - blast.radius.seeds.length} assets
+                  within {blast.radius.depth} {blast.radius.depth === 1 ? "hop" : "hops"}
+                  {blastOffMap > 0 ? `, ${blastOffMap} not on this map` : ""}. Potential reach from records, not observed movement.
+                </span>
+                <button onClick={() => setBlast(null)}>Clear</button>
+              </div>
+            )}
             {preview && (
               <div className="map-hint preview-bar" role="status">
                 <span>
@@ -776,6 +798,8 @@ export default function MapPage() {
               ? { onRemoveFromMap: () => { layout.mutate({ remove_asset_ids: [selected.slice(6)] }); setSelected(null); } }
               : {})}
             onDeleted={() => setSelected(null)}
+            blastShown={blast?.owner === selected}
+            onShowBlast={(r) => setBlast(r ? { owner: selected, radius: r } : null)}
           />
         )}
         {selected?.startsWith("segment:") && (
@@ -797,6 +821,14 @@ export default function MapPage() {
             {ws.canEdit && (
               <div><button onClick={() => { layout.mutate({ remove_segment_ids: [selected.slice(8)] }); setSelected(null); }}>Remove from this map</button></div>
             )}
+            <SegmentInsight
+              key={selected}
+              workspaceId={ws.id}
+              segmentId={selected.slice(8)}
+              memberIds={mapAssets.filter((a) => a.segment_ids.includes(selected.slice(8))).map((a) => a.id)}
+              shown={blast?.owner === selected}
+              onShow={(r) => setBlast(r ? { owner: selected, radius: r } : null)}
+            />
           </div>
         )}
         {selectedRel && (
@@ -832,6 +864,19 @@ export default function MapPage() {
             onChanged={() => undefined}
             onDeleted={() => { setSelected(null); setActivePath(null); setTool("select"); }}
           />
+        )}
+        {selectedPath && (
+          <div className="stack" style={{ marginTop: 12 }}>
+            <h3>Explain with AI</h3>
+            <ExplainSelection
+              key={selectedPath.id}
+              workspaceId={ws.id}
+              assetIds={[...new Set(selectedPath.hops.flatMap((h) => [h.source_asset_id, h.target_asset_id]))]}
+              subjectId={selectedPath.id}
+              pathId={selectedPath.id}
+              what="the assets on this path"
+            />
+          </div>
         )}
         {selectedAct && (
           <TrafficPanel

@@ -9,17 +9,20 @@ on the relay and the administrator's confirmation that data will leave the netwo
 
 import urllib.parse
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from cartographer.api import routes_blast
 from cartographer.api.deps import CanEdit, CanManage, CanRead, Db, SystemAdmin, WorkspaceAccess
+from cartographer.api.routes_hunting import window
 from cartographer.api.schemas import (
     AiAdminOverview,
     AiExplainCommand,
+    AiExplainSelection,
     AiModelsOut,
     AiModelsQuery,
     AiRelayState,
@@ -30,8 +33,15 @@ from cartographer.api.schemas import (
     AiTestResult,
     WorkspaceAiUpdate,
 )
-from cartographer.core import ai, audit, jobs
-from cartographer.core.models import AiRequest, AiSettings, EndpointEvent, User
+from cartographer.core import ai, audit, jobs, selection
+from cartographer.core.models import (
+    AdversaryPath,
+    AiRequest,
+    AiSettings,
+    EndpointEvent,
+    Segment,
+    User,
+)
 from cartographer.core.permissions import Permission, allows
 from cartographer.core.settings import get_settings
 
@@ -332,6 +342,78 @@ def explain_command(body: AiExplainCommand, access: CanEdit, db: Db) -> AiReques
         subject_type="endpoint_event",
         subject_id=event.id,
         input_text=ai.explain_command_input(event),
+    )
+    return _out(db, [_start(db, access, req)])[0]
+
+
+@router.post(
+    "/workspaces/{workspace_id}/ai/explain-selection",
+    response_model=AiRequestOut,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+def explain_selection(body: AiExplainSelection, access: CanEdit, db: Db) -> AiRequestOut:
+    """Ask the model to explain selected assets or relationships, optionally with their blast
+    radius, citing numbered facts from the workspace. The answer is a suggestion."""
+    cfg = ai.load_settings(db)
+    state = ai.availability(cfg, access.workspace)
+    if not state.available:
+        raise HTTPException(status.HTTP_409_CONFLICT, state.reason)
+    if not body.asset_ids and not body.relationship_ids:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "Select assets or relationships."
+        )
+    _, end = window(db, access.id, None, None)
+    start = end - timedelta(days=body.days)
+    radius = None
+    if body.include_blast and body.asset_ids:
+        radius = routes_blast.radius(db, access.id, body.asset_ids, body.depth, body.days)
+    facts, covered = selection.facts(
+        db,
+        access.id,
+        body.asset_ids,
+        body.relationship_ids,
+        start,
+        end,
+        radius.model_dump() if radius else None,
+    )
+    if not covered:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Nothing selected exists in this workspace.")
+    subject_type, subject_id = (
+        ("asset", body.asset_ids[0])
+        if body.asset_ids
+        else ("relationship", body.relationship_ids[0])
+    )
+    if body.segment_id is not None:
+        if (
+            db.scalar(
+                select(Segment.id).where(
+                    Segment.id == body.segment_id, Segment.workspace_id == access.id
+                )
+            )
+            is None
+        ):
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "No such segment in this workspace.")
+        subject_type, subject_id = "segment", body.segment_id
+    elif body.path_id is not None:
+        if (
+            db.scalar(
+                select(AdversaryPath.id).where(
+                    AdversaryPath.id == body.path_id, AdversaryPath.workspace_id == access.id
+                )
+            )
+            is None
+        ):
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "No such path in this workspace.")
+        subject_type, subject_id = "adversary_path", body.path_id
+    req = ai.new_request(
+        db,
+        cfg,
+        workspace_id=access.id,
+        user_id=access.actor.id,
+        feature="explain_selection",
+        subject_type=subject_type,
+        subject_id=subject_id,
+        input_text=ai.explain_selection_input(facts),
     )
     return _out(db, [_start(db, access, req)])[0]
 

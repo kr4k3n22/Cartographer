@@ -35,12 +35,13 @@ function messageFrom(body: unknown, status: number): string {
 
 export async function api<T>(
   path: string,
-  init: { method?: string; body?: unknown; query?: Record<string, string | number | undefined> } = {},
+  init: { method?: string; body?: unknown; query?: Record<string, string | number | undefined | readonly (string | number)[]> } = {},
 ): Promise<T> {
   const method = init.method ?? "GET";
   const params = new URLSearchParams();
   for (const [k, v] of Object.entries(init.query ?? {})) {
-    if (v !== undefined && v !== "") params.set(k, String(v));
+    if (Array.isArray(v)) for (const item of v) params.append(k, String(item));
+    else if (v !== undefined && v !== "") params.set(k, String(v));
   }
   const qs = params.size ? `?${params}` : "";
   const headers: Record<string, string> = {};

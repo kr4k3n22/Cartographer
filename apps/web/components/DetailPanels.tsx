@@ -3,6 +3,8 @@
 import { DeviceProfile } from "@/components/DeviceProfile";
 import { ReferencedByList } from "@/components/investigate/parts";
 import { AssetRole } from "@/components/RoleAssessments";
+import { BlastSection, ExplainSelection } from "@/components/BlastRadius";
+import type { BlastRadius } from "@/lib/blast";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
@@ -326,11 +328,15 @@ export function AssetPanel({
   onDeleted,
   onChanged,
   onSplit,
+  blastShown = false,
+  onShowBlast,
 }: {
   workspaceId: string;
   assetId: string;
   canEdit: boolean;
   segments: Segment[];
+  blastShown?: boolean;
+  onShowBlast?: (r: BlastRadius | null) => void;
   onRemoveFromMap?: () => void;
   onDeleted: () => void;
   onChanged?: () => void;
@@ -482,6 +488,12 @@ export function AssetPanel({
         <Link href={`/w/${workspaceId}/graph?n=${encodeURIComponent(`asset:${a.id}`)}`}>Open in investigation graph</Link>
       </p>
 
+      <h3>Blast radius</h3>
+      <BlastSection workspaceId={workspaceId} assetIds={[a.id]} shown={blastShown} onShow={(r) => onShowBlast?.(r)} />
+
+      <h3>Explain with AI</h3>
+      <ExplainSelection workspaceId={workspaceId} assetIds={[a.id]} subjectId={a.id} what="this asset" />
+
       <h3>Analyst notes</h3>
       <AssetNotes workspaceId={workspaceId} assetId={a.id} canEdit={canEdit} />
 
@@ -601,6 +613,8 @@ export function RelationshipPanel({
       <p className="muted small">
         A relationship entered here is an analyst assertion. It is not evidence of observed traffic.
       </p>
+      <h3>Explain with AI</h3>
+      <ExplainSelection workspaceId={workspaceId} relationshipIds={[r.id]} subjectId={r.id} what="this relationship and its two assets" />
       <h3>History</h3>
       <History workspaceId={workspaceId} objectId={r.id} />
       {canEdit && (

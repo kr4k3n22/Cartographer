@@ -8,6 +8,7 @@ from cartographer.api import (
     routes_attack,
     routes_auth,
     routes_baselines,
+    routes_blast,
     routes_detections,
     routes_discovery,
     routes_evidence,
@@ -72,6 +73,7 @@ def create_app() -> FastAPI:
         routes_graph,
         routes_attack,
         routes_overview,
+        routes_blast,
         routes_ai,
         routes_overlays,
     ):
