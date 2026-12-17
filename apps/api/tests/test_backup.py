@@ -199,6 +199,17 @@ def test_full_round_trip_through_pg_dump(api: Any, database_url: str, tmp_path: 
     assert ev.status_code == 201, ev.text
     ev_id = ev.json()["evidence"]["id"]
 
+    # pg_dump refuses a server newer than itself; the backup script runs it in the server's own
+    # container, so here only a matching or newer client is a fair test.
+    version = subprocess.run(["pg_dump", "--version"], check=True, capture_output=True, text=True)
+    client_major = int(version.stdout.split()[-1].split(".")[0])
+    engine = create_engine(database_url)
+    with engine.connect() as conn:
+        server_major = int(str(conn.exec_driver_sql("SHOW server_version_num").scalar())) // 10000
+    engine.dispose()
+    if client_major < server_major:
+        pytest.skip(f"pg_dump {client_major} is older than the server ({server_major})")
+
     dump = subprocess.run(
         ["pg_dump", "--format=custom", f"--dbname={database_url}"], check=True, capture_output=True
     ).stdout
