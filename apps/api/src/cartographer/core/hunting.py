@@ -22,7 +22,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from cartographer.core.detections import RULES, _is_external
+from cartographer.core.detections import RULES, Rule, _is_external
 from cartographer.core.models import Asset, AssetIdentifier, Conversation
 
 MAX_ROWS = 200_000
@@ -356,7 +356,10 @@ VIEW_NEEDS = "Zeek conn.log or flow records"
 
 
 def coverage(
-    rule_data: dict[str, bool], rule_hits: dict[str, int], have_conversations: bool
+    rule_data: dict[str, bool],
+    rule_hits: dict[str, int],
+    have_conversations: bool,
+    rules: dict[str, Rule] | None = None,
 ) -> list[dict[str, Any]]:
     """Per technique: which rules and views cover it and whether the data is there."""
     rows: dict[str, dict[str, Any]] = {}
@@ -368,7 +371,7 @@ def coverage(
             {"technique": tid, "name": name, "tactic": tactic, "rules": [], "views": []},
         )
 
-    for rule in RULES.values():
+    for rule in (rules or RULES).values():
         for tid in rule.techniques:
             row(tid)["rules"].append(
                 {

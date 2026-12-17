@@ -29,6 +29,8 @@ as enforced by `scripts/check_licenses.py`.
 
 defusedxml (PSF-2.0) parses imported XML with entity expansion and DTDs disabled.
 
+PyYAML (MIT) reads Sigma rules with `safe_load` only, so YAML tags cannot construct objects.
+
 ## Reference data shown in the UI
 
 MITRE ATT&CK technique IDs and names (Enterprise), used in detection rules and the ATT&CK
@@ -39,6 +41,14 @@ operator can load MITRE's own STIX bundles from the reference folder; Cartograph
 their tactic and technique IDs, names, parents and platforms, and shows the MITRE copyright
 notice with the matrix. Navigator layer files exported by Cartographer follow MITRE's published
 layer format.
+
+## Sigma rules
+
+Cartographer reads rules in the Sigma format (the specification is published by the Sigma
+project) with its own parser; no Sigma library is linked and no rules are shipped. Rules from the
+public SigmaHQ repository are under the Detection Rule License 1.1, which asks that the author and
+source be kept when a rule is used; Cartographer stores each rule's text as written, including
+its author and references, and shows them with the rule.
 
 ## Nmap (optional scanner, built by the operator)
 

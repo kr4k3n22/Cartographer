@@ -204,8 +204,9 @@ export default function DetectionsPage() {
     <main className="pad stack">
       <h1 style={{ marginBottom: 0 }}>Detections</h1>
       <p className="muted" style={{ margin: 0 }}>
-        Fixed rules for living-off-the-land and credential access activity, run over the endpoint and protocol records
-        already stored in this workspace. Each match links to the record it came from. A match means the records fit
+        Fixed rules for living-off-the-land and credential access activity, plus this workspace&apos;s{" "}
+        <Link href={`/w/${ws.id}/rules`}>Sigma rules</Link>, run over the endpoint and protocol records already stored in
+        this workspace. Each match links to the record it came from. A match means the records fit
         the rule; it does not mean an attack happened.
       </p>
 
@@ -216,7 +217,12 @@ export default function DetectionsPage() {
           <tbody>
             {rules.data?.map((r) => (
               <tr key={r.id}>
-                <td><strong>{r.title}</strong><div className="muted">{r.description}</div></td>
+                <td>
+                  <strong>{r.title}</strong>
+                  {r.source === "sigma" && <> <span className="badge assert" title="Written by an analyst in Sigma format">Sigma</span></>}
+                  {!r.enabled && <> <span className="badge">turned off</span></>}
+                  <div className="muted">{r.description}</div>
+                </td>
                 <td className="mono">{r.techniques.join(", ")}</td>
                 <td><span className={`badge level-${r.level}`}>{r.level}</span></td>
                 <td>{r.needs}</td>
@@ -263,6 +269,8 @@ export default function DetectionsPage() {
             {d.total.toLocaleString()} matches
             {Object.keys(d.by_rule).length > 0 && ` (${Object.entries(d.by_rule).map(([r, n]) => `${ruleTitle(r)}: ${n}`).join("; ")})`}.
             {d.suppressed > 0 && ` ${d.suppressed} marked as expected${showSuppressed ? " are shown" : " are hidden"}.`}
+            {Object.keys(d.failed_rules).length > 0 &&
+              ` Could not run: ${Object.entries(d.failed_rules).map(([r, why]) => `${ruleTitle(r)} (${why})`).join("; ")}.`}
             {d.truncated_rules.length > 0 && ` Stopped early, so some matches are missing, for: ${d.truncated_rules.map(ruleTitle).join(", ")}. Use a shorter window.`}
           </p>
         )}
@@ -283,7 +291,11 @@ export default function DetectionsPage() {
                       <button className="link" onClick={() => setOpen(open === key ? null : key)}><Time value={h.ts} /></button>
                     </td>
                     <td className="mono small">{h.subject}</td>
-                    <td className="small">{h.title}<div className="mono muted">{h.techniques.join(", ")}</div></td>
+                    <td className="small">
+                      {h.title}
+                      {h.rule_source === "sigma" && <> <span className="badge assert">Sigma</span></>}
+                      <div className="mono muted">{h.techniques.join(", ")}</div>
+                    </td>
                     <td>
                       <span className="mono small" style={{ wordBreak: "break-word" }}>{h.summary}</span>
                       {h.suppressed_by && <span className="badge">marked as expected</span>}

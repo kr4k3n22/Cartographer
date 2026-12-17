@@ -188,12 +188,12 @@ def _findings(db: Session, ws: uuid.UUID) -> dict[str, Any]:
 def _detections(db: Session, ws: uuid.UUID, start: datetime, end: datetime) -> dict[str, Any]:
     hits, _ = detections.run(db, ws, start, end, None)
     active = Counter(h.rule for h in hits if h.suppressed_by is None)
+    titles = {h.rule: h.title for h in hits}
     return {
         "matches": sum(active.values()),
         "suppressed": sum(1 for h in hits if h.suppressed_by is not None),
         "by_rule": [
-            {"id": rid, "title": detections.RULES[rid].title, "count": n}
-            for rid, n in active.most_common(6)
+            {"id": rid, "title": titles[rid], "count": n} for rid, n in active.most_common(6)
         ],
     }
 

@@ -363,7 +363,7 @@ def list_suppressions(access: CanRead, db: Db) -> list[SuppressionOut]:
 def create_suppression(body: SuppressionCreate, access: CanEdit, db: Db) -> SuppressionOut:
     rule = body.facet.removeprefix("rule:")
     if body.facet not in DEVIATION_FACETS and not (
-        body.facet.startswith("rule:") and rule in detections.RULES
+        body.facet.startswith("rule:") and rule in detections.rules_for(db, access.id, True)
     ):
         raise _unprocessable(f"Unknown facet {body.facet!r}.")
     if not body.subject and not body.value:

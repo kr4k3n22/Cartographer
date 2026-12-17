@@ -1108,7 +1108,7 @@ class BaselineComparison(Model):
 
 
 class SuppressionCreate(Model):
-    facet: Annotated[str, StringConstraints(min_length=1, max_length=32)]
+    facet: Annotated[str, StringConstraints(min_length=1, max_length=64)]
     subject: Annotated[str, StringConstraints(max_length=300)] = ""
     value: Annotated[str, StringConstraints(max_length=500)] = ""
     reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
@@ -1231,6 +1231,8 @@ class DetectionRuleOut(Model):
     needs: str
     description: str
     data_present: bool
+    source: str = "builtin"
+    enabled: bool = True
 
 
 class DetectionHitOut(Model):
@@ -1240,6 +1242,7 @@ class DetectionHitOut(Model):
     rule: str
     title: str
     techniques: list[str]
+    rule_source: str = "builtin"
     ts: datetime
     last_ts: datetime | None
     subject: str
@@ -1271,6 +1274,7 @@ class DetectionPage(Model):
     suppressed: int
     by_rule: dict[str, int]
     truncated_rules: list[str]
+    failed_rules: dict[str, str] = Field(default_factory=dict)
 
 
 class ProcessTree(Model):
@@ -2453,3 +2457,87 @@ class AiExplainSelection(Model):
     # answers listed with that segment or path.
     segment_id: uuid.UUID | None = None
     path_id: uuid.UUID | None = None
+
+
+# --- Sigma rules (ADR 0025) ---------------------------------------------------------------------
+
+
+class SigmaSource(Model):
+    source: str = Field(min_length=1, max_length=64 * 1024)
+
+
+class SigmaTest(SigmaSource):
+    days: int = Field(default=7, ge=1, le=92)
+
+
+class SigmaRuleCreate(SigmaSource):
+    enabled: bool = True
+
+
+class SigmaRuleUpdate(Model):
+    version: int
+    source: str | None = Field(default=None, min_length=1, max_length=64 * 1024)
+    enabled: bool | None = None
+
+
+class SigmaCheck(Model):
+    title: str
+    rule_uid: str
+    description: str
+    author: str
+    sigma_status: str
+    sigma_level: str
+    level: str
+    category: str
+    record_kind: str
+    techniques: list[str]
+    tags: list[str]
+    references: list[str]
+    falsepositives: list[str]
+    fields: list[str]
+    notes: list[str]
+
+
+class SigmaSample(Model):
+    ts: datetime
+    computer: str
+    image: str
+    command_line: str
+    parent_image: str
+    user_name: str
+    summary: str
+    evidence_id: uuid.UUID | None
+    record_id: uuid.UUID | None
+
+
+class SigmaTestOut(Model):
+    check: SigmaCheck
+    start: datetime
+    end: datetime
+    records: int
+    matches: int
+    limited: bool
+    sample: list[SigmaSample]
+
+
+class SigmaRuleOut(Model):
+    id: uuid.UUID
+    detection_rule: str
+    title: str
+    rule_uid: str
+    description: str
+    author: str
+    sigma_status: str
+    sigma_level: str
+    level: str
+    category: str
+    techniques: list[str]
+    enabled: bool
+    source: str
+    sha256: str
+    error: str
+    created_at: datetime
+    created_by_name: str
+    updated_at: datetime | None
+    updated_by_name: str
+    version: int

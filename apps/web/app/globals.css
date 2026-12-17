@@ -203,6 +203,13 @@
   .blast-edge { padding-left: 10px; border-left: 1px solid var(--border); margin-top: 2px; }
   .cited .cite { font-family: var(--font-mono, ui-monospace, monospace); font-size: 11px; padding: 0 3px; margin: 0 1px; border-radius: 3px; background: var(--accent-soft); color: var(--accent); text-decoration: none; vertical-align: 1px; }
   .cited .cite.unknown { background: var(--danger-soft); color: var(--danger); }
+  .sig-layout { display: grid; grid-template-columns: minmax(260px, 320px) 1fr; gap: 20px; align-items: start; }
+  @media (max-width: 900px) { .sig-layout { grid-template-columns: 1fr; } }
+  .sig-list { display: flex; flex-direction: column; gap: 2px; }
+  .sig-list li.selected .sig-item { background: var(--accent-soft); }
+  .sig-item { display: flex; flex-direction: column; align-items: stretch; gap: 2px; width: 100%; height: auto; padding: 6px 8px; text-align: left; border: 0; background: transparent; border-radius: var(--radius-sm); font-weight: 400; }
+  .sig-item:hover { background: var(--hover); }
+  textarea.sig-editor { width: 100%; font-size: 12px; line-height: 1.5; tab-size: 2; resize: vertical; min-height: 280px; }
   ol.facts { margin: 6px 0 0; display: flex; flex-direction: column; gap: 3px; }
   ol.facts li:target { background: var(--accent-soft); border-radius: 3px; }
   .badge.critical, .badge.confirmed_compromise, .badge.level-high { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 35%, transparent); background: var(--danger-soft); }

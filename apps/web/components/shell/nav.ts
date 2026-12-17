@@ -1,6 +1,6 @@
 import {
   Activity, Boxes, Gauge, Bot, Crosshair, FileArchive, FileWarning, Fingerprint, GitMerge, Lightbulb, LayoutGrid, ListChecks, Network, NotebookPen,
-  Radar, RadioTower, ScrollText, Server, ShieldAlert, SlidersHorizontal, Users, Waypoints, type LucideIcon,
+  FileCode2, Radar, RadioTower, ScrollText, Server, ShieldAlert, SlidersHorizontal, Users, Waypoints, type LucideIcon,
 } from "lucide-react";
 
 export type NavItem = { suffix: string; label: string; icon: LucideIcon; keywords?: string };
@@ -38,6 +38,7 @@ export const NAV: NavSection[] = [
     items: [
       { suffix: "/baselines", label: "Baselines", icon: SlidersHorizontal, keywords: "deviation drift profile" },
       { suffix: "/detections", label: "Detections", icon: ShieldAlert, keywords: "rules matches lolbin" },
+      { suffix: "/rules", label: "Sigma rules", icon: FileCode2, keywords: "sigma yaml custom detection import" },
       { suffix: "/hunting", label: "Hunting", icon: Crosshair, keywords: "rare periodic admin attack coverage" },
       { suffix: "/attack", label: "ATT&CK matrix", icon: LayoutGrid, keywords: "mitre technique tactic coverage heatmap navigator" },
       { suffix: "/hunts", label: "Hunts", icon: NotebookPen, keywords: "notebook" },

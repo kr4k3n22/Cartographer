@@ -1189,6 +1189,9 @@ export interface DetectionRule {
   needs: string;
   description: string;
   data_present: boolean;
+  /** "builtin" for the fixed rules, "sigma" for rules analysts added. */
+  source: "builtin" | "sigma" | string;
+  enabled: boolean;
 }
 
 /** Records that match a rule. The match is read from the records; intent is not claimed. */
@@ -1196,6 +1199,7 @@ export interface DetectionHit {
   rule: string;
   title: string;
   techniques: string[];
+  rule_source: "builtin" | "sigma" | string;
   ts: string;
   last_ts: string | null;
   subject: string;
@@ -1227,6 +1231,8 @@ export interface DetectionPage {
   suppressed: number;
   by_rule: Record<string, number>;
   truncated_rules: string[];
+  /** Sigma rules that could not run, with the reason. */
+  failed_rules: Record<string, string>;
 }
 
 export interface ProcessTree {

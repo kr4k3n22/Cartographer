@@ -27,6 +27,7 @@ from cartographer.api import (
     routes_resolution,
     routes_roles,
     routes_search_csv,
+    routes_sigma,
     routes_traffic,
     routes_users,
     routes_workspaces,
@@ -74,6 +75,7 @@ def create_app() -> FastAPI:
         routes_attack,
         routes_overview,
         routes_blast,
+        routes_sigma,
         routes_ai,
         routes_overlays,
     ):

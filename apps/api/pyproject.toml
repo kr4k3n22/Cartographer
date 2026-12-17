@@ -16,6 +16,7 @@ dependencies = [
     "argon2-cffi>=25.1.0",
     "defusedxml>=0.7.1",
     "maxminddb==3.3.0",
+    "pyyaml>=6.0.4",
 ]
 
 [dependency-groups]
@@ -27,6 +28,7 @@ dev = [
     "pip-licenses",
     "cyclonedx-bom",
     "types-defusedxml>=0.7.0.20260504",
+    "types-pyyaml>=6.0.12.20261216",
 ]
 
 [build-system]

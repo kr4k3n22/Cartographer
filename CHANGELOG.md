@@ -7,6 +7,10 @@
   the network value). Present since M1.
 
 ### Added
+- Sigma rules (ADR 0025, migration 0020_sigma): analysts paste or load Sigma rules for Windows
+  Sysmon data, check and test them over recent records, and save them. Saved rules run next to
+  the built-in detections and count toward ATT&CK coverage, with suppressions and audit like the
+  built-in rules. Unsupported parts of Sigma are refused with a reason rather than ignored.
 - Blast radius and AI explanations on the map (ADR 0024): from an asset or segment, the assets
   reachable within 1 to 3 hops through observed admin connections, recorded relationships and
   accounts seen on several hosts, each step labelled observed, asserted or inferred and drawn on

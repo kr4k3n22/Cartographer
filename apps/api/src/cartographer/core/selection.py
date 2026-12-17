@@ -126,16 +126,16 @@ def facts(
         if h.suppressed_by is None
         and (h.address in addr or (h.computer and h.computer.lower().split(".")[0] in host_names))
     ]
-    by_rule = Counter(h.rule for h in mine)
+    by_rule = Counter(h.title for h in mine)
     for h in mine[:MAX_HITS]:
         out.append(
-            f"Detection match ({detections.RULES[h.rule].title}) at {h.ts:%Y-%m-%d %H:%M} UTC: "
+            f"Detection match ({h.title}) at {h.ts:%Y-%m-%d %H:%M} UTC: "
             f"{h.summary}. A lead, not a verdict."
         )
     if len(mine) > MAX_HITS:
         out.append(
             f"{len(mine) - MAX_HITS} more detection matches on these assets: "
-            + ", ".join(f"{detections.RULES[r].title} {n}" for r, n in by_rule.most_common())
+            + ", ".join(f"{t} {n}" for t, n in by_rule.most_common())
             + "."
         )
 

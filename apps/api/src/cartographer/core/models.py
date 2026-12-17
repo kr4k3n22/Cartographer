@@ -12,6 +12,7 @@ from typing import Any
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     CheckConstraint,
     DateTime,
     Enum,
@@ -1013,7 +1014,7 @@ class BaselineSuppression(Base):
     workspace_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
     )
-    facet: Mapped[str] = mapped_column(String(32), nullable=False)
+    facet: Mapped[str] = mapped_column(String(64), nullable=False)
     subject: Mapped[str] = mapped_column(String(300), server_default="", nullable=False)
     value: Mapped[str] = mapped_column(String(500), server_default="", nullable=False)
     reason: Mapped[str] = mapped_column(Text, nullable=False)
@@ -1678,4 +1679,40 @@ class InvestigationLink(Base):
         ),
         Index("ix_link_source", "source_type", "source_id"),
         Index("ix_link_target", "target_type", "target_id"),
+    )
+
+
+class SigmaRule(Base):
+    """A detection rule an analyst added in Sigma format (ADR 0025). The YAML is kept as written
+    and compiled again each time it runs; the columns beside it are read from the YAML when it
+    is saved, for listing and coverage."""
+
+    __tablename__ = "sigma_rules"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    source: Mapped[str] = mapped_column(Text, nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    rule_uid: Mapped[str] = mapped_column(String(64), server_default="", nullable=False)
+    description: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    author: Mapped[str] = mapped_column(String(300), server_default="", nullable=False)
+    sigma_status: Mapped[str] = mapped_column(String(32), server_default="", nullable=False)
+    sigma_level: Mapped[str] = mapped_column(String(16), nullable=False)
+    level: Mapped[str] = mapped_column(String(8), nullable=False)
+    category: Mapped[str] = mapped_column(String(32), nullable=False)
+    techniques: Mapped[list[str]] = mapped_column(
+        ARRAY(String(16)), server_default="{}", nullable=False
+    )
+    enabled: Mapped[bool] = mapped_column(Boolean, server_default=text("true"), nullable=False)
+    created_at: Mapped[datetime] = _created()
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    version: Mapped[int] = mapped_column(Integer, server_default=text("1"), nullable=False)
+    __table_args__ = (
+        CheckConstraint("level IN ('low', 'medium', 'high')", name="ck_sigma_level"),
+        UniqueConstraint("workspace_id", "sha256", name="uq_sigma_source"),
+        Index("ix_sigma_ws", "workspace_id", "enabled"),
     )
