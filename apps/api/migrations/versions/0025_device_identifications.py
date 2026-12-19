@@ -1,7 +1,7 @@
 """device identifications (ADR 0033)
 
 Revision ID: 0025_device_identifications
-Revises: 0023_folder_sources
+Revises: 0024_auto_map
 Create Date: 2026-12-19 23:40:00
 """
 
