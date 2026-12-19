@@ -950,12 +950,37 @@ class IngestSourceCreate(Model):
     description: Text = ""
 
 
+class FolderSourceCreate(Model):
+    name: Name
+    kind: IngestKind
+    description: Text = ""
+    # Relative to the mounted log folder; "" is the log folder itself.
+    folder_path: Annotated[str, StringConstraints(strip_whitespace=True, max_length=900)] = ""
+
+
+class FolderSourceFileOut(Model):
+    rel_path: str
+    size_bytes: int
+    outcome: str
+    note: str
+    evidence_id: uuid.UUID | None
+    seen_at: datetime
+
+
+class LogFolders(Model):
+    mounted: bool
+    folders: list[str]
+
+
 class IngestSourceOut(Model):
     id: uuid.UUID
     name: str
     kind: IngestKind
     description: str
-    token_prefix: str
+    token_prefix: str | None
+    folder_path: str | None = None
+    last_scan_at: datetime | None = None
+    last_scan_error: str = ""
     service_user_id: uuid.UUID
     created_at: datetime
     created_by: uuid.UUID

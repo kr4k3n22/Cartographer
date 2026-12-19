@@ -746,7 +746,11 @@ export interface IngestSource {
   name: string;
   kind: IngestKind;
   description: string;
-  token_prefix: string;
+  /** Push sources have a token; folder sources read a folder on the host instead. */
+  token_prefix: string | null;
+  folder_path: string | null;
+  last_scan_at: string | null;
+  last_scan_error: string;
   service_user_id: string;
   created_at: string;
   created_by: string;
@@ -757,6 +761,20 @@ export interface IngestSource {
   pending_jobs: number;
   failed_jobs: number;
   last_error: string;
+}
+
+export interface FolderSourceFile {
+  rel_path: string;
+  size_bytes: number;
+  outcome: "read" | "duplicate" | "skipped" | "failed";
+  note: string;
+  evidence_id: string | null;
+  seen_at: string;
+}
+
+export interface LogFolders {
+  mounted: boolean;
+  folders: string[];
 }
 
 export interface IngestSourceToken {

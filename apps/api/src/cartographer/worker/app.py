@@ -16,5 +16,15 @@ celery_app.conf.update(
     result_serializer="json",
     broker_connection_retry_on_startup=True,
     worker_hijack_root_logger=False,
+    # The worker runs the scheduler too (celery worker -B): folder sources are scanned on a
+    # timer (ADR 0030). The schedule file lives on the worker's tmpfs.
+    beat_schedule={
+        "scan-folder-sources": {
+            "task": "cartographer.scan_folder_sources",
+            "schedule": float(settings.folder_scan_seconds),
+        }
+    },
+    # The worker container has a private tmpfs at /tmp; no other user can write there.
+    beat_schedule_filename="/tmp/celerybeat-schedule",  # noqa: S108
 )
 celery_app.autodiscover_tasks(["cartographer.worker"])

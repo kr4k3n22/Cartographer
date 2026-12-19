@@ -12,6 +12,9 @@ sbom/
 # Operator-supplied ASN/country databases are not committed.
 reference/*
 !reference/.gitkeep
+# Logs an operator points folder sources at are not committed either.
+log-folder/*
+!log-folder/.gitkeep
 
 # Local tool output
 dump.rdb

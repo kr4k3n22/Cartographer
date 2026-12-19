@@ -15,7 +15,7 @@ from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from pathlib import Path
 
-from cartographer.core.models import EvidenceFormat
+from cartographer.core.models import EvidenceFormat, EvidenceItem
 from cartographer.core.parsers import bloodhound, flow_csv, sysmon, zeek_log
 from cartographer.core.settings import get_settings
 
@@ -56,6 +56,51 @@ def check_evidence_store() -> None:
         raise OSError(f"evidence directory {root} does not exist")
     if not os.access(root, os.W_OK | os.X_OK):
         raise PermissionError(f"evidence directory {root} is not writable by uid {os.getuid()}")
+
+
+class ExternalFileError(Exception):
+    """A file read in place is missing, outside the log folder, or no longer matches its hash."""
+
+
+def log_root() -> Path:
+    return Path(get_settings().log_folder_dir)
+
+
+def resolve_external(rel_path: str) -> Path:
+    """The file at rel_path under the log folder. Refuses anything that resolves outside it,
+    including through a symbolic link, and anything that is not a regular file."""
+    root = log_root().resolve()
+    candidate = (root / rel_path).resolve()
+    if not candidate.is_relative_to(root) or candidate == root:
+        raise ExternalFileError("The path is outside the log folder.")
+    if not candidate.is_file():
+        raise ExternalFileError("The file is no longer in the log folder.")
+    return candidate
+
+
+def item_path(item: EvidenceItem) -> Path:
+    """Where an evidence item's bytes are: the store, or the log folder for files read in
+    place. Callers verify the hash before trusting the content (verify_item)."""
+    if item.external_path:
+        return resolve_external(item.external_path)
+    return path_for(item.sha256)
+
+
+def file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as f:
+        for block in iter(lambda: f.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def verify_item(item: EvidenceItem) -> bool:
+    """Recompute the hash of the item's bytes wherever they are. False when a file read in place
+    is gone or changed."""
+    try:
+        return file_sha256(item_path(item)) == item.sha256
+    except (ExternalFileError, OSError):
+        return False
 
 
 def path_for(sha256: str) -> Path:

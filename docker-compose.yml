@@ -23,6 +23,11 @@ x-backend-env: &backend-env
   # AI features stay off unless the operator turns them on and starts the AI relay (ADR 0015).
   CARTOGRAPHER_AI_ENABLED: ${CARTOGRAPHER_AI_ENABLED:-false}
   CARTOGRAPHER_AI_TIMEOUT: ${CARTOGRAPHER_AI_TIMEOUT:-300}
+  # Folder sources (ADR 0030): scan interval, how long a file must be unchanged before it is
+  # read, and Sysmon-to-Zeek connection matching window (ADR 0031).
+  CARTOGRAPHER_FOLDER_SCAN_SECONDS: ${CARTOGRAPHER_FOLDER_SCAN_SECONDS:-60}
+  CARTOGRAPHER_FOLDER_SETTLE_SECONDS: ${CARTOGRAPHER_FOLDER_SETTLE_SECONDS:-120}
+  CARTOGRAPHER_FLOW_MATCH_SECONDS: ${CARTOGRAPHER_FLOW_MATCH_SECONDS:-5}
 
 services:
   cartographer-postgres:
@@ -114,6 +119,8 @@ services:
       - ${CARTOGRAPHER_EVIDENCE_DATA:-evidence-data}:/var/lib/cartographer/evidence
       # ASN and country databases the operator supplies (never downloaded). Read-only.
       - ${CARTOGRAPHER_REFERENCE_PATH:-./reference}:/var/lib/cartographer/reference:ro
+      # Logs already on this host that folder sources read in place (ADR 0030). Read-only.
+      - ${CARTOGRAPHER_LOG_FOLDER:-./log-folder}:/var/lib/cartographer/logs:ro
     networks: [backend]
     depends_on:
       cartographer-migrate: { condition: service_completed_successfully }
@@ -132,13 +139,14 @@ services:
     <<: *hardening
     image: cartographer-backend:${CARTOGRAPHER_VERSION:-dev}
     build: { context: ./apps/api }
-    command: ["celery", "-A", "cartographer.worker.app:celery_app", "worker", "--loglevel=INFO", "--concurrency=2", "--without-heartbeat", "--without-mingle", "--without-gossip"]
+    command: ["celery", "-A", "cartographer.worker.app:celery_app", "worker", "-B", "--loglevel=INFO", "--concurrency=2", "--without-heartbeat", "--without-mingle", "--without-gossip"]
     environment: *backend-env
     tmpfs: [/tmp]
     # The worker parses evidence but never changes it.
     volumes:
       - ${CARTOGRAPHER_EVIDENCE_DATA:-evidence-data}:/var/lib/cartographer/evidence:ro
       - ${CARTOGRAPHER_REFERENCE_PATH:-./reference}:/var/lib/cartographer/reference:ro
+      - ${CARTOGRAPHER_LOG_FOLDER:-./log-folder}:/var/lib/cartographer/logs:ro
     networks: [backend]
     depends_on:
       cartographer-migrate: { condition: service_completed_successfully }

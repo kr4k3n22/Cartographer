@@ -513,6 +513,10 @@ class EvidenceItem(Base):
     ingest_source_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("ingest_sources.id", ondelete="SET NULL")
     )
+    # Set when the bytes were read in place from the mounted log folder (ADR 0030) instead of
+    # being copied into the evidence store: the path under that folder. Checked against sha256
+    # before every read.
+    external_path: Mapped[str | None] = mapped_column(String(1000))
     __table_args__ = (
         CheckConstraint("sha256 ~ '^[0-9a-f]{64}$'", name="ck_evidence_sha256"),
         Index("ix_evidence_ingest_source", "ingest_source_id", "uploaded_at"),
@@ -691,8 +695,21 @@ class Conversation(Base):
     # aggregated export (a Splunk stats or tstats count), which then also has last_ts.
     record_count: Mapped[int] = mapped_column(BigInteger, server_default="1", nullable=False)
     last_ts: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Set on an endpoint (Sysmon) connection matched to the network sensor's record of the same
+    # connection (ADR 0031): same addresses, ports and protocol, close in time, one candidate
+    # each way. An inference; the difference in start time is kept with it.
+    matched_conversation_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("conversations.id", ondelete="SET NULL")
+    )
+    match_delta_ms: Mapped[int | None] = mapped_column(Integer)
     __table_args__ = (
         CheckConstraint("record_count >= 1", name="ck_conv_record_count"),
+        Index("ix_conv_ws_tuple", "workspace_id", "orig_h", "orig_p", "resp_h", "resp_p", "ts"),
+        Index(
+            "ix_conv_matched",
+            "matched_conversation_id",
+            postgresql_where=text("matched_conversation_id IS NOT NULL"),
+        ),
         Index("ix_conv_ws_ev_ts", "workspace_id", "evidence_id", "ts"),
         Index("ix_conv_ws_orig", "workspace_id", "orig_h"),
         Index("ix_conv_ws_resp", "workspace_id", "resp_h"),
@@ -816,8 +833,13 @@ class IngestSource(Base):
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     kind: Mapped[IngestKind] = mapped_column(_enum(IngestKind, "ingest_kind"), nullable=False)
     description: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
-    token_hash: Mapped[str] = mapped_column(String(64), nullable=False)
-    token_prefix: Mapped[str] = mapped_column(String(16), nullable=False)
+    # A push source has a token; a folder source has a folder instead (never both).
+    token_hash: Mapped[str | None] = mapped_column(String(64))
+    token_prefix: Mapped[str | None] = mapped_column(String(16))
+    # Folder sources (ADR 0030): a path under the mounted log folder that the worker reads.
+    folder_path: Mapped[str | None] = mapped_column(String(1000))
+    last_scan_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_scan_error: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
     service_user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
     created_at: Mapped[datetime] = _created()
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
@@ -830,6 +852,42 @@ class IngestSource(Base):
     __table_args__ = (
         UniqueConstraint("token_hash", name="uq_ingest_token"),
         UniqueConstraint("workspace_id", "name", name="uq_ingest_source_name"),
+        CheckConstraint(
+            "(token_hash IS NULL) = (folder_path IS NOT NULL)", name="ck_ingest_source_mode"
+        ),
+    )
+
+
+class FolderSourceFile(Base):
+    """A file a folder source looked at, by path, size and modification time, and what came of
+    it. Lets a scan skip files it has already hashed."""
+
+    __tablename__ = "folder_source_files"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    source_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("ingest_sources.id", ondelete="CASCADE"), nullable=False
+    )
+    rel_path: Mapped[str] = mapped_column(String(1000), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    mtime_ns: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    # read, duplicate (same bytes already stored), skipped (too large, unknown format), failed
+    outcome: Mapped[str] = mapped_column(String(16), nullable=False)
+    note: Mapped[str] = mapped_column(String(500), server_default="", nullable=False)
+    evidence_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("evidence_items.id", ondelete="SET NULL")
+    )
+    seen_at: Mapped[datetime] = _created()
+    __table_args__ = (
+        UniqueConstraint(
+            "source_id", "rel_path", "size_bytes", "mtime_ns", name="uq_folder_file_version"
+        ),
+        CheckConstraint(
+            "outcome IN ('read', 'duplicate', 'skipped', 'failed')", name="ck_folder_file_outcome"
+        ),
+        Index("ix_folder_files_source", "source_id", "seen_at"),
     )
 
 
@@ -1307,6 +1365,7 @@ WORKSPACE_SCOPED_TABLES = (
     "resolution_actions",
     "resolution_decisions",
     "ingest_sources",
+    "folder_source_files",
     "endpoint_events",
     "asset_notes",
     "asset_note_revisions",

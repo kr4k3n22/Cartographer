@@ -22,7 +22,7 @@ def _unprocessable(message: str) -> ImportChoiceError:
 
 
 def header(item: EvidenceItem) -> list[str]:
-    with evidence.path_for(item.sha256).open("rb") as f:
+    with evidence.item_path(item).open("rb") as f:
         head = f.read(64 * 1024)
     if b"\x00" in head:
         raise ImportChoiceError("This file is not text, so it cannot be read as a CSV.")

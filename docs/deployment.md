@@ -149,6 +149,32 @@ evidence records point at files by hash.
 - Use a TLS reverse proxy in front of the web container before forwarders send over the network,
   since the token travels with every batch.
 
+## Folder sources (logs already on this host)
+
+If Zeek (or a Sysmon export job) already writes logs on this host, Cartographer can read them
+where they are instead of having them pushed or uploaded (ADR 0030).
+
+1. Set `CARTOGRAPHER_LOG_FOLDER` in `.env` to the folder, for example
+   `CARTOGRAPHER_LOG_FOLDER=/opt/zeek/logs`, and run `docker compose up -d`. It is mounted
+   read-only into the API and worker. The files must be readable by uid 10001 (Zeek's default
+   0644 files are).
+2. As a system administrator who administers the workspace, open Live sources, pick the folder
+   under "Read logs already on this host", and add it.
+3. The worker scans it every `CARTOGRAPHER_FOLDER_SCAN_SECONDS` (60). "Scan now" starts one at
+   once.
+
+What is read: rotated Zeek logs (`conn`, `dns`, `ssl`, `http`, `dhcp`, `smb_*`, `kerberos`,
+`dce_rpc`, `rdp`, `ssh`, `weird`; TSV or JSON; plain or gzip) or Sysmon `.json`/`.ndjson`/`.jsonl`
+files. Skipped: anything under a folder named `current` (Zeek's open logs), files changed in the
+last `CARTOGRAPHER_FOLDER_SETTLE_SECONDS` (120), hidden files, symbolic links, files over
+`CARTOGRAPHER_FOLDER_MAX_FILE_BYTES` (4 GiB), and packet captures. Each skipped or failed file
+is listed with the reason when you open the source.
+
+Files are hashed and recorded as evidence that points at the file; they are not copied, and they
+are not in backups. If a file is later changed or deleted (by log rotation, for example), what was
+already parsed stays, but the original can no longer be downloaded or parsed again. Use a
+forwarder or upload the files if Cartographer must keep its own copy.
+
 ## ASN and country data (optional)
 
 - Cartographer ships no IP-to-ASN or country database and never downloads one. To add network

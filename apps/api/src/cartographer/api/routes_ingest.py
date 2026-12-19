@@ -20,17 +20,21 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from starlette.requests import ClientDisconnect
 
-from cartographer.api.deps import CanManage, CanRead, Db, WorkspaceAccess
+from cartographer.api.deps import CanManage, CanRead, Db, SystemAdmin, WorkspaceAccess
 from cartographer.api.schemas import (
+    FolderSourceCreate,
+    FolderSourceFileOut,
     IngestBatchResult,
     IngestSourceCreate,
     IngestSourceOut,
     IngestSourceToken,
+    LogFolders,
 )
-from cartographer.core import audit, evidence, ingest, jobs, tokens
+from cartographer.core import audit, evidence, folder_sources, ingest, jobs, tokens
 from cartographer.core.models import (
     EvidenceFormat,
     EvidenceItem,
+    FolderSourceFile,
     ImportJob,
     IngestKind,
     IngestSource,
@@ -136,17 +140,11 @@ def list_sources(access: CanRead, db: Db) -> list[IngestSourceOut]:
     return _out(db, sources)
 
 
-@router.post(
-    "/workspaces/{workspace_id}/ingest-sources",
-    response_model=IngestSourceToken,
-    status_code=status.HTTP_201_CREATED,
-)
-def create_source(body: IngestSourceCreate, access: CanManage, db: Db) -> IngestSourceToken:
-    """Create a source and its service account. The token is in this response only."""
-    slug = re.sub(r"[^a-z0-9]+", "-", body.name.lower()).strip("-")[:30] or "source"
+def _service_account(db: Session, access: WorkspaceAccess, name: str) -> User:
+    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:30] or "source"
     service = User(
         username=f"ingest-{slug}-{secrets.token_hex(3)}",
-        display_name=f"Live source: {body.name}"[:128],
+        display_name=f"Live source: {name}"[:128],
         password_hash=_SERVICE_PASSWORD,
         is_service=True,
     )
@@ -155,6 +153,28 @@ def create_source(body: IngestSourceCreate, access: CanManage, db: Db) -> Ingest
     db.add(
         WorkspaceMembership(workspace_id=access.id, user_id=service.id, role=WorkspaceRole.ANALYST)
     )
+    return service
+
+
+def _add_source(db: Session, access: WorkspaceAccess, source: IngestSource) -> None:
+    db.add(source)
+    try:
+        db.flush()
+    except IntegrityError as exc:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "A live source with this name already exists."
+        ) from exc
+    _log(db, access, "ingest_source.created", source.id, new=_public(source))
+
+
+@router.post(
+    "/workspaces/{workspace_id}/ingest-sources",
+    response_model=IngestSourceToken,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_source(body: IngestSourceCreate, access: CanManage, db: Db) -> IngestSourceToken:
+    """Create a source and its service account. The token is in this response only."""
+    service = _service_account(db, access, body.name)
     token = _new_token()
     source = IngestSource(
         workspace_id=access.id,
@@ -166,16 +186,88 @@ def create_source(body: IngestSourceCreate, access: CanManage, db: Db) -> Ingest
         service_user_id=service.id,
         created_by=access.actor.id,
     )
-    db.add(source)
-    try:
-        db.flush()
-    except IntegrityError as exc:
-        raise HTTPException(
-            status.HTTP_409_CONFLICT, "A live source with this name already exists."
-        ) from exc
-    _log(db, access, "ingest_source.created", source.id, new=_public(source))
+    _add_source(db, access, source)
     db.commit()
     return IngestSourceToken(source=_out(db, [source])[0], token=token)
+
+
+@router.get("/log-folders", response_model=LogFolders)
+def log_folders(actor: SystemAdmin) -> LogFolders:
+    """Folders under the mounted log folder, for picking one. System administrators only: the
+    log folder is on the host, outside any workspace."""
+    root = evidence.log_root()
+    return LogFolders(mounted=root.is_dir(), folders=folder_sources.list_folders())
+
+
+@router.post(
+    "/workspaces/{workspace_id}/folder-sources",
+    response_model=IngestSourceOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_folder_source(body: FolderSourceCreate, access: CanManage, db: Db) -> IngestSourceOut:
+    """A source that reads finished log files in place from a folder on the host. Needs a
+    workspace administrator who is also a system administrator, because the folder is shared by
+    the whole installation."""
+    if not access.actor.user.is_system_admin:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "Only a system administrator can connect a folder on the host to a workspace.",
+        )
+    try:
+        rel = folder_sources.normalize_folder(body.folder_path)
+    except folder_sources.FolderPathError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+    if not folder_sources.folder_exists(rel):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "That folder is not in the log folder. Check CARTOGRAPHER_LOG_FOLDER and the path.",
+        )
+    service = _service_account(db, access, body.name)
+    source = IngestSource(
+        workspace_id=access.id,
+        name=body.name,
+        kind=body.kind,
+        description=body.description,
+        folder_path=rel,
+        service_user_id=service.id,
+        created_by=access.actor.id,
+    )
+    _add_source(db, access, source)
+    db.commit()
+    jobs.enqueue_folder_scan(source.id, service.id)
+    return _out(db, [source])[0]
+
+
+@router.post(
+    "/workspaces/{workspace_id}/ingest-sources/{source_id}/scan",
+    status_code=status.HTTP_202_ACCEPTED,
+)
+def scan_now(source_id: uuid.UUID, access: CanManage, db: Db) -> dict[str, bool]:
+    source = _get(db, access.id, source_id)
+    if source.folder_path is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "This source receives pushed batches.")
+    if source.revoked_at is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "This source is revoked.")
+    _log(db, access, "ingest_source.scan_requested", source.id)
+    db.commit()
+    return {"queued": jobs.enqueue_folder_scan(source.id, source.service_user_id)}
+
+
+@router.get(
+    "/workspaces/{workspace_id}/ingest-sources/{source_id}/files",
+    response_model=list[FolderSourceFileOut],
+)
+def folder_files(source_id: uuid.UUID, access: CanRead, db: Db) -> list[FolderSourceFile]:
+    """The files a folder source looked at most recently, with what came of each."""
+    source = _get(db, access.id, source_id)
+    return list(
+        db.scalars(
+            select(FolderSourceFile)
+            .where(FolderSourceFile.source_id == source.id)
+            .order_by(FolderSourceFile.seen_at.desc(), FolderSourceFile.rel_path)
+            .limit(200)
+        )
+    )
 
 
 @router.post(
@@ -187,6 +279,8 @@ def replace_token(source_id: uuid.UUID, access: CanManage, db: Db) -> IngestSour
     source = _get(db, access.id, source_id)
     if source.revoked_at is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, "This source is revoked.")
+    if source.folder_path is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "A folder source has no token.")
     token = _new_token()
     prior = _public(source)
     source.token_hash = tokens.token_hash(token)

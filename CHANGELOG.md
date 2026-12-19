@@ -7,6 +7,12 @@
   the network value). Present since M1.
 
 ### Added
+- Folder sources (ADR 0030, migration 0023_folder_sources): read Zeek or Sysmon logs already on
+  the host, in place, from a folder mounted read-only with `CARTOGRAPHER_LOG_FOLDER`. Rotated
+  files are hashed and recorded as evidence that points at the file, then parsed like a live
+  batch; open logs under `current/` and files still changing are left alone. The worker now runs
+  the Celery scheduler (`-B`) to scan every minute. Files read in place are re-checked against
+  their hash before every parse or download and are not included in backups.
 - Storage locations can be chosen: `CARTOGRAPHER_POSTGRES_DATA`, `CARTOGRAPHER_EVIDENCE_DATA`,
   `CARTOGRAPHER_QUEUE_DATA`, `CARTOGRAPHER_PACKETS_SCRATCH` and `CARTOGRAPHER_OLLAMA_MODELS` take
   a host directory in place of the named volume. The readiness check now includes

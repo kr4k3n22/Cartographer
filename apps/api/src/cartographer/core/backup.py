@@ -89,7 +89,14 @@ def revision(conn: Connection) -> str:
 
 
 def evidence_hashes(conn: Connection) -> list[str]:
-    rows = conn.execute(text("SELECT DISTINCT sha256 FROM evidence_items ORDER BY sha256"))
+    # Files read in place from the operator's log folder (ADR 0030) are not in the store and are
+    # not backed up; the operator's folder is theirs to keep. Their records and hashes are in
+    # the database dump.
+    rows = conn.execute(
+        text(
+            "SELECT DISTINCT sha256 FROM evidence_items WHERE external_path IS NULL ORDER BY sha256"
+        )
+    )
     return [str(r[0]) for r in rows]
 
 
