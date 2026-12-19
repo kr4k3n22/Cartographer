@@ -179,6 +179,22 @@ export interface AssetSummary {
   updated_at: string;
   primary_ip: string | null;
   segment_ids: string[];
+  /** The newest device identification: inferred by rules, never an analyst's statement. */
+  device?: DeviceBrief | null;
+}
+
+export interface DeviceBrief {
+  label: string;
+  device_class: string;
+  os: string;
+  os_version: string;
+  vendor: string;
+  model: string;
+  confidence: number;
+  level: "high" | "medium" | "low";
+  state: string;
+  identified_at: string;
+  inferred: true;
 }
 
 export interface Asset extends AssetSummary {
@@ -281,7 +297,7 @@ export const ASSET_TYPES = [
   "hypervisor", "virtual_machine", "container", "router", "switch", "firewall",
   "access_point", "vpn_concentrator", "load_balancer", "proxy", "security_appliance",
   "storage", "printer", "iot", "plc", "hmi", "ot_device", "mobile_device",
-  "voip_server", "ntp_server", "log_collector",
+  "voip_server", "ntp_server", "log_collector", "tv", "game_console", "media_player", "camera",
   "external_service", "unknown",
 ];
 export const ASSESSMENT = [
@@ -1356,6 +1372,72 @@ export interface RoleAssessment {
   created_at: string;
   reviewed_at: string | null;
 }
+
+// --- Device identification (ADR 0033) ----------------------------------------------------------
+
+export type DeviceAttr = "os" | "os_version" | "device_class" | "vendor" | "model";
+
+export interface DeviceSignal {
+  source: string;
+  rule: string;
+  /** The value as recorded (a user agent, a host name, a DNS name). Untrusted text. */
+  observed: string;
+  weight: number;
+  claims: Partial<Record<DeviceAttr, string>>;
+  note: string;
+  records: number;
+  evidence_ids: string[];
+}
+
+export interface DeviceAttribute {
+  value: string;
+  score: number;
+  level: "high" | "medium" | "low";
+  contested: boolean;
+  candidates: { value: string; score: number; signals: number[] }[];
+}
+
+/** A rules-based identification; never applied to an asset without an analyst accepting it. */
+export interface DeviceIdentification {
+  id: string;
+  asset_id: string;
+  asset_name: string;
+  window_start: string;
+  window_end: string;
+  method: string;
+  label: string;
+  device_class: string;
+  os: string;
+  os_version: string;
+  vendor: string;
+  model: string;
+  confidence: number;
+  attributes: { values: Partial<Record<DeviceAttr, DeviceAttribute>>; signals: DeviceSignal[] };
+  basis: {
+    names?: string[];
+    macs?: string[];
+    addresses?: string[];
+    missing?: string[];
+    random_macs?: number;
+    previously_rejected?: string;
+    [key: string]: unknown;
+  };
+  current_type: string;
+  suggested_type: string;
+  state: "pending" | "accepted" | "rejected" | "superseded" | "informational";
+  review_note: string;
+  created_at: string;
+  reviewed_at: string | null;
+}
+
+/** Device class names in words. */
+export const DEVICE_CLASSES: Record<string, string> = {
+  computer: "Computer", laptop: "Laptop", server: "Server", virtual_machine: "Virtual machine",
+  mobile: "Phone or tablet", phone: "Phone", tablet: "Tablet", tv: "TV", media_player: "Media player",
+  smart_speaker: "Smart speaker", game_console: "Game console", printer: "Printer", camera: "Camera",
+  network: "Network device", router: "Router", access_point: "Access point", storage: "Network storage",
+  iot: "Smart home or IoT device", sbc: "Single-board computer",
+};
 
 /** "72%" for a 0..1 score. */
 export function scorePercent(score: number): string {

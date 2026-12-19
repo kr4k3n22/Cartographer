@@ -179,7 +179,12 @@ def _summary(log: str, r: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     if log == "dhcp":
         d = {"host_name": cap(r.get("host_name"), 253), "mac": _mac(r.get("mac")),
              "assigned_addr": _ip(r.get("assigned_addr")), "domain": cap(r.get("domain"), 253),
-             "msg_types": [cap(str(m), 16) for m in (r.get("msg_types") or [])][:8]}  # fmt: skip
+             "msg_types": [cap(str(m), 16) for m in (r.get("msg_types") or [])][:8],
+             "client_fqdn": cap(r.get("client_fqdn"), 253),
+             # Option 60 vendor class: Zeek's protocols/dhcp/software policy logs it as
+             # client_software; some sensor packages log it as vendor_class.
+             "client_software": cap(r.get("client_software") or r.get("vendor_class"),
+                                    200)}  # fmt: skip
         return f"DHCP {d['host_name'] or '?'} {d['mac']} → {d['assigned_addr'] or '?'}", d
     if log == "kerberos":
         d = {

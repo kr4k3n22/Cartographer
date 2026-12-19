@@ -3,6 +3,9 @@
 import logging
 import uuid
 
+import redis
+
+from cartographer.core.settings import get_settings
 from cartographer.worker.app import celery_app
 
 log = logging.getLogger(__name__)
@@ -76,5 +79,29 @@ def enqueue_folder_scan(source_id: uuid.UUID, user_id: uuid.UUID) -> bool:
         )
     except Exception:
         log.warning("Could not enqueue folder scan %s", source_id, exc_info=True)
+        return False
+    return True
+
+
+DEVICE_ID_DELAY = 30
+
+
+def enqueue_device_identification(workspace_id: uuid.UUID, user_id: uuid.UUID) -> bool:
+    """Refresh device identification shortly after an import (ADR 0033). Imports that finish
+    close together share one run: the first one sets a short-lived key and queues the run with
+    a delay; the others see the key and do nothing. False if nothing was queued."""
+    try:
+        client = redis.Redis.from_url(str(get_settings().queue_url), socket_timeout=2)
+        if not client.set(f"cartographer:device-id:{workspace_id}", "1", nx=True,
+                          ex=DEVICE_ID_DELAY):  # fmt: skip
+            return False
+        celery_app.send_task(
+            "cartographer.identify_devices",
+            args=[str(workspace_id), str(user_id)],
+            countdown=DEVICE_ID_DELAY,
+            retry=False,
+        )
+    except Exception:
+        log.warning("Could not queue device identification for %s", workspace_id, exc_info=True)
         return False
     return True

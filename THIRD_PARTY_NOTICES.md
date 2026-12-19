@@ -42,6 +42,21 @@ their tactic and technique IDs, names, parents and platforms, and shows the MITR
 notice with the matrix. Navigator layer files exported by Cartographer follow MITRE's published
 layer format.
 
+## MAC address vendors (IEEE registry, via netaddr)
+
+Device identification (ADR 0033) names the maker of a MAC address with the IEEE Registration
+Authority's public MA-L (OUI) and IAB listings, as bundled in the netaddr package (BSD-3-Clause,
+Copyright (c) 2008 David P. D. Moss and netaddr contributors). The listings are public
+registration records published by the IEEE for looking up assignments; netaddr redistributes
+them unmodified and Cartographer reads them as they ship. Operators can add newer IEEE CSV
+exports (oui.csv, mam.csv, oui36.csv) to the reference folder. A vendor names who the address
+block is registered to, and Cartographer shows it that way.
+
+The rules that turn user agents, host names, DNS names, mDNS services, ports and banners into
+device types are written for Cartographer from public product documentation. No third-party
+fingerprint database (Fingerbank, Nmap's nmap-mac-prefixes or OS database, JA3/JA4 lists) is
+copied or shipped.
+
 ## Sigma rules
 
 Cartographer reads rules in the Sigma format (the specification is published by the Sigma

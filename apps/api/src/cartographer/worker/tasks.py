@@ -3,9 +3,18 @@
 import uuid
 from typing import Any
 
-from cartographer.core import ai, baseline, discovery, folder_sources, ingest, ip_reference
+from cartographer.core import (
+    ai,
+    baseline,
+    device_id,
+    discovery,
+    folder_sources,
+    ingest,
+    ip_reference,
+    jobs,
+)
 from cartographer.core.db import new_session
-from cartographer.core.models import ScanJob
+from cartographer.core.models import ScanJob, User
 from cartographer.worker.app import celery_app
 
 INGEST_TASK = "cartographer.ingest_evidence"
@@ -22,7 +31,24 @@ def ingest_evidence(job_id: str, user_id: str) -> str:
     """Parse one evidence item. Runs with the uploader's identity so row-level security applies."""
     with new_session(uuid.UUID(user_id)) as db:
         job = ingest.run_job(db, uuid.UUID(job_id))
-        return job.status.value
+        status, workspace_id = job.status.value, job.workspace_id
+    if status == "succeeded":
+        jobs.enqueue_device_identification(workspace_id, uuid.UUID(user_id))
+    return status
+
+
+@celery_app.task(name="cartographer.identify_devices")  # type: ignore[untyped-decorator]
+def identify_devices(workspace_id: str, user_id: str) -> int:
+    """Refresh device identification for a workspace after imports, as the importing user, so
+    row-level security applies. Returns how many assets were identified."""
+    with new_session(uuid.UUID(user_id)) as db:
+        user = db.get(User, uuid.UUID(user_id))
+        if user is None:
+            return 0
+        result = device_id.run(db, uuid.UUID(workspace_id), user.id, user.username,
+                               trigger="import")  # fmt: skip
+        db.commit()
+        return result.identified
 
 
 @celery_app.task(name="cartographer.compute_baseline")  # type: ignore[untyped-decorator]
