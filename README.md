@@ -64,6 +64,11 @@ docker compose logs cartographer-migrate | grep "setup token"
 Open <http://127.0.0.1:8080>, which redirects to the setup page, and enter the token. Service
 health is at <http://127.0.0.1:8080/status>.
 
+The UI only listens on `127.0.0.1` by default, so it opens on the server itself but not from your
+laptop. To reach it over the LAN, set `CARTOGRAPHER_BIND_ADDRESS` in `.env` to the server's LAN
+address (for example `192.168.0.114`) and run `docker compose up -d`. See the install guide,
+section 6, before anyone else uses it.
+
 To check the stack end to end (health, first-run setup, sign-in, workspace and asset creation,
 worker round trip, no outbound network, persistence across restart) in a throwaway compose project:
 

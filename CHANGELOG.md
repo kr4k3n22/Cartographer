@@ -7,6 +7,9 @@
   the network value). Present since M1.
 
 ### Added
+- The README, install guide and `.env.example` explain that the UI only answers on the server by
+  default and how to open it on the LAN with `CARTOGRAPHER_BIND_ADDRESS`, with commands to check
+  where it listens.
 - `scripts/init-env.sh` creates `.env` from `.env.example` with generated database and queue
   passwords, and never changes a password that is already set. The README and install guide
   quick start use it, so following them as written no longer stops with "required variable

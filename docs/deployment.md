@@ -15,7 +15,10 @@ of free memory. No other host software.
 2. `docker compose up -d --build`.
 3. Read the one-time setup token: `docker compose logs cartographer-migrate | grep "setup token"`.
    It is valid for 24 hours and works once.
-4. Open `http://127.0.0.1:8080` (change with `CARTOGRAPHER_BIND_ADDRESS` and `CARTOGRAPHER_HTTP_PORT`).
+4. Open `http://127.0.0.1:8080` on the server (change with `CARTOGRAPHER_BIND_ADDRESS` and
+   `CARTOGRAPHER_HTTP_PORT`). The default address only answers on the server itself; to open it
+   from another machine, set `CARTOGRAPHER_BIND_ADDRESS` to the server's LAN address and run
+   `docker compose up -d` (install guide section 6).
    With no administrator yet, the UI goes to the setup page. Enter the token, a username and a
    password of at least 12 characters.
 

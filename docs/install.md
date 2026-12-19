@@ -133,7 +133,7 @@ start until both are set.
 | --- | --- | --- |
 | `CARTOGRAPHER_DB_PASSWORD` | required | Postgres password. Set it before the first start. Changing it later means changing it inside Postgres too. |
 | `CARTOGRAPHER_QUEUE_PASSWORD` | required | Password for the job queue (Valkey). |
-| `CARTOGRAPHER_BIND_ADDRESS` | `127.0.0.1` | Interface the web UI listens on. Keep it local and put an HTTPS proxy in front ([section 6](#6-serve-it-over-https)). |
+| `CARTOGRAPHER_BIND_ADDRESS` | `127.0.0.1` | Interface the web UI listens on. The default only answers on the server itself. Set the server's LAN address to open it from other machines, and put an HTTPS proxy in front before others use it ([section 6](#6-serve-it-over-https)). |
 | `CARTOGRAPHER_HTTP_PORT` | `8080` | Port the web UI listens on. |
 | `CARTOGRAPHER_ENVIRONMENT` | `production` | `development` shows the interactive API docs. Use it only on a workstation. |
 | `CARTOGRAPHER_COOKIE_SECURE` | `false` | Set `true` once users reach Cartographer over HTTPS. |
@@ -204,6 +204,45 @@ From here you can upload evidence (Nmap XML, inventory CSV, packet captures, Zee
 CSV exports) on the Evidence page. Parsed hosts wait on Review until an analyst accepts them.
 
 ## 6. Serve it over HTTPS
+
+### Reaching it from another machine
+
+By default the web UI only listens on `127.0.0.1`, so it opens on the server itself
+(`curl http://127.0.0.1:8080/healthz`) but not from other machines. Browsing to
+`http://<server-address>:8080` from a laptop then fails with "connection refused" or times out.
+This is on purpose: nothing is exposed until you choose to.
+
+For a quick look from a trusted LAN, bind it to the server's LAN address in `.env` and recreate
+the web container:
+
+```sh
+CARTOGRAPHER_BIND_ADDRESS=192.168.0.114   # the server's own LAN address
+```
+
+```sh
+docker compose up -d
+```
+
+Prefer the LAN address over `0.0.0.0`, which also listens on every other interface (VPNs, a
+second NIC, Docker's bridges). Docker publishes ports with its own firewall rules, which are
+applied ahead of `ufw`, so `ufw` does not block a published port. Use the bind address, or an
+upstream firewall, to decide who can reach it. Over plain HTTP the session cookie and every live
+source token cross the network unencrypted, so use HTTPS as below before anyone else signs in or
+any forwarder sends logs.
+
+If it still does not open, run these on the server:
+
+```sh
+docker compose ps                                  # cartographer-web should be "healthy"
+ss -tlnp | grep 8080                               # shows the address it listens on
+curl -sS http://127.0.0.1:8080/healthz             # works on the server itself?
+curl -sS http://192.168.0.114:8080/healthz         # works on the LAN address?
+sudo ufw status; sudo iptables -L DOCKER-USER -n   # any rules of your own in the way?
+```
+
+If the port is taken by something else, change `CARTOGRAPHER_HTTP_PORT` instead.
+
+### HTTPS with a reverse proxy
 
 Anyone else who uses Cartographer, and any forwarder that sends logs to it, should reach it over
 HTTPS. Live source tokens travel with every batch. Keep Cartographer listening on 127.0.0.1 and
@@ -634,6 +673,7 @@ they are unreferenced and take only disk space.
 
 | Symptom | What to check |
 | --- | --- |
+| The UI opens on the server but not from another machine | `CARTOGRAPHER_BIND_ADDRESS` is `127.0.0.1` (the default). See [section 6](#6-serve-it-over-https), "Reaching it from another machine". |
 | `set CARTOGRAPHER_DB_PASSWORD in .env` | `.env` is missing a required value (run `scripts/init-env.sh`), or you ran Compose from another folder. |
 | A container stays `unhealthy` | `docker compose logs <service>`. `cartographer-migrate` must show `exited (0)` before the API starts. |
 | Web page says the API is unreachable | `docker compose ps` and `docker compose logs cartographer-api`. |
