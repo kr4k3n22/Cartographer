@@ -78,8 +78,8 @@ for _ in $(seq 1 30); do
   sleep 1
 done
 [ "$st" = "succeeded" ] || fail "import job did not finish (status $st)"
-[ "$(api GET "/workspaces/$ws/observations" | python3 -c 'import json,sys; print(json.load(sys.stdin)["total"])')" = "2" ] \
-  || fail "expected 2 observations"
+[ "$(api GET "/workspaces/$ws/observations?state=accepted" | python3 -c 'import json,sys; print(json.load(sys.stdin)["total"])')" = "2" ] \
+  || fail "expected 2 accepted observations"
 [ "$(api GET "/workspaces/$ws/observations?state=pending" | python3 -c 'import json,sys; print(json.load(sys.stdin)["total"])')" = "0" ] \
   || fail "automatic map building left new hosts pending"
 auto_map="$(api GET "/workspaces/$ws/maps" | python3 -c 'import json,sys; print(next(m["id"] for m in json.load(sys.stdin) if m["auto_built"]))')" \
