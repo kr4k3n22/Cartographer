@@ -15,9 +15,11 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, func, or_, select, text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
+from cartographer.core import sigma
 from cartographer.core.models import (
     Asset,
     AssetIdentifier,
@@ -25,6 +27,7 @@ from cartographer.core.models import (
     EndpointEvent,
     IdentifierKind,
     ProtocolEvent,
+    SigmaRule,
 )
 
 MAX_HITS_PER_RULE = 2000
@@ -39,6 +42,11 @@ class Rule:
     level: str
     needs: str
     description: str
+    # "builtin" for the fixed rules, "sigma" for rules analysts added (ADR 0025).
+    source: str = "builtin"
+    # Stored record kinds a Sigma rule reads, to say whether the workspace has that data.
+    kinds: tuple[str, ...] = ()
+    sigma_source: str = ""
 
 
 RULES: dict[str, Rule] = {
@@ -223,6 +231,8 @@ class Hit:
     last_ts: datetime | None = None
     related: list[uuid.UUID] = field(default_factory=list)
     suppressed_by: uuid.UUID | None = None
+    title: str = ""
+    techniques: list[str] = field(default_factory=list)
 
 
 def base_name(path: str) -> str:
@@ -587,6 +597,54 @@ def _suppressed(hit: Hit, rules: list[BaselineSuppression]) -> uuid.UUID | None:
     return None
 
 
+SIGMA_PREFIX = "sigma:"
+SIGMA_TIMEOUT_MS = 10_000
+
+
+def rules_for(db: Session, ws: uuid.UUID, include_disabled: bool = False) -> dict[str, Rule]:
+    """The built-in rules followed by the workspace's Sigma rules (enabled ones by default)."""
+    q = select(SigmaRule).where(SigmaRule.workspace_id == ws).order_by(SigmaRule.created_at)
+    if not include_disabled:
+        q = q.where(SigmaRule.enabled.is_(True))
+    out = dict(RULES)
+    for r in db.scalars(q):
+        out[f"{SIGMA_PREFIX}{r.id}"] = Rule(
+            f"{SIGMA_PREFIX}{r.id}",
+            r.title,
+            tuple(r.techniques),
+            r.level,
+            f"Sysmon {r.category}",
+            r.description,
+            source="sigma",
+            kinds=(sigma.CATEGORIES.get(r.category, ""),),
+            sigma_source=r.source,
+        )
+    return out
+
+
+def _sigma_hits(c: Context, rule: Rule, compiled: sigma.Compiled) -> list[Hit]:
+    """Run one compiled Sigma rule. A statement timeout stops a slow rule without ending the
+    caller's transaction."""
+    previous = c.db.scalar(text("SELECT current_setting('statement_timeout')"))
+    # On an error the savepoint is rolled back, which also undoes the local setting.
+    with c.db.begin_nested():
+        c.db.execute(
+            text("SELECT set_config('statement_timeout', :ms, true)"),
+            {"ms": str(SIGMA_TIMEOUT_MS)},
+        )
+        events = c.endpoint(compiled.kind, compiled.where)
+        c.db.execute(text("SELECT set_config('statement_timeout', :v, true)"), {"v": previous})
+    hits = []
+    for e in events:
+        what = base_name(e.image) or base_name(e.target) or e.kind
+        detail = e.command_line or e.target or e.resp_h
+        summary = f"{what} on {e.computer or 'unknown host'}" + (
+            f": {detail[:300]}" if detail else ""
+        )
+        hits.append(_endpoint_hit(rule.id, e, summary, level=rule.level))
+    return hits
+
+
 def run(
     db: Session,
     ws: uuid.UUID,
@@ -594,15 +652,38 @@ def run(
     end: datetime,
     rules: Iterable[str] | None = None,
 ) -> tuple[list[Hit], dict[str, Any]]:
-    """Run the chosen rules (all by default) over [start, end)."""
+    """Run the chosen rules (all built-in and enabled Sigma rules by default) over
+    [start, end)."""
     ctx = Context(db, ws, start, end)
+    table = rules_for(db, ws, include_disabled=rules is not None)
     hits: list[Hit] = []
-    truncated = []
-    for rule_id in rules or RULES:
-        found = RUNNERS[rule_id](ctx)
+    truncated: list[str] = []
+    failed: dict[str, str] = {}
+    for rule_id in rules or table:
+        rule = table.get(rule_id)
+        if rule is None:
+            continue
+        if rule.source == "sigma":
+            try:
+                found = _sigma_hits(ctx, rule, sigma.compile_rule(rule.sigma_source))
+            except sigma.SigmaError as exc:
+                failed[rule_id] = str(exc)
+                continue
+            except DBAPIError as exc:
+                failed[rule_id] = (
+                    "Stopped after 10 seconds."
+                    if "statement timeout" in str(exc.orig)
+                    else "The database refused the rule: " + str(exc.orig).splitlines()[0]
+                )
+                continue
+        else:
+            found = RUNNERS[rule_id](ctx)
         if len(found) > MAX_HITS_PER_RULE:
             truncated.append(rule_id)
             found = found[:MAX_HITS_PER_RULE]
+        for h in found:
+            h.title = rule.title
+            h.techniques = list(rule.techniques)
         hits.extend(found)
     now = datetime.now(UTC)
     suppressions = list(
@@ -618,7 +699,7 @@ def run(
         h.suppressed_by = _suppressed(h, suppressions)
     order = {"high": 0, "medium": 1, "low": 2}
     hits.sort(key=lambda h: (order.get(h.level, 3), h.ts))
-    return hits, {"truncated_rules": truncated}
+    return hits, {"truncated_rules": truncated, "failed_rules": failed, "rules": table}
 
 
 # --- process chains -----------------------------------------------------------------------------

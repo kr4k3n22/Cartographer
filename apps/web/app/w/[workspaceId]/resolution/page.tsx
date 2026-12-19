@@ -229,7 +229,7 @@ function History({ canEdit, onDone }: { canEdit: boolean; onDone: (msg: string) 
       <h2 style={{ margin: 0 }}>History</h2>
       {error && <p className="error" role="alert">{error}</p>}
       {actions.data?.length === 0 && <p className="muted small">No merges or splits yet.</p>}
-      <table className="grid small">
+      <table className="data small">
         <tbody>
           {actions.data?.map((a) => (
             <tr key={a.id}>

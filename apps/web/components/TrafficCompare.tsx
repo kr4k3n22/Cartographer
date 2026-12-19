@@ -51,7 +51,7 @@ function Pairs({ title, note, list, show }: {
     <section style={{ marginTop: 12 }}>
       <h3>{title} <span className="muted small">({list.total.toLocaleString()}{list.total > list.items.length ? `, first ${list.items.length} shown` : ""})</span></h3>
       <p className="small muted">{note}</p>
-      <table className="grid">
+      <table className="data">
         <thead>
           <tr>
             <th>From</th><th>To</th><th>Port</th><th>Service</th>

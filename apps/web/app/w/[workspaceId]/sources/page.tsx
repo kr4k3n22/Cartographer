@@ -76,7 +76,7 @@ function Batches({ base, source }: { base: string; source: IngestSource }) {
   if (!batches.data) return <p className="muted small">Loading batches…</p>;
   if (batches.data.length === 0) return <p className="muted small">No batches received yet.</p>;
   return (
-    <table className="grid small" style={{ marginTop: 4 }}>
+    <table className="data small" style={{ marginTop: 4 }}>
       <thead><tr><th>Received</th><th>Size</th><th>Parse</th><th>Records</th><th>Notes</th></tr></thead>
       <tbody>
         {batches.data.map((b) => {
@@ -157,7 +157,7 @@ export default function LiveSourcesPage() {
       {error && <p className="error" role="alert">{error}</p>}
       {issued && <TokenPanel issued={issued} onClose={() => setIssued(null)} />}
 
-      <table className="grid" style={{ marginTop: 12 }}>
+      <table className="data" style={{ marginTop: 12 }}>
         <thead>
           <tr>
             <th>Name</th><th>Sends</th><th>Token</th><th>Status</th><th>Last batch</th><th>Batches</th><th>Received</th>

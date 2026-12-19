@@ -58,7 +58,7 @@ export function ProcessChain({ base, guid, onClose }: { base: string; guid: stri
           {t.activity.length === 0 ? (
             <p className="muted">No other events were collected for this process.</p>
           ) : (
-            <table className="grid">
+            <table className="data">
               <thead><tr><th>Time</th><th>Event</th><th>What happened</th></tr></thead>
               <tbody>
                 {t.activity.map((e) => (

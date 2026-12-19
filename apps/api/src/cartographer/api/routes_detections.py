@@ -55,8 +55,10 @@ def rule_data_present(db: Session, ws: uuid.UUID) -> dict[str, bool]:
         )
     }
     out = {}
-    for rule in detections.RULES.values():
-        if rule.id in _NEEDS_PROTOCOL:
+    for rule in detections.rules_for(db, ws, include_disabled=True).values():
+        if rule.source == "sigma":
+            out[rule.id] = any(k in kinds for k in rule.kinds)
+        elif rule.id in _NEEDS_PROTOCOL:
             out[rule.id] = _NEEDS_PROTOCOL[rule.id] in protocols
         else:
             out[rule.id] = any(k in kinds for k in _NEEDS_ENDPOINT.get(rule.id, []))
@@ -66,6 +68,7 @@ def rule_data_present(db: Session, ws: uuid.UUID) -> dict[str, bool]:
 @router.get("/workspaces/{workspace_id}/detections/rules", response_model=list[DetectionRuleOut])
 def list_rules(access: CanRead, db: Db) -> list[DetectionRuleOut]:
     present = rule_data_present(db, access.id)
+    enabled = detections.rules_for(db, access.id)
     return [
         DetectionRuleOut(
             id=rule.id,
@@ -75,8 +78,10 @@ def list_rules(access: CanRead, db: Db) -> list[DetectionRuleOut]:
             needs=rule.needs,
             description=rule.description,
             data_present=present[rule.id],
+            source=rule.source,
+            enabled=rule.id in enabled,
         )
-        for rule in detections.RULES.values()
+        for rule in detections.rules_for(db, access.id, include_disabled=True).values()
     ]
 
 
@@ -101,8 +106,9 @@ def run_detections(
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, "A window can be at most 92 days."
         )
+    known = detections.rules_for(db, access.id, include_disabled=True)
     for r in rule or []:
-        if r not in detections.RULES:
+        if r not in known:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"Unknown rule {r!r}.")
     hits, info = detections.run(db, access.id, start, end, rule or None)
     suppressed = sum(1 for h in hits if h.suppressed_by is not None)
@@ -116,8 +122,9 @@ def run_detections(
     items = [
         DetectionHitOut(
             rule=h.rule,
-            title=detections.RULES[h.rule].title,
-            techniques=list(detections.RULES[h.rule].techniques),
+            title=h.title,
+            techniques=h.techniques,
+            rule_source=known[h.rule].source,
             ts=h.ts,
             last_ts=h.last_ts,
             subject=h.subject,
@@ -150,6 +157,7 @@ def run_detections(
         suppressed=suppressed,
         by_rule=by_rule,
         truncated_rules=info["truncated_rules"],
+        failed_rules=info["failed_rules"],
     )
 
 

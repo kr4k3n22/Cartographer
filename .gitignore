@@ -12,3 +12,7 @@ sbom/
 # Operator-supplied ASN/country databases are not committed.
 reference/*
 !reference/.gitkeep
+
+# Local tool output
+dump.rdb
+apps/web/AGENTS.md

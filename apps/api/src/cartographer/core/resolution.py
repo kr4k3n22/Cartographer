@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session, aliased
 
 from cartographer.core import audit
 from cartographer.core.models import (
+    AdversaryPathHop,
     Asset,
     AssetIdentifier,
     AssetNote,
@@ -425,6 +426,12 @@ def merge(
         db.scalars(select(ServiceObservation.id).where(ServiceObservation.asset_id == s))
     )
     notes = list(db.scalars(select(AssetNote.id).where(AssetNote.asset_id == s)))
+    hops_from = list(
+        db.scalars(select(AdversaryPathHop.id).where(AdversaryPathHop.source_asset_id == s))
+    )
+    hops_to = list(
+        db.scalars(select(AdversaryPathHop.id).where(AdversaryPathHop.target_asset_id == s))
+    )
     decisions = [
         audit.snapshot(d)
         for d in db.scalars(
@@ -448,6 +455,8 @@ def merge(
         "host_suggestions": _ids(host_sugg),
         "service_observations": _ids(svc_obs),
         "notes": _ids(notes),
+        "path_hops_from": _ids(hops_from),
+        "path_hops_to": _ids(hops_to),
         "decisions": decisions,
     }
 
@@ -488,6 +497,20 @@ def merge(
         )
     if notes:
         db.execute(update(AssetNote).where(AssetNote.id.in_(notes)).values(asset_id=t))
+    # Adversary path hops follow the merge; a hop between the two merged assets becomes a hop
+    # from the kept asset to itself, which undo restores.
+    if hops_from:
+        db.execute(
+            update(AdversaryPathHop)
+            .where(AdversaryPathHop.id.in_(hops_from))
+            .values(source_asset_id=t)
+        )
+    if hops_to:
+        db.execute(
+            update(AdversaryPathHop)
+            .where(AdversaryPathHop.id.in_(hops_to))
+            .values(target_asset_id=t)
+        )
     if tags_added:
         target.tags = [*target.tags, *tags_added]
     _touch(target, actor_id)
@@ -549,6 +572,8 @@ def _undo_merge(db: Session, action: ResolutionAction, actor_id: uuid.UUID) -> d
     move_back(HostObservation, "suggested_asset_id", d["host_suggestions"], "host_suggestions")
     move_back(ServiceObservation, "asset_id", d["service_observations"], "service_observations")
     move_back(AssetNote, "asset_id", d.get("notes", []), "notes")
+    move_back(AdversaryPathHop, "source_asset_id", d.get("path_hops_from", []), "path_hops")
+    move_back(AdversaryPathHop, "target_asset_id", d.get("path_hops_to", []), "path_hops")
 
     for entry in d["relationships_moved"]:
         rel = db.get(Relationship, uuid.UUID(entry["id"]))
@@ -750,12 +775,17 @@ def _undo_split(db: Session, action: ResolutionAction, actor_id: uuid.UUID) -> d
             ),
             (MapNode, MapNode.asset_id == n),
             (AssetSegment, AssetSegment.asset_id == n),
+            (
+                AdversaryPathHop,
+                (AdversaryPathHop.source_asset_id == n) | (AdversaryPathHop.target_asset_id == n),
+            ),
         )
     )
     if extra_idents or extra_obs or other_refs:
         raise ResolutionConflictError(
-            f"{new.name} has gained identifiers, observations, relationships, segments or map "
-            f"positions since the split. Merge it into {original.name} instead."
+            f"{new.name} has gained identifiers, observations, relationships, segments, map "
+            "positions or adversary path hops since the split. "
+            f"Merge it into {original.name} instead."
         )
     o = original.id
     db.execute(update(AssetIdentifier).where(AssetIdentifier.asset_id == n).values(asset_id=o))

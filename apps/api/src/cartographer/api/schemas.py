@@ -2,9 +2,16 @@
 
 import uuid
 from datetime import datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 from cartographer.core.models import (
     AssessmentState,
@@ -18,6 +25,7 @@ from cartographer.core.models import (
     InvestigationStatus,
     JobStatus,
     LifecycleState,
+    PathStatus,
     ResolutionKind,
     ReviewState,
     SegmentKind,
@@ -204,11 +212,15 @@ class InvestigationOut(Model):
 # --- segments -------------------------------------------------------------------------------
 
 
+PurdueLevel = Literal["0", "1", "2", "3", "3.5", "4", "5"]
+
+
 class SegmentCreate(Model):
     kind: SegmentKind
     name: Name
     cidr: str | None = None
     vlan_id: int | None = Field(default=None, ge=1, le=4094)
+    purdue_level: PurdueLevel | None = None
     parent_id: uuid.UUID | None = None
     description: Text = ""
 
@@ -219,6 +231,7 @@ class SegmentUpdate(Model):
     name: Name | None = None
     cidr: str | None = None
     vlan_id: int | None = Field(default=None, ge=1, le=4094)
+    purdue_level: PurdueLevel | None = None
     parent_id: uuid.UUID | None = None
     description: Text | None = None
 
@@ -229,6 +242,7 @@ class SegmentOut(Model):
     name: str
     cidr: str | None
     vlan_id: int | None
+    purdue_level: str | None = None
     parent_id: uuid.UUID | None
     description: str
     source_kind: SourceKind
@@ -1094,7 +1108,7 @@ class BaselineComparison(Model):
 
 
 class SuppressionCreate(Model):
-    facet: Annotated[str, StringConstraints(min_length=1, max_length=32)]
+    facet: Annotated[str, StringConstraints(min_length=1, max_length=64)]
     subject: Annotated[str, StringConstraints(max_length=300)] = ""
     value: Annotated[str, StringConstraints(max_length=500)] = ""
     reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
@@ -1217,6 +1231,8 @@ class DetectionRuleOut(Model):
     needs: str
     description: str
     data_present: bool
+    source: str = "builtin"
+    enabled: bool = True
 
 
 class DetectionHitOut(Model):
@@ -1226,6 +1242,7 @@ class DetectionHitOut(Model):
     rule: str
     title: str
     techniques: list[str]
+    rule_source: str = "builtin"
     ts: datetime
     last_ts: datetime | None
     subject: str
@@ -1257,6 +1274,7 @@ class DetectionPage(Model):
     suppressed: int
     by_rule: dict[str, int]
     truncated_rules: list[str]
+    failed_rules: dict[str, str] = Field(default_factory=dict)
 
 
 class ProcessTree(Model):
@@ -1732,3 +1750,899 @@ class AiRequestOut(Model):
     duration_ms: int | None
     error: str
     finished_at: datetime | None
+
+
+# --- map overlays: analyst drawings, adversary paths, map activity ---------------------------
+
+AnnotationKind = Literal["rect", "ellipse", "text", "note", "arrow", "freehand"]
+# Colors are theme tokens, not CSS values, so a stored annotation can never inject styles.
+OverlayColor = Literal["accent", "danger", "warn", "ok", "muted", "text"]
+LayerName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
+Coordinate = Annotated[float, Field(ge=-1e6, le=1e6)]
+TechniqueId = Annotated[
+    str, StringConstraints(strip_whitespace=True, pattern=r"^(T\d{4}(\.\d{3})?)?$")
+]
+
+
+class AnnotationGeometry(Model):
+    x: Coordinate
+    y: Coordinate
+    w: float = Field(gt=0, le=1e5)
+    h: float = Field(gt=0, le=1e5)
+    # Arrow ends and freehand strokes, relative to (x, y).
+    points: list[tuple[Coordinate, Coordinate]] | None = Field(default=None, max_length=2000)
+
+
+def check_geometry(kind: str, g: AnnotationGeometry) -> None:
+    if kind == "arrow" and (g.points is None or len(g.points) != 2):
+        raise ValueError("An arrow needs exactly two points.")
+    if kind == "freehand" and (g.points is None or len(g.points) < 2):
+        raise ValueError("A freehand stroke needs at least two points.")
+    if kind not in ("arrow", "freehand") and g.points is not None:
+        raise ValueError(f"A {kind} has no points.")
+
+
+class AnnotationCreate(Model):
+    kind: AnnotationKind
+    layer: LayerName = "Notes"
+    geometry: AnnotationGeometry
+    color: OverlayColor = "accent"
+    body: Annotated[str, StringConstraints(max_length=2000)] = ""
+
+    @model_validator(mode="after")
+    def _shape(self) -> "AnnotationCreate":
+        check_geometry(self.kind, self.geometry)
+        return self
+
+
+class AnnotationUpdate(Model):
+    version: int
+    layer: LayerName | None = None
+    geometry: AnnotationGeometry | None = None
+    color: OverlayColor | None = None
+    body: Annotated[str, StringConstraints(max_length=2000)] | None = None
+
+
+class AnnotationOut(Model):
+    """An analyst assertion drawn on a map."""
+
+    id: uuid.UUID
+    map_id: uuid.UUID
+    layer: str
+    kind: AnnotationKind
+    geometry: AnnotationGeometry
+    color: OverlayColor
+    body: str
+    created_at: datetime
+    created_by: uuid.UUID
+    created_by_name: str
+    updated_at: datetime | None
+    version: int
+    can_edit: bool
+
+
+class PathCreate(Model):
+    name: Name
+    description: Annotated[str, StringConstraints(max_length=5000)] = ""
+    status: PathStatus = PathStatus.HYPOTHESIS
+    confidence: Confidence = Confidence.UNKNOWN
+    color: OverlayColor = "danger"
+
+
+class PathUpdate(Model):
+    version: int
+    name: Name | None = None
+    description: Annotated[str, StringConstraints(max_length=5000)] | None = None
+    status: PathStatus | None = None
+    confidence: Confidence | None = None
+    color: OverlayColor | None = None
+
+
+HopVerification = Literal["asserted", "suspected", "observed", "confirmed", "disproven"]
+
+
+class HopCreate(Model):
+    source_asset_id: uuid.UUID
+    target_asset_id: uuid.UUID
+    technique: TechniqueId = ""
+    occurred_at: datetime | None = None
+    verification: HopVerification = "asserted"
+    note: Annotated[str, StringConstraints(max_length=5000)] = ""
+    evidence_ids: list[uuid.UUID] = Field(default_factory=list, max_length=50)
+
+
+class HopUpdate(Model):
+    version: int
+    technique: TechniqueId | None = None
+    occurred_at: datetime | None = None
+    clear_occurred_at: bool = False
+    verification: HopVerification | None = None
+    note: Annotated[str, StringConstraints(max_length=5000)] | None = None
+    evidence_ids: list[uuid.UUID] | None = Field(default=None, max_length=50)
+
+
+class HopOut(Model):
+    id: uuid.UUID
+    seq: int
+    source_asset_id: uuid.UUID
+    target_asset_id: uuid.UUID
+    source_name: str
+    target_name: str
+    technique: str
+    occurred_at: datetime | None
+    verification: str
+    note: str
+    evidence_ids: list[uuid.UUID]
+    created_by_name: str
+    version: int
+
+
+class PathOut(Model):
+    """An analyst's account of adversary movement. Not proof: status says how far it is backed."""
+
+    id: uuid.UUID
+    name: str
+    description: str
+    status: PathStatus
+    confidence: Confidence
+    color: OverlayColor
+    created_at: datetime
+    created_by: uuid.UUID
+    created_by_name: str
+    updated_at: datetime | None
+    version: int
+    hops: list[HopOut]
+
+
+class ActivityBucket(Model):
+    start: datetime
+    end: datetime
+    connections: int
+
+
+class ActivityEdge(Model):
+    """Connections seen from one map asset to another in the window (orig -> resp)."""
+
+    source_asset_id: uuid.UUID
+    target_asset_id: uuid.UUID
+    connections: int
+    bytes: int
+    first_seen: datetime
+    last_seen: datetime
+    services: list[str]
+
+
+class ActivityNode(Model):
+    asset_id: uuid.UUID
+    connections: int
+    peers_off_map: int
+
+
+class MapActivity(Model):
+    """Observed connection records for the assets on a map. Only what was collected: a quiet
+    period can mean nothing happened or that nothing was collected."""
+
+    range_start: datetime | None
+    range_end: datetime | None
+    window_start: datetime | None
+    window_end: datetime | None
+    buckets: list[ActivityBucket]
+    edges: list[ActivityEdge]
+    nodes: list[ActivityNode]
+    ambiguous_addresses: list[str]
+    records_read: int
+
+
+# --- investigation core: findings, hypotheses, indicators (M7) ------------------------------
+
+Severity = Literal["informational", "low", "medium", "high", "critical"]
+FindingVerification = Literal[
+    "observed", "inferred", "suspected", "confirmed", "disproven", "unresolved"
+]
+ReviewStatus = Literal["draft", "in_review", "approved", "changes_requested"]
+HypothesisStatus = Literal["open", "supported", "refuted", "inconclusive", "converted"]
+IndicatorType = Literal[
+    "ipv4",
+    "ipv6",
+    "domain",
+    "url",
+    "email",
+    "md5",
+    "sha1",
+    "sha256",
+    "filename",
+    "file_path",
+    "registry_key",
+    "mutex",
+    "certificate_sha1",
+    "account",
+    "yara_rule",
+    "sigma_rule",
+]
+Disposition = Literal["unknown", "benign", "suspicious", "malicious"]
+LinkSource = Literal["finding", "hypothesis"]
+LinkTarget = Literal[
+    "asset", "evidence", "indicator", "path", "hypothesis", "finding", "relationship"
+]
+LinkRole = Literal["affected", "supporting", "contradicting", "related"]
+LongText = Annotated[str, StringConstraints(max_length=20000)]
+TechniqueList = list[TechniqueId]
+
+
+class LinkOut(Model):
+    id: uuid.UUID
+    target_type: LinkTarget
+    target_id: uuid.UUID
+    role: LinkRole
+    note: str
+    label: str
+    detail: str
+    exists: bool
+    created_by_name: str
+    created_at: datetime
+
+
+class LinkCreate(Model):
+    source_type: LinkSource
+    source_id: uuid.UUID
+    target_type: LinkTarget
+    target_id: uuid.UUID
+    role: LinkRole
+    note: Annotated[str, StringConstraints(max_length=2000)] = ""
+
+
+class FindingCreate(Model):
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+    summary: LongText = ""
+    description: LongText = ""
+    severity: Severity = "medium"
+    confidence: Confidence = Confidence.UNKNOWN
+    verification: FindingVerification = "suspected"
+    techniques: TechniqueList = Field(default_factory=list, max_length=50)
+    impact: LongText = ""
+    remediation: LongText = ""
+    assigned_to: uuid.UUID | None = None
+
+    @field_validator("verification")
+    @classmethod
+    def _not_confirmed(cls, v: str) -> str:
+        if v == "confirmed":
+            raise ValueError("A new finding cannot start as confirmed; it needs review first.")
+        return v
+
+
+class FindingUpdate(Model):
+    version: int
+    title: (
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+        | None
+    ) = None
+    summary: LongText | None = None
+    description: LongText | None = None
+    severity: Severity | None = None
+    confidence: Confidence | None = None
+    verification: FindingVerification | None = None
+    techniques: TechniqueList | None = Field(default=None, max_length=50)
+    impact: LongText | None = None
+    remediation: LongText | None = None
+    evidence_exception: Annotated[str, StringConstraints(max_length=5000)] | None = None
+    assigned_to: uuid.UUID | None = None
+    unassign: bool = False
+
+
+class FindingReview(Model):
+    version: int
+    decision: Literal["submit", "approve", "request_changes"]
+    note: Annotated[str, StringConstraints(max_length=5000)] = ""
+
+
+class FindingOut(Model):
+    id: uuid.UUID
+    title: str
+    summary: str
+    description: str
+    severity: Severity
+    confidence: Confidence
+    verification: FindingVerification
+    review_status: ReviewStatus
+    techniques: list[str]
+    impact: str
+    remediation: str
+    evidence_exception: str
+    assigned_to: uuid.UUID | None
+    assigned_to_name: str
+    reviewed_by_name: str
+    reviewed_at: datetime | None
+    review_note: str
+    created_at: datetime
+    created_by: uuid.UUID
+    created_by_name: str
+    updated_at: datetime | None
+    version: int
+    counts: dict[str, int]
+    links: list[LinkOut] = Field(default_factory=list)
+
+
+class HypothesisCreate(Model):
+    statement: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=5000)
+    ]
+    confidence: Confidence = Confidence.UNKNOWN
+    techniques: TechniqueList = Field(default_factory=list, max_length=50)
+    needed_collection: Annotated[str, StringConstraints(max_length=5000)] = ""
+
+
+class HypothesisUpdate(Model):
+    version: int
+    statement: (
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=5000)]
+        | None
+    ) = None
+    status: Literal["open", "supported", "refuted", "inconclusive"] | None = None
+    confidence: Confidence | None = None
+    techniques: TechniqueList | None = Field(default=None, max_length=50)
+    needed_collection: Annotated[str, StringConstraints(max_length=5000)] | None = None
+    conclusion: Annotated[str, StringConstraints(max_length=5000)] | None = None
+
+
+class HypothesisOut(Model):
+    id: uuid.UUID
+    statement: str
+    status: HypothesisStatus
+    confidence: Confidence
+    techniques: list[str]
+    needed_collection: str
+    conclusion: str
+    converted_finding_id: uuid.UUID | None
+    created_at: datetime
+    created_by_name: str
+    updated_at: datetime | None
+    version: int
+    counts: dict[str, int]
+    links: list[LinkOut] = Field(default_factory=list)
+
+
+class IndicatorCreate(Model):
+    type: IndicatorType
+    value: Annotated[str, StringConstraints(min_length=1, max_length=2000)]
+    description: Annotated[str, StringConstraints(max_length=5000)] = ""
+    disposition: Disposition = "unknown"
+    confidence: Confidence = Confidence.UNKNOWN
+    severity: Severity = "medium"
+    source: Annotated[str, StringConstraints(max_length=300)] = ""
+    tags: list[Tag] = Field(default_factory=list, max_length=20)
+    expires_at: datetime | None = None
+
+
+class IndicatorUpdate(Model):
+    version: int
+    description: Annotated[str, StringConstraints(max_length=5000)] | None = None
+    disposition: Disposition | None = None
+    confidence: Confidence | None = None
+    severity: Severity | None = None
+    source: Annotated[str, StringConstraints(max_length=300)] | None = None
+    tags: list[Tag] | None = Field(default=None, max_length=20)
+    expires_at: datetime | None = None
+    clear_expiry: bool = False
+
+
+class IndicatorOut(Model):
+    id: uuid.UUID
+    type: IndicatorType
+    value: str
+    description: str
+    disposition: Disposition
+    confidence: Confidence
+    severity: Severity
+    source: str
+    tags: list[str]
+    expires_at: datetime | None
+    expired: bool
+    matchable: bool
+    created_at: datetime
+    created_by_name: str
+    version: int
+
+
+class IndicatorImport(Model):
+    """CSV text: type,value[,disposition[,description]] per line. A header line is optional."""
+
+    text: Annotated[str, StringConstraints(max_length=2_000_000)]
+    source: Annotated[str, StringConstraints(max_length=300)] = ""
+    dry_run: bool = True
+
+
+class IndicatorImportRow(Model):
+    line: int
+    type: str
+    value: str
+    status: Literal["new", "exists", "error"]
+    message: str = ""
+
+
+class IndicatorImportResult(Model):
+    dry_run: bool
+    created: int
+    existing: int
+    errors: int
+    rows: list[IndicatorImportRow]
+
+
+class IndicatorMatch(Model):
+    """A stored record that contains the indicator. A lead, not a confirmed compromise."""
+
+    record_type: str
+    record_id: uuid.UUID
+    evidence_id: uuid.UUID
+    ts: datetime
+    field: str
+    summary: str
+
+
+class IndicatorMatches(Model):
+    indicator_id: uuid.UUID
+    total: int
+    items: list[IndicatorMatch]
+
+
+class IndicatorSweepRow(Model):
+    indicator_id: uuid.UUID
+    total: int
+
+
+# --- investigation graph --------------------------------------------------------------------
+
+GraphBasis = Literal["observed", "asserted", "inferred"]
+
+
+class GraphNodeOut(Model):
+    key: str
+    type: str
+    label: str
+    detail: str
+
+
+class GraphEdgeOut(Model):
+    source: str
+    target: str
+    kind: str
+    basis: GraphBasis
+    count: int
+    first_seen: datetime | None
+    last_seen: datetime | None
+    evidence_ids: list[uuid.UUID]
+
+
+class GraphExpansion(Model):
+    node: GraphNodeOut
+    nodes: list[GraphNodeOut]
+    edges: list[GraphEdgeOut]
+    truncated: list[str]
+
+
+class GraphPath(Model):
+    found: bool
+    nodes: list[GraphNodeOut]
+    edges: list[GraphEdgeOut]
+    expanded: int
+    max_depth: int
+
+
+# ATT&CK reference data and matrix. Technique IDs and names come from an operator-loaded MITRE
+# bundle, or from the short built-in list when none is loaded.
+AttackDomain = Literal["enterprise", "ics", "mobile"]
+
+
+class AttackFileOut(Model):
+    name: str
+    size: int
+
+
+class AttackSetOut(Model):
+    id: uuid.UUID
+    domain: AttackDomain
+    filename: str
+    sha256: str
+    size: int
+    name: str
+    version: str
+    modified: str
+    tactic_count: int
+    technique_count: int
+    active: bool
+    loaded_at: datetime
+
+
+class AttackOverview(Model):
+    folder: str
+    files: list[AttackFileOut]
+    sets: list[AttackSetOut]
+    attribution: str
+
+
+class AttackLoad(Model):
+    filename: str = Field(min_length=1, max_length=255)
+
+
+class AttackSetUpdate(Model):
+    active: bool
+
+
+class AttackTactic(Model):
+    id: str
+    name: str
+    shortname: str
+    techniques: list[str]
+
+
+class AttackTechnique(Model):
+    id: str
+    name: str
+    parent: str | None
+    tactics: list[str]
+    platforms: list[str]
+
+
+class AttackRef(Model):
+    id: str
+    title: str
+    state: str
+
+
+class AttackCell(Model):
+    technique: str
+    coverage: str | None
+    rules: list[CoverageRule]
+    views: list[CoverageView]
+    hits: int
+    findings: list[AttackRef]
+    hypotheses: list[AttackRef]
+    hunts: list[AttackRef]
+    hops: list[AttackRef]
+
+
+class AttackMatrix(Model):
+    domain: AttackDomain
+    source: Literal["loaded", "builtin"]
+    set_name: str
+    version: str
+    available_domains: list[AttackDomain]
+    start: datetime
+    end: datetime
+    tactics: list[AttackTactic]
+    techniques: list[AttackTechnique]
+    cells: list[AttackCell]
+    # Technique IDs that rules or workspace records use but this ATT&CK version does not list
+    # (revoked, deprecated, mistyped or from another domain).
+    unmatched: list[str]
+    attribution: str
+
+
+# Workspace overview. Every number is a count of stored rows; the page prints what it counts.
+class OverviewAssetRef(Model):
+    id: uuid.UUID
+    name: str
+
+
+class OverviewAssets(Model):
+    total: int
+    by_assessment: dict[str, int]
+    by_lifecycle: dict[str, int]
+    by_source: dict[str, int]
+    with_address: int
+    seen_in_window: int
+    unseen_examples: list[OverviewAssetRef]
+
+
+class OverviewCommunications(Model):
+    pairs: int
+    records: int
+    new_pairs: int | None
+
+
+class OverviewFindings(Model):
+    total: int
+    by_verification: dict[str, int]
+    open_by_severity: dict[str, int]
+    in_review: int
+    hypotheses: dict[str, int]
+
+
+class OverviewRuleCount(Model):
+    id: str
+    title: str
+    count: int
+
+
+class OverviewDetections(Model):
+    matches: int
+    suppressed: int
+    by_rule: list[OverviewRuleCount]
+
+
+class OverviewFailure(Model):
+    evidence_id: uuid.UUID
+    filename: str
+    error: str
+    at: datetime
+
+
+class OverviewImports(Model):
+    evidence_uploaded: int
+    jobs: dict[str, int]
+    recent_failures: list[OverviewFailure]
+    pending_observations: int
+
+
+class OverviewSource(Model):
+    id: str
+    label: str
+    days: list[int]
+    last: datetime
+
+
+class OverviewLiveSource(Model):
+    id: uuid.UUID
+    name: str
+    kind: str
+    last_seen_at: datetime | None
+    revoked: bool
+
+
+class OverviewCollection(Model):
+    day_starts: list[datetime]
+    sources: list[OverviewSource]
+    live_sources: list[OverviewLiveSource]
+    gaps: list[str]
+
+
+class Overview(Model):
+    start: datetime
+    end: datetime
+    days: int
+    assets: OverviewAssets
+    communications: OverviewCommunications
+    findings: OverviewFindings
+    detections: OverviewDetections
+    imports: OverviewImports
+    collection: OverviewCollection
+
+
+# Blast radius: assets reachable from a starting set according to records. An inference; every
+# edge carries its basis and the records it rests on.
+BlastKind = Literal["admin", "relationship", "account"]
+
+
+class BlastAsset(Model):
+    id: uuid.UUID
+    name: str
+    asset_type: str
+    criticality: str
+    assessment_state: str
+    hop: int
+
+
+class BlastEdge(Model):
+    source: uuid.UUID
+    target: uuid.UUID
+    hop: int
+    kind: BlastKind
+    basis: GraphBasis
+    detail: str
+    technique: str
+    count: int
+    first_seen: datetime | None
+    last_seen: datetime | None
+    evidence_ids: list[uuid.UUID]
+    relationship_id: uuid.UUID | None = None
+
+
+class BlastRadius(Model):
+    seeds: list[uuid.UUID]
+    depth: int
+    start: datetime
+    end: datetime
+    assets: list[BlastAsset]
+    edges: list[BlastEdge]
+    notes: list[str]
+
+
+class AiExplainSelection(Model):
+    asset_ids: list[uuid.UUID] = Field(default_factory=list, max_length=40)
+    relationship_ids: list[uuid.UUID] = Field(default_factory=list, max_length=40)
+    include_blast: bool = False
+    depth: int = Field(default=2, ge=1, le=3)
+    days: int = Field(default=7, ge=1, le=92)
+    # A set of assets can come from a segment or an adversary path; naming it keeps earlier
+    # answers listed with that segment or path.
+    segment_id: uuid.UUID | None = None
+    path_id: uuid.UUID | None = None
+
+
+# --- Sigma rules (ADR 0025) ---------------------------------------------------------------------
+
+
+class SigmaSource(Model):
+    source: str = Field(min_length=1, max_length=64 * 1024)
+
+
+class SigmaTest(SigmaSource):
+    days: int = Field(default=7, ge=1, le=92)
+
+
+class SigmaRuleCreate(SigmaSource):
+    enabled: bool = True
+
+
+class SigmaRuleUpdate(Model):
+    version: int
+    source: str | None = Field(default=None, min_length=1, max_length=64 * 1024)
+    enabled: bool | None = None
+
+
+class SigmaCheck(Model):
+    title: str
+    rule_uid: str
+    description: str
+    author: str
+    sigma_status: str
+    sigma_level: str
+    level: str
+    category: str
+    record_kind: str
+    techniques: list[str]
+    tags: list[str]
+    references: list[str]
+    falsepositives: list[str]
+    fields: list[str]
+    notes: list[str]
+
+
+class SigmaSample(Model):
+    ts: datetime
+    computer: str
+    image: str
+    command_line: str
+    parent_image: str
+    user_name: str
+    summary: str
+    evidence_id: uuid.UUID | None
+    record_id: uuid.UUID | None
+
+
+class SigmaTestOut(Model):
+    check: SigmaCheck
+    start: datetime
+    end: datetime
+    records: int
+    matches: int
+    limited: bool
+    sample: list[SigmaSample]
+
+
+class SigmaRuleOut(Model):
+    id: uuid.UUID
+    detection_rule: str
+    title: str
+    rule_uid: str
+    description: str
+    author: str
+    sigma_status: str
+    sigma_level: str
+    level: str
+    category: str
+    techniques: list[str]
+    enabled: bool
+    source: str
+    sha256: str
+    error: str
+    created_at: datetime
+    created_by_name: str
+    updated_at: datetime | None
+    updated_by_name: str
+    version: int
+
+
+# --- identity view (ADR 0026) -------------------------------------------------------------------
+
+
+class IdentityName(Model):
+    name: str
+    sources: list[str]
+
+
+class IdentityAccess(Model):
+    kind: str
+    basis: Literal["observed", "potential"]
+    source: str
+    detail: str
+    count: int
+    first_seen: datetime | None
+    last_seen: datetime | None
+    via: str
+    evidence_ids: list[uuid.UUID]
+
+
+class IdentityHost(Model):
+    host: str
+    is_address: bool
+    asset_id: uuid.UUID | None
+    asset_name: str
+    observed: bool
+    potential: bool
+    access: list[IdentityAccess]
+
+
+class IdentityOut(Model):
+    key: str
+    user: str
+    domain: str
+    names: list[IdentityName]
+    join: Literal["inferred", "same_name"]
+    notes: list[str]
+    sid: str
+    enabled: bool | None
+    admin_count: bool | None
+    groups: list[str]
+    hosts: list[IdentityHost]
+
+
+class DirectoryCounts(Model):
+    objects: int
+    users: int
+    computers: int
+    groups: int
+    edges: int
+
+
+class IdentityView(Model):
+    start: datetime
+    end: datetime
+    identities: list[IdentityOut]
+    total: int
+    directory: DirectoryCounts
+
+
+# --- reports (ADR 0027) -------------------------------------------------------------------------
+
+ReportTemplate = Literal["executive", "technical"]
+
+
+class ReportCreate(Model):
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+    template: ReportTemplate = "executive"
+    summary: str = Field(default="", max_length=20_000)
+    recommendations: str = Field(default="", max_length=20_000)
+    finding_ids: list[uuid.UUID] = Field(default_factory=list, max_length=500)
+    map_id: uuid.UUID | None = None
+    days: int = Field(default=30, ge=1, le=92)
+
+
+class ReportUpdate(Model):
+    version: int
+    title: (
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+        | None
+    ) = None
+    template: ReportTemplate | None = None
+    summary: str | None = Field(default=None, max_length=20_000)
+    recommendations: str | None = Field(default=None, max_length=20_000)
+    finding_ids: list[uuid.UUID] | None = Field(default=None, max_length=500)
+    map_id: uuid.UUID | None = None
+    clear_map: bool = False
+    days: int | None = Field(default=None, ge=1, le=92)
+
+
+class ReportOut(Model):
+    id: uuid.UUID
+    title: str
+    template: str
+    summary: str
+    recommendations: str
+    finding_ids: list[uuid.UUID]
+    map_id: uuid.UUID | None
+    days: int
+    created_at: datetime
+    created_by_name: str
+    updated_at: datetime | None
+    version: int

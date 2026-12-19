@@ -22,18 +22,39 @@ machine-readable list of every package and version is produced by CI as CycloneD
 | @img/sharp-libvips-* | LGPL-3.0-or-later | Optional native image library installed by Next.js, unmodified |
 | certifi, fqdn, pathspec | MPL-2.0 | Unmodified |
 | maxminddb (includes libmaxminddb) | Apache-2.0 | Reads operator-supplied MMDB files; no database is shipped |
+| geist (Geist Sans and Geist Mono fonts) | SIL OFL 1.1 | Font files bundled unmodified and served by the web app itself; no font is loaded from the network |
 
 All other linked dependencies are under MIT, BSD, ISC, Apache-2.0 or similar permissive licenses,
 as enforced by `scripts/check_licenses.py`.
 
 defusedxml (PSF-2.0) parses imported XML with entity expansion and DTDs disabled.
 
+PyYAML (MIT) reads Sigma rules with `safe_load` only, so YAML tags cannot construct objects.
+
 ## Reference data shown in the UI
 
 MITRE ATT&CK technique IDs and names (Enterprise), used in detection rules and the ATT&CK
 coverage view. (c) 2026 The MITRE Corporation. This work is reproduced and distributed with the
 permission of The MITRE Corporation, under the ATT&CK terms of use. Only the IDs and names of the
-techniques the rules and views refer to are included; the ATT&CK dataset is not bundled.
+techniques the rules and views refer to are included; the ATT&CK dataset is not bundled. An
+operator can load MITRE's own STIX bundles from the reference folder; Cartographer keeps only
+their tactic and technique IDs, names, parents and platforms, and shows the MITRE copyright
+notice with the matrix. Navigator layer files exported by Cartographer follow MITRE's published
+layer format.
+
+## Sigma rules
+
+Cartographer reads rules in the Sigma format (the specification is published by the Sigma
+project) with its own parser; no Sigma library is linked and no rules are shipped. Rules from the
+public SigmaHQ repository are under the Detection Rule License 1.1, which asks that the author and
+source be kept when a rule is used; Cartographer stores each rule's text as written, including
+its author and references, and shows them with the rule.
+
+## BloodHound collector files
+
+Cartographer reads the JSON files that BloodHound collectors (SharpHound) write, with its own
+parser. No BloodHound code is linked or shipped, and Cartographer does not collect directory
+data itself.
 
 ## Nmap (optional scanner, built by the operator)
 

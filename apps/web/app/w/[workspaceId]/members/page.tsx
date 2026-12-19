@@ -54,7 +54,7 @@ export default function MembersPage() {
         to named analysts separately, with &ldquo;Can scan&rdquo;.
       </p>
       {error && <p className="error" role="alert">{error}</p>}
-      <table className="grid" style={{ maxWidth: 820 }}>
+      <table className="data" style={{ maxWidth: 820 }}>
         <thead><tr><th>User</th><th>Display name</th><th>Role</th><th>Can scan</th><th /></tr></thead>
         <tbody>
           {members.data?.map((m) => (
