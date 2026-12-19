@@ -201,7 +201,12 @@ docker compose run --rm cartographer-migrate
 5. **Appearance.** Ten color themes and light, dark or system mode, saved per browser.
 
 From here you can upload evidence (Nmap XML, inventory CSV, packet captures, Zeek logs, flow
-CSV exports) on the Evidence page. Parsed hosts wait on Review until an analyst accepts them.
+CSV exports) on the Evidence page. By default each import builds the workspace's "Network map"
+on its own: new hosts are added and placed inside a segment box (an inferred /24 or /64 when you
+have not recorded the real segment), gateways are inferred where the records carry MAC addresses,
+and observed connections are drawn. Hosts that only match an existing asset by IP address or name
+wait on Review. A workspace admin can turn automatic building off on the Evidence page, and then
+every parsed host waits on Review until an analyst accepts it. See ADR 0032 for the rules.
 
 ## 6. Serve it over HTTPS
 
@@ -278,7 +283,8 @@ rest of the stack.
 - Upload `.pcap` or `.pcapng` files on the Evidence page. Large files are sent in chunks, so
   multi-gigabyte captures work.
 - Zeek reconstructs sessions, DNS, HTTP, TLS, DHCP, SMB, Kerberos, DCE-RPC, RDP and SSH. You see
-  them on the Traffic page, and hosts go to Review.
+  them on the Traffic page, and hosts are added to the Network map (or go to Review when
+  automatic map building is off). Captures carry MAC addresses, so gateways can be inferred.
 - One capture is analysed at a time. A capture that takes longer than
   `CARTOGRAPHER_ZEEK_TIMEOUT` (one hour by default) fails with a message.
 - The bundled Zeek does not add JA3 or JA4 fingerprints. For those, see
@@ -332,7 +338,11 @@ scanner is left out.
    hostnames are refused), gives an authorization reference such as a change ticket, and
    confirms they are authorized.
 
-The results are stored as evidence and parsed like an uploaded Nmap file, so hosts go to Review.
+The results are stored as evidence and parsed like an uploaded Nmap file, so hosts are placed on
+the Network map in their segment (or go to Review when automatic map building is off). A scan
+alone gives no connections and no gateway: it runs behind Docker's NAT, so it sees no MAC
+addresses, and the profiles do not run traceroute. Upload a capture or Zeek conn.log of the same
+network to get edges and gateways.
 
 ### 8.4 What the profiles do
 

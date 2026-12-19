@@ -7,6 +7,16 @@
   the network value). Present since M1.
 
 ### Added
+- The map builds itself (ADR 0032, migration 0024_auto_map). After every import, scan result, live
+  batch or folder file, new hosts are accepted (strong-identifier matches linked, address-only
+  matches left in Review), put in a segment, and placed on the workspace's "Network map" inside
+  that segment's box. Where no recorded segment holds an address, a /24 or /64 segment is created
+  and marked inferred. Where records carry MAC addresses (captures, Zeek with mac-logging), a
+  segment's gateway is inferred from the next-hop MAC its outbound traffic uses, and hosts get a
+  dashed "gateway (inferred)" routes-through link to it. Workspace admins can turn this off on the
+  Evidence or Live sources page. Map it uses the same code and now also creates segments and
+  gateways.
+- The map's observed-traffic layer is on by default; `traffic=0` in the URL turns it off.
 - The README, install guide and `.env.example` explain that the UI only answers on the server by
   default and how to open it on the LAN with `CARTOGRAPHER_BIND_ADDRESS`, with commands to check
   where it listens.

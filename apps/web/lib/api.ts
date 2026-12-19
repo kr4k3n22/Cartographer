@@ -137,6 +137,7 @@ export interface Workspace {
   status: string;
   version: number;
   ai_enabled: boolean;
+  auto_map: boolean;
   role: Role | null;
 }
 
@@ -207,6 +208,7 @@ export interface MapInfo {
   id: string;
   name: string;
   description: string;
+  auto_built: boolean;
   version: number;
 }
 

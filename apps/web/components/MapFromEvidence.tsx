@@ -14,11 +14,15 @@ export interface MapFromEvidenceResult {
   placed: number;
   already_on_map: number;
   groups: number;
+  segments_created: number;
+  relationships_created: number;
+  gateways: { segment_id: string; asset_id: string; address: string; mac: string; hosts: number }[];
   truncated: boolean;
 }
 
-/** Accept what a file or live source proposed and place it on a map, then open that map with
- *  the observed-traffic layer on. The server decides what is accepted, linked or left. */
+/** Accept what a file or live source proposed, put each host in a segment, infer gateways where
+ *  the records carry MAC addresses, and lay it out on a map (ADR 0029, ADR 0032). The server
+ *  decides what is accepted, linked or left. */
 export function MapFromEvidence({
   workspaceId,
   evidenceIds,
@@ -35,7 +39,7 @@ export function MapFromEvidence({
   const base = `/workspaces/${workspaceId}`;
   const qc = useQueryClient();
   const maps = useQuery({ queryKey: ["maps", workspaceId], queryFn: () => api<MapInfo[]>(`${base}/maps`) });
-  const [target, setTarget] = useState("new");
+  const [target, setTarget] = useState("auto");
   const [name, setName] = useState(defaultName.slice(0, 200));
   const [error, setError] = useState("");
   const [result, setResult] = useState<MapFromEvidenceResult | null>(null);
@@ -47,7 +51,7 @@ export function MapFromEvidence({
         body: {
           evidence_ids: evidenceIds ?? [],
           source_id: sourceId ?? null,
-          ...(target === "new" ? { map_name: name } : { map_id: target }),
+          ...(target === "new" ? { map_name: name } : target === "auto" ? {} : { map_id: target }),
         },
       }),
     onSuccess: (r) => {
@@ -74,6 +78,15 @@ export function MapFromEvidence({
           assets. {r.placed} placed on the map in {r.groups} network {r.groups === 1 ? "group" : "groups"}
           {r.already_on_map > 0 ? `, ${r.already_on_map} already there` : ""}.
         </p>
+        {(r.segments_created > 0 || r.gateways.length > 0) && (
+          <p>
+            {r.segments_created > 0 &&
+              `${r.segments_created} inferred ${r.segments_created === 1 ? "segment" : "segments"} created from addresses. `}
+            {r.gateways.length > 0 &&
+              `Inferred ${r.gateways.length === 1 ? "gateway" : "gateways"}: ${r.gateways.map((g) => g.address).join(", ")} ` +
+                `(${r.relationships_created} routes-through ${r.relationships_created === 1 ? "link" : "links"}, marked inferred).`}
+          </p>
+        )}
         {r.left_for_review > 0 && (
           <p>
             {r.left_for_review} matched an existing asset only by address or name and are waiting
@@ -82,7 +95,7 @@ export function MapFromEvidence({
         )}
         {r.truncated && <p className="warn">Only the first 5,000 hosts were handled. Run it again to continue.</p>}
         <div className="row">
-          <Link className="button-link" href={`/w/${workspaceId}?map=${r.map_id}&traffic=1`}>Open the map</Link>
+          <Link className="button-link" href={`/w/${workspaceId}?map=${r.map_id}`}>Open the map</Link>
           <button type="button" className="ghost" onClick={onCancel}>Close</button>
         </div>
       </div>
@@ -94,14 +107,17 @@ export function MapFromEvidence({
       <p className="muted">
         Hosts this evidence proposed are accepted as new assets, or linked to an existing asset when
         they share a MAC address, host name, FQDN or serial with exactly one asset. A host that
-        matches an existing asset only by IP address or name stays in Review for you to decide. All
-        of them are placed on the map grouped by network, and the map opens with the observed-traffic
-        layer on. No relationships are created.
+        matches an existing asset only by IP address or name stays in Review for you to decide.
+        Each host goes in the segment whose range holds its address; where there is none, a /24
+        (or /64) segment is created and marked inferred. Where the records carry MAC addresses, a
+        gateway is inferred from the next hop that outbound traffic goes through. Connections are
+        drawn from the observed traffic.
       </p>
       <label className="field">Map
         <select value={target} onChange={(e) => setTarget(e.target.value)}>
+          <option value="auto">Network map (built automatically)</option>
           <option value="new">New map</option>
-          {maps.data?.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+          {maps.data?.filter((m) => !m.auto_built).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
         </select>
       </label>
       {target === "new" && (

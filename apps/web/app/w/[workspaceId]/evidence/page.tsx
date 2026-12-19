@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { Fragment, useRef, useState, type FormEvent } from "react";
 import { FlowImport } from "@/components/FlowImport";
+import { AutoMapSetting } from "@/components/AutoMapSetting";
 import { MapFromEvidence } from "@/components/MapFromEvidence";
 import {
   api,
@@ -187,9 +188,12 @@ export default function EvidencePage() {
   return (
     <main className="pad">
       <h1>Evidence</h1>
+      <AutoMapSetting />
       <p className="muted">
-        Files are stored unchanged and identified by SHA-256. Parsed results go to the Review tab as
-        observations; nothing changes the asset inventory until an analyst accepts it.
+        Files are stored unchanged and identified by SHA-256. Parsed results are recorded as
+        observations with their source. With automatic map building on, new hosts and strong
+        identifier matches are added to the inventory and the map; anything uncertain goes to
+        Review.
       </p>
       {ws.canEdit && (
         <form className="card stack" style={{ maxWidth: 640 }} onSubmit={submit}>

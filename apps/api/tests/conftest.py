@@ -165,6 +165,21 @@ def admin(api: Callable[[], Any]) -> Client:
 
 @pytest.fixture
 def workspace(admin: Client) -> dict[str, Any]:
+    """A workspace with automatic map building off, so imports wait in Review as most tests
+    expect. Tests of automatic building use ``auto_workspace``."""
+    r = admin.post("/api/v1/workspaces", json={"name": f"WS {secrets.token_hex(3)}"})
+    assert r.status_code == 201, r.text
+    assert r.json()["auto_map"] is True  # the default for new workspaces
+    r = admin.patch(
+        f"/api/v1/workspaces/{r.json()['id']}",
+        json={"auto_map": False, "version": r.json()["version"]},
+    )
+    assert r.status_code == 200, r.text
+    return dict(r.json())
+
+
+@pytest.fixture
+def auto_workspace(admin: Client) -> dict[str, Any]:
     r = admin.post("/api/v1/workspaces", json={"name": f"WS {secrets.token_hex(3)}"})
     assert r.status_code == 201, r.text
     return dict(r.json())

@@ -135,8 +135,14 @@ function SegmentNode({ id, data, selected }: NodeProps<SegmentFlowNode>) {
         onResizeEnd={(_, p) => data.onResized(id, p.width, p.height)}
       />
       <div className={`segment-node ${data.folded !== null ? "folded" : ""}`}>
-        <strong>{s.name}</strong> <span className="mono">{s.cidr ?? label(s.kind)}{s.vlan_id ? ` · VLAN ${s.vlan_id}` : ""}</span>
+        <strong>{s.name}</strong>{" "}
+        {s.cidr !== s.name && <span className="mono">{s.cidr ?? label(s.kind)}{s.vlan_id ? ` · VLAN ${s.vlan_id}` : ""}</span>}
         {s.purdue_level && <span className="badge">L{s.purdue_level}</span>}
+        {s.source_kind === "inference" && (
+          <span className="badge" title="Created by Cartographer from addresses in imported evidence. Edit the segment to confirm or correct it.">
+            inferred
+          </span>
+        )}
         {data.folded !== null && (
           <div className="folded-count">{data.folded} asset{data.folded === 1 ? "" : "s"} folded in</div>
         )}

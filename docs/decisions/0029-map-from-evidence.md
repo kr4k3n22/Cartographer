@@ -1,6 +1,6 @@
 # ADR 0029: Building a map from evidence in one step
 
-- Status: accepted (2026-12-19).
+- Status: accepted (2026-12-19). Placement and segments changed by ADR 0032.
 
 ## Context
 

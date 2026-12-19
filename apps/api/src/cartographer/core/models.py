@@ -203,6 +203,8 @@ class Workspace(Base):
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
     # A workspace administrator's choice to let this workspace's data go to the AI provider.
     ai_enabled: Mapped[bool] = mapped_column(server_default=text("false"), nullable=False)
+    # Build the map automatically after each import (ADR 0032). On by default.
+    auto_map: Mapped[bool] = mapped_column(server_default=text("true"), nullable=False)
 
 
 class WorkspaceMembership(Base):
@@ -420,6 +422,8 @@ class TopologyMap(Base):
     created_at: Mapped[datetime] = _created()
     updated_at: Mapped[datetime] = _created()
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    # The map that automatic building adds to (ADR 0032).
+    auto_built: Mapped[bool] = mapped_column(server_default=text("false"), nullable=False)
     __table_args__ = (Index("ix_maps_ws", "workspace_id"),)
 
 

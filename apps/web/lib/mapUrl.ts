@@ -32,7 +32,7 @@ export const DEFAULT_MAP_URL_STATE: MapUrlState = {
   hiddenLayers: [],
   hiddenPaths: [],
   relationships: true,
-  traffic: false,
+  traffic: true,
   window: null,
   colorBy: "none",
   hiddenTypes: [],
@@ -68,7 +68,8 @@ export function readMapUrl(params: URLSearchParams): MapUrlState {
   s.hiddenLayers = params.getAll("hl").filter((v) => v.length > 0 && v.length <= 64).slice(0, MAX_LIST);
   s.hiddenPaths = uuids(params.getAll("hp"));
   s.relationships = params.get("rel") !== "0";
-  s.traffic = params.get("traffic") === "1";
+  // Observed connections are shown unless turned off (ADR 0032).
+  s.traffic = params.get("traffic") !== "0";
   const from = finite(params.get("from"), 0, 8.64e15);
   const to = finite(params.get("to"), 0, 8.64e15);
   if (from !== null && to !== null && to > from) s.window = { start: from, end: to };
@@ -97,7 +98,7 @@ export function writeMapUrl(s: MapUrlState): URLSearchParams {
   for (const l of s.hiddenLayers) p.append("hl", l);
   for (const id of s.hiddenPaths) p.append("hp", id);
   if (!s.relationships) p.set("rel", "0");
-  if (s.traffic) p.set("traffic", "1");
+  if (!s.traffic) p.set("traffic", "0");
   if (s.window) {
     p.set("from", String(Math.round(s.window.start)));
     p.set("to", String(Math.round(s.window.end)));

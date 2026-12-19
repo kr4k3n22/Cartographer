@@ -18,6 +18,7 @@ import {
 import { useSession } from "@/lib/session";
 import { useWorkspace } from "@/lib/workspace";
 import { Time } from "@/components/Time";
+import { AutoMapSetting } from "@/components/AutoMapSetting";
 import { MapFromEvidence } from "@/components/MapFromEvidence";
 
 const BATCH_COUNTS: [string, string][] = [
@@ -251,6 +252,7 @@ export default function LiveSourcesPage() {
   return (
     <main className="pad">
       <h1>Live sources</h1>
+      <AutoMapSetting />
       <p className="muted">
         Zeek sensors and Windows hosts running Sysmon can push their logs here as they are written. Each source has
         its own token and its own service account, and every batch it sends is stored as evidence with a hash.

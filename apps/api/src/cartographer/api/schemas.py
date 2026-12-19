@@ -149,6 +149,7 @@ class WorkspaceUpdate(Model):
     environment: Annotated[str, StringConstraints(max_length=100)] | None = None
     handling_marking: Annotated[str, StringConstraints(max_length=200)] | None = None
     status: Annotated[str, StringConstraints(pattern=r"^(active|archived)$")] | None = None
+    auto_map: bool | None = None
 
 
 class WorkspaceOut(Model):
@@ -163,6 +164,7 @@ class WorkspaceOut(Model):
     created_at: datetime
     updated_at: datetime
     ai_enabled: bool = False
+    auto_map: bool = True
     role: WorkspaceRole | None = None
 
 
@@ -408,6 +410,7 @@ class MapOut(Model):
     id: uuid.UUID
     name: str
     description: str
+    auto_built: bool = False
     version: int
     updated_at: datetime
 
@@ -2706,13 +2709,24 @@ class ReportOut(Model):
 class MapFromEvidence(Model):
     """Accept what one or more evidence items (or a live source) proposed and place it on a map.
 
-    Give ``map_id`` to add to an existing map, or ``map_name`` to create one.
+    Give ``map_id`` to add to an existing map, ``map_name`` to create one, or neither to use
+    the workspace's automatically built map.
     """
 
     evidence_ids: list[uuid.UUID] = Field(default_factory=list, max_length=500)
     source_id: uuid.UUID | None = None
     map_id: uuid.UUID | None = None
     map_name: Name | None = None
+
+
+class GatewayOut(Model):
+    """A gateway inferred from next-hop MAC addresses (ADR 0032)."""
+
+    segment_id: uuid.UUID
+    asset_id: uuid.UUID
+    address: str
+    mac: str
+    hosts: int
 
 
 class MapFromEvidenceResult(Model):
@@ -2724,4 +2738,7 @@ class MapFromEvidenceResult(Model):
     placed: int
     already_on_map: int
     groups: int
+    segments_created: int = 0
+    relationships_created: int = 0
+    gateways: list[GatewayOut] = Field(default_factory=list)
     truncated: bool
