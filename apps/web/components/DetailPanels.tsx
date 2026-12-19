@@ -3,6 +3,7 @@
 import { DeviceProfile } from "@/components/DeviceProfile";
 import { ReferencedByList } from "@/components/investigate/parts";
 import { AssetRole } from "@/components/RoleAssessments";
+import { AssetDevice } from "@/components/DeviceIdentity";
 import { BlastSection, ExplainSelection } from "@/components/BlastRadius";
 import type { BlastRadius } from "@/lib/blast";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -446,6 +447,9 @@ export function AssetPanel({
       </form>
       {error && <p className="error" role="alert">{error}</p>}
 
+      <h3>What this device is</h3>
+      <AssetDevice workspaceId={workspaceId} assetId={a.id} canEdit={canEdit} />
+
       <h3>Identifiers</h3>
       {a.identifiers.length === 0 && <p className="muted small">None recorded. Unknown values stay unknown.</p>}
       <table className="data small">
@@ -511,7 +515,7 @@ export function AssetPanel({
 
       {canEdit && (
         <SplitAsset
-          key={`${a.id}-${a.version}`}
+          key={`split-${a.id}-${a.version}`}
           workspaceId={workspaceId}
           asset={a}
           onSplit={(action) => {

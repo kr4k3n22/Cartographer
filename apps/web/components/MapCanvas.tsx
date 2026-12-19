@@ -19,7 +19,7 @@ import {
   type NodeProps,
 } from "@xyflow/react";
 import { useCallback, useEffect, useMemo, useRef } from "react";
-import { AssetTypeIcon } from "@/components/assetIcons";
+import { AssetTypeIcon, DeviceClassIcon } from "@/components/assetIcons";
 import { DrawLayer } from "@/components/map/DrawLayer";
 import {
   AnnotationNode,
@@ -35,6 +35,7 @@ import {
 import type { Tool } from "@/components/map/Toolbar";
 import type { Band, ClusterEdge, LayoutResult } from "@/components/map/views";
 import {
+  DEVICE_CLASSES,
   label,
   type AdversaryPath,
   type Annotation,
@@ -80,6 +81,11 @@ function AssetNode({ data, selected }: NodeProps<AssetFlowNode>) {
   const detail = useViewportStore(zoomLevel);
   const state = STATE_TEXT[a.assessment_state];
   const critical = a.criticality === "critical" || a.criticality === "high";
+  const dev = a.device?.label ? a.device : null;
+  const inferred = Boolean(dev?.device_class) && (a.asset_type === "unknown" || a.asset_type === "");
+  const inferredText = dev
+    ? `Inferred: ${DEVICE_CLASSES[dev.device_class] ?? dev.device_class}, ${dev.level} confidence. Not confirmed.`
+    : "";
   const cls = `asset-node ${selected ? "selected" : ""} ${data.picked ? "picked" : ""} ${data.tone ? `tone-${data.tone}` : ""}`;
   const handles = (
     <>
@@ -100,11 +106,23 @@ function AssetNode({ data, selected }: NodeProps<AssetFlowNode>) {
   return (
     <div className={`${cls} ${detail === 1 ? "compact" : ""}`} data-state={a.assessment_state}>
       {handles}
-      <span className="glyph" role="img" aria-label={label(a.asset_type)} title={label(a.asset_type)}>
-        <AssetTypeIcon type={a.asset_type} />
-      </span>
+      {inferred ? (
+        // No recorded type: show the inferred device class, styled apart from recorded types.
+        <span className="glyph inferred-glyph" role="img" aria-label={inferredText} title={inferredText}>
+          <DeviceClassIcon cls={dev!.device_class} />
+        </span>
+      ) : (
+        <span className="glyph" role="img" aria-label={label(a.asset_type)} title={label(a.asset_type)}>
+          <AssetTypeIcon type={a.asset_type} />
+        </span>
+      )}
       <div className="name">{a.name}</div>
       {detail === 0 && <div className="meta">{a.primary_ip ?? label(a.asset_type)}</div>}
+      {detail === 0 && dev?.label && (
+        <div className="device-line" title={`Inferred from records, ${dev.level} confidence (${Math.round(dev.confidence * 100)}%). Not confirmed.`}>
+          {dev.label}
+        </div>
+      )}
       {data.activity !== null && data.activity > 0 && (
         <span className="activity" title={`${data.activity} connection records in the time window`}>
           {compact(data.activity)}

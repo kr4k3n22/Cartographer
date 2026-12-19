@@ -1,8 +1,9 @@
 import { createElement } from "react";
 import {
-  AppWindow, Box, Cable, Clock, Cloud, Container, Cpu, Database, Factory, FileStack, Folder, Gauge,
-  Globe, HardDrive, HelpCircle, Laptop, Layers, Mail, Monitor, MonitorSmartphone, Network, Phone,
-  Printer, Router, ScrollText, Server, ServerCog, Shield, ShieldCheck, Smartphone, Split, Wifi,
+  AppWindow, Box, Cable, Cast, Cctv, Clock, Cloud, Container, Cpu, Database, Factory, FileStack, Folder,
+  Gamepad2, Gauge, Globe, HardDrive, HelpCircle, Laptop, Layers, Mail, Monitor, MonitorSmartphone,
+  Network, Phone, Printer, Router, ScrollText, Server, ServerCog, Shield, ShieldCheck, Smartphone,
+  Speaker, Split, Tablet, Tv, Wifi,
   type LucideIcon,
 } from "lucide-react";
 
@@ -41,8 +42,25 @@ const ICONS: Record<string, LucideIcon> = {
   ntp_server: Clock,
   log_collector: ScrollText,
   external_service: Cloud,
+  tv: Tv,
+  game_console: Gamepad2,
+  media_player: Cast,
+  camera: Cctv,
   unknown: HelpCircle,
 };
+
+// Icons for inferred device classes (ADR 0033). They are drawn with an "inferred" style, apart
+// from the recorded asset type.
+const CLASS_ICONS: Record<string, LucideIcon> = {
+  computer: Monitor, laptop: Laptop, server: Server, virtual_machine: Box, mobile: Smartphone,
+  phone: Smartphone, tablet: Tablet, tv: Tv, media_player: Cast, smart_speaker: Speaker,
+  game_console: Gamepad2, printer: Printer, camera: Cctv, network: Network, router: Router,
+  access_point: Wifi, storage: HardDrive, iot: Cpu, sbc: Cpu,
+};
+
+export function DeviceClassIcon({ cls, size = 15, className }: { cls: string; size?: number; className?: string }) {
+  return createElement(CLASS_ICONS[cls] ?? MonitorSmartphone, { size, strokeWidth: 1.75, className, "aria-hidden": true });
+}
 
 export function assetIcon(type: string): LucideIcon {
   return ICONS[type] ?? MonitorSmartphone;

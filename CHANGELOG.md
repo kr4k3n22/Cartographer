@@ -3,10 +3,28 @@
 ## Unreleased
 
 ### Fixed
+- The asset panel gave the split form and the edit form the same React key, which React warned
+  about in development.
 - Editing a segment that had a CIDR failed with a server error (the audit record could not hold
   the network value). Present since M1.
 
 ### Added
+- Device identification (ADR 0033, migration 0025_device_identifications): each asset gets an
+  inferred operating system, OS version, device class, vendor and model (for example "Sony
+  PlayStation 5", "Samsung Q80 Series (55-inch) TV, Tizen 6.0", "Windows computer"), each with a
+  score, a level, any disagreement between sources, and the recorded values and evidence behind
+  it. Signals: MAC vendors from the IEEE registry (bundled offline through netaddr), DHCP host
+  names and vendor classes, mDNS announcements and TXT model fields, HTTP user agents, DNS and
+  TLS names, answered and scanned ports, Nmap banners, service hints, CPE names and OS guesses,
+  Sysmon events and SSH banners. Randomized MAC addresses are noted and not looked up. Shown on
+  the asset panel ("What this device is"), as a column on Assets, and on the map as a dashed
+  icon for assets with no recorded type plus an italic label line. Assets recorded as unknown get
+  a suggested type on the Review tab; accepting sets the type as the analyst's decision and is
+  audited. Identification also runs about 30 seconds after each successful import.
+- Asset types `tv`, `game_console`, `media_player` and `camera`, with icons.
+- The Nmap parser keeps each service's `ostype`, `devicetype`, `hostname` and CPE names; the Zeek
+  DHCP reader keeps `client_fqdn` and the vendor class (`client_software`). The packet analyzer
+  loads Zeek's `policy/protocols/dhcp/software` so imported captures log the vendor class.
 - Zeek and Sysmon records of the same connection are linked (ADR 0031): same protocol, addresses
   and ports, start times within `CARTOGRAPHER_FLOW_MATCH_SECONDS` (5), and only when the pair is
   unique. Traffic views across sources and the map's traffic layer count the connection once, and

@@ -137,7 +137,10 @@ evidence records point at files by hash.
   `Content-Length`, 413 too large, 415 unknown encoding, 422 empty or not gzip.
 - Zeek must write JSON logs (`redef LogAscii::use_json = T;`). conn, dns, http, ssl, dhcp, smb,
   kerberos, dce_rpc, rdp and ssh records are read. Records wrapped in a `message` field, as
-  Vector and Fluent Bit send them, are unwrapped.
+  Vector and Fluent Bit send them, are unwrapped. For device identification (ADR 0033), also
+  load `policy/protocols/dhcp/software` (logs the DHCP vendor class, such as `MSFT 5.0` or
+  `android-dhcp-14`) and `policy/protocols/conn/mac-logging` on the sensor. Zeek already logs
+  mDNS in dns.log.
 - Sysmon events are read from Winlogbeat, Fluent Bit `winevtlog`, NXLog JSON or Windows event JSON.
   Winlogbeat users can send through Logstash with an `http` output (`format => "json_batch"`).
   Events 1, 3, 10, 11, 13 and 22 are kept; others are counted and skipped. A batch with nothing

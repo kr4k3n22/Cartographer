@@ -1127,6 +1127,51 @@ class RoleAssessment(Base):
     )
 
 
+class DeviceIdentification(Base):
+    """What kind of device an asset appears to be (operating system, device class, vendor,
+    model), inferred by fixed rules from stored records (ADR 0033). Each attribute keeps its
+    candidates, scores and the observed values behind them. It never changes the asset by
+    itself: an analyst accepts the suggested asset type, or rejects it."""
+
+    __tablename__ = "device_identifications"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    asset_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("assets.id", ondelete="CASCADE"), nullable=False
+    )
+    window_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    window_end: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    method: Mapped[str] = mapped_column(String(32), nullable=False)
+    label: Mapped[str] = mapped_column(String(300), server_default="", nullable=False)
+    device_class: Mapped[str] = mapped_column(String(32), server_default="", nullable=False)
+    os: Mapped[str] = mapped_column(String(100), server_default="", nullable=False)
+    os_version: Mapped[str] = mapped_column(String(100), server_default="", nullable=False)
+    vendor: Mapped[str] = mapped_column(String(200), server_default="", nullable=False)
+    model: Mapped[str] = mapped_column(String(200), server_default="", nullable=False)
+    confidence: Mapped[float] = mapped_column(Float, nullable=False)
+    attributes: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    basis: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}", nullable=False)
+    current_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    suggested_type: Mapped[str] = mapped_column(String(64), server_default="", nullable=False)
+    state: Mapped[str] = mapped_column(String(16), nullable=False)
+    review_note: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    created_at: Mapped[datetime] = _created()
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (
+        CheckConstraint(
+            "state IN ('pending', 'accepted', 'rejected', 'superseded', 'informational')",
+            name="ck_device_identification_state",
+        ),
+        CheckConstraint("confidence >= 0 AND confidence <= 1", name="ck_device_confidence"),
+        Index("ix_device_identification_ws", "workspace_id", "state"),
+        Index("ix_device_identification_asset", "asset_id", "created_at"),
+    )
+
+
 # --- IP reference data ----------------------------------------------------------------------
 
 

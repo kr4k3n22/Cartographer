@@ -301,6 +301,23 @@ class AssetUpdate(Model):
     segment_ids: list[uuid.UUID] | None = Field(default=None, max_length=50)
 
 
+class DeviceBrief(Model):
+    """The newest device identification of an asset, for lists and the map. Inferred by
+    rules from stored records (ADR 0033), never an analyst's statement."""
+
+    label: str
+    device_class: str
+    os: str
+    os_version: str
+    vendor: str
+    model: str
+    confidence: float
+    level: str
+    state: str
+    identified_at: datetime
+    inferred: bool = True
+
+
 class AssetSummary(Model):
     id: uuid.UUID
     name: str
@@ -314,6 +331,7 @@ class AssetSummary(Model):
     updated_at: datetime
     primary_ip: str | None = None
     segment_ids: list[uuid.UUID] = Field(default_factory=list)
+    device: DeviceBrief | None = None
 
 
 class AssetOut(AssetSummary):
@@ -1361,6 +1379,47 @@ class RoleAssessmentOut(Model):
     method: str
     server_score: float
     roles: list[dict[str, Any]]
+    basis: dict[str, Any]
+    current_type: str
+    suggested_type: str
+    state: str
+    review_note: str
+    created_at: datetime
+    created_by: uuid.UUID
+    reviewed_by: uuid.UUID | None
+    reviewed_at: datetime | None
+
+
+class DeviceIdentifyRequest(Model):
+    asset_ids: list[uuid.UUID] | None = Field(default=None, max_length=5000)
+    start: datetime | None = None
+    end: datetime | None = None
+
+
+class DeviceIdentifyResult(Model):
+    window_start: datetime
+    window_end: datetime
+    identified: int
+    pending: int
+
+
+class DeviceIdentificationOut(Model):
+    """An inference, never applied without review. Scores are heuristic, not probabilities."""
+
+    id: uuid.UUID
+    asset_id: uuid.UUID
+    asset_name: str = ""
+    window_start: datetime
+    window_end: datetime
+    method: str
+    label: str
+    device_class: str
+    os: str
+    os_version: str
+    vendor: str
+    model: str
+    confidence: float
+    attributes: dict[str, Any]
     basis: dict[str, Any]
     current_type: str
     suggested_type: str
