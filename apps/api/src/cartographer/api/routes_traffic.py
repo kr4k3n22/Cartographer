@@ -23,6 +23,7 @@ from cartographer.api.schemas import (
     ConversationDetail,
     ConversationOut,
     EndpointEventOut,
+    MatchedEndpoint,
     PacketReference,
     Page,
     PairChange,
@@ -129,6 +130,12 @@ def _derived_evidence(workspace_id: uuid.UUID) -> Select[uuid.UUID]:
     )
 
 
+def _counts_matched_once(scope: Scope) -> bool:
+    """Matched endpoint records are left out when a view spans sources. A view of one evidence
+    item or one live source shows everything that source recorded."""
+    return scope.evidence_id is None and scope.ingest_source_id is None
+
+
 def _conversations(
     workspace_id: uuid.UUID,
     scope: Scope,
@@ -146,6 +153,10 @@ def _conversations(
         query = query.where(Conversation.evidence_id.in_(_derived_evidence(workspace_id)))
     elif not scope.include_derived:
         query = query.where(Conversation.evidence_id.not_in(_derived_evidence(workspace_id)))
+    if _counts_matched_once(scope) and not derived_only:
+        # Across sources, a connection both Sysmon and the sensor recorded is counted once,
+        # from the sensor's record (ADR 0031).
+        query = query.where(Conversation.matched_conversation_id.is_(None))
     # A record is in a window when its time range overlaps it. An aggregated row counts in
     # every window its range touches.
     if scope.start is not None:
@@ -284,7 +295,19 @@ def summary(access: CanRead, db: Db, scope: ScopeDep) -> TrafficSummary:
     if scope.evidence_id is None and not scope.include_derived:
         derived = _conversations(access.id, scope, derived_only=True).subquery()
         excluded = int(db.scalar(select(func.coalesce(func.sum(derived.c.record_count), 0))) or 0)
+    matched = 0
+    if _counts_matched_once(scope):
+        mq = select(func.count()).where(
+            Conversation.workspace_id == access.id,
+            Conversation.matched_conversation_id.is_not(None),
+        )
+        if scope.start is not None:
+            mq = mq.where(Conversation.ts >= scope.start)
+        if scope.end is not None:
+            mq = mq.where(Conversation.ts < scope.end)
+        matched = int(db.scalar(mq) or 0)
     return TrafficSummary(
+        matched_records=matched,
         conversations=int(row[0]),
         rows=row[1],
         bytes=int(row[2]),
@@ -577,6 +600,50 @@ def _filters(c: Conversation) -> tuple[str, str]:
     return bpf, display
 
 
+MATCH_RULE = (
+    "Same protocol, addresses and ports, start times within a few seconds, and no other record "
+    "fits either side."
+)
+
+
+def _endpoint(db: Session, workspace_id: uuid.UUID, row: Conversation) -> MatchedEndpoint:
+    """The Sysmon network event stored with this endpoint connection record: same batch, time
+    and addresses."""
+    ev = db.scalar(
+        select(EndpointEvent)
+        .where(
+            EndpointEvent.workspace_id == workspace_id,
+            EndpointEvent.evidence_id == row.evidence_id,
+            EndpointEvent.event_id == 3,
+            EndpointEvent.ts == row.ts,
+            EndpointEvent.orig_h == row.orig_h,
+            EndpointEvent.orig_p == row.orig_p,
+            EndpointEvent.resp_h == row.resp_h,
+            EndpointEvent.resp_p == row.resp_p,
+        )
+        .limit(1)
+    )
+    out = MatchedEndpoint(
+        rule=MATCH_RULE,
+        conversation_id=row.id,
+        evidence_id=row.evidence_id,
+        delta_ms=row.match_delta_ms,
+    )
+    if ev is not None:
+        out.computer, out.image, out.user_name = ev.computer, ev.image, ev.user_name
+        out.process_guid = ev.process_guid
+        if ev.process_guid:
+            start = db.scalar(
+                select(EndpointEvent.command_line).where(
+                    EndpointEvent.workspace_id == workspace_id,
+                    EndpointEvent.process_guid == ev.process_guid,
+                    EndpointEvent.event_id == 1,
+                )
+            )
+            out.command_line = start or ""
+    return out
+
+
 @router.get(
     "/workspaces/{workspace_id}/traffic/conversations/{conversation_id}",
     response_model=ConversationDetail,
@@ -606,7 +673,22 @@ def get_conversation(conversation_id: uuid.UUID, access: CanRead, db: Db) -> Con
     )
     bpf, display = _filters(conv)
     end = conv.last_ts or conv.ts + timedelta(seconds=conv.duration or 0)
+    endpoint_rows = (
+        [conv]
+        if conv.matched_conversation_id is not None
+        else list(
+            db.scalars(
+                select(Conversation)
+                .where(
+                    Conversation.workspace_id == access.id,
+                    Conversation.matched_conversation_id == conv.id,
+                )
+                .limit(10)
+            )
+        )
+    )
     return ConversationDetail(
+        endpoints=[_endpoint(db, access.id, r) for r in endpoint_rows],
         conversation=ConversationOut.model_validate(conv),
         events=[ProtocolEventOut.model_validate(e) for e in events],
         packets=PacketReference(

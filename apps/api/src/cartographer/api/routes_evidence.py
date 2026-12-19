@@ -429,11 +429,16 @@ def update_evidence(
 def download_evidence(evidence_id: uuid.UUID, access: CanRead, db: Db) -> FileResponse:
     """The original bytes, always as a download. Never rendered by the browser."""
     item = _get_evidence(db, access.id, evidence_id)
+    if item.external_path and not evidence.verify_item(item):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "This file was read in place from the log folder and is no longer there unchanged.",
+        )
     _log(db, access, "evidence.downloaded", "evidence", item.id)
     db.commit()
     ascii_name = item.filename.encode("ascii", "replace").decode().replace('"', "_")
     return FileResponse(
-        evidence.path_for(item.sha256),
+        evidence.item_path(item),
         media_type="application/octet-stream",
         headers={
             "Content-Disposition": f'attachment; filename="{ascii_name}"; '

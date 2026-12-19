@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { Fragment, useRef, useState, type FormEvent } from "react";
 import { FlowImport } from "@/components/FlowImport";
+import { MapFromEvidence } from "@/components/MapFromEvidence";
 import {
   api,
   CSV_FORMATS,
@@ -18,6 +19,9 @@ import {
 import { useWorkspace } from "@/lib/workspace";
 import { Time } from "@/components/Time";
 import { useTime } from "@/lib/timezone";
+
+// Formats whose import proposes hosts. BloodHound data describes directory objects instead.
+const MAPPABLE: string[] = ["pcap", "zeek_log", "flow_csv", "sysmon", "nmap_xml", "inventory_csv"];
 
 function JobStatus({ job }: { job: ImportJob | null }) {
   if (!job) return <span className="muted">not parsed</span>;
@@ -108,6 +112,7 @@ export default function EvidencePage() {
   const [notice, setNotice] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const [mapping, setMapping] = useState<string | null>(null);
+  const [mapFrom, setMapFrom] = useState<string | null>(null);
   const [derivedFrom, setDerivedFrom] = useState("");
   const [progress, setProgress] = useState<{ sent: number; total: number } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -249,6 +254,9 @@ export default function EvidencePage() {
                   {TRAFFIC_FORMATS.includes(e.latest_job?.parser ?? e.detected_format) && e.latest_job?.status === "succeeded" && (
                     <Link href={`/w/${ws.id}/traffic?evidence=${e.id}`}>Traffic</Link>
                   )}
+                  {ws.canEdit && e.latest_job?.status === "succeeded" && MAPPABLE.includes(e.latest_job.parser) && (
+                    <button onClick={() => setMapFrom(mapFrom === e.id ? null : e.id)}>Map it</button>
+                  )}
                   {ws.canEdit && CSV_FORMATS.includes(e.detected_format) &&
                     (e.detected_format !== "unknown" || /\.(csv|txt)$/i.test(e.filename)) &&
                     e.latest_job?.status !== "succeeded" &&
@@ -267,6 +275,18 @@ export default function EvidencePage() {
                 <tr>
                   <td colSpan={8}>
                     <FlowImport workspaceId={ws.id} item={e} onDone={() => { setMapping(null); refresh(); }} />
+                  </td>
+                </tr>
+              )}
+              {mapFrom === e.id && (
+                <tr>
+                  <td colSpan={8}>
+                    <MapFromEvidence
+                      workspaceId={ws.id}
+                      evidenceIds={[e.id]}
+                      defaultName={e.filename}
+                      onCancel={() => setMapFrom(null)}
+                    />
                   </td>
                 </tr>
               )}

@@ -23,6 +23,17 @@ class Settings(BaseSettings):
     # Folder where the operator places ASN and country databases (MMDB, IPtoASN TSV, DB-IP CSV).
     # Mounted read-only; Cartographer never downloads into it.
     reference_dir: str = "/var/lib/cartographer/reference"
+    # Folder sources (ADR 0030): the host folder the operator mounts read-only here
+    # (CARTOGRAPHER_LOG_FOLDER in Compose), how often it is scanned, how long a file must be
+    # unchanged before it is read, the largest file read, and how many files one scan reads.
+    log_folder_dir: str = "/var/lib/cartographer/logs"
+    folder_scan_seconds: int = Field(default=60, ge=10, le=86400)
+    folder_settle_seconds: int = Field(default=120, ge=0, le=86400)
+    folder_max_file_bytes: int = Field(default=4 * 1024**3, gt=0)
+    folder_max_files_per_scan: int = Field(default=200, gt=0, le=10_000)
+    # Seconds between a Sysmon connection and the network sensor's record of it for the two to
+    # be matched (ADR 0031).
+    flow_match_seconds: float = Field(default=5.0, gt=0, le=120)
     # Largest single upload accepted, in bytes (default 1 GiB).
     max_upload_bytes: int = Field(default=1024**3, gt=0)
     # Largest batch a live ingest source may send in one request (the web proxy cuts at 10 MB).

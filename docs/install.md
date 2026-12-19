@@ -581,8 +581,10 @@ A rollback only makes sense together with going back to the matching code (`git 
 
 ## 15. Backups and restore
 
-Two things hold your data: the database (`postgres-data` volume) and the evidence store
-(`evidence-data` volume, every uploaded file and live batch, stored by SHA-256). A backup takes
+Two things hold your data: the database (`postgres-data` volume, or the directory in
+`CARTOGRAPHER_POSTGRES_DATA`) and the evidence store (`evidence-data` volume or
+`CARTOGRAPHER_EVIDENCE_DATA`, every uploaded file and live batch, stored by SHA-256). To keep
+them on a disk of your choice, see "Choosing where data is stored" in `docs/deployment.md`. A backup takes
 both together into one file. The queue holds only pending jobs, and the reference folder is your
 own copy of downloaded files, so neither is in the backup.
 

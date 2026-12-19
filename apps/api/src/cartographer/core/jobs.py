@@ -65,3 +65,16 @@ def enqueue_ai(request_id: uuid.UUID, user_id: uuid.UUID) -> bool:
         log.warning("Could not enqueue AI request %s", request_id, exc_info=True)
         return False
     return True
+
+
+def enqueue_folder_scan(source_id: uuid.UUID, user_id: uuid.UUID) -> bool:
+    """Ask the worker to scan one folder source now. False if the queue is unreachable; the
+    periodic scan picks it up anyway."""
+    try:
+        celery_app.send_task(
+            "cartographer.scan_folder_source", args=[str(source_id), str(user_id)], retry=False
+        )
+    except Exception:
+        log.warning("Could not enqueue folder scan %s", source_id, exc_info=True)
+        return False
+    return True

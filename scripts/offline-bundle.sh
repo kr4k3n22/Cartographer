@@ -45,7 +45,7 @@ done
 name="cartographer-$version-offline"
 dir="$out/$name"
 [ ! -e "$dir" ] || { echo "$dir already exists; remove it or choose another folder." >&2; exit 1; }
-mkdir -p "$dir/apps" "$dir/reference"
+mkdir -p "$dir/apps" "$dir/reference" "$dir/log-folder"
 
 echo "Saving images..."
 # shellcheck disable=SC2086
@@ -54,6 +54,7 @@ docker save $images | gzip -6 > "$dir/images.tar.gz"
 cp docker-compose.yml .env.example README.md LICENSE THIRD_PARTY_NOTICES.md "$dir/"
 cp -r docs scripts "$dir/"
 cp reference/.gitkeep "$dir/reference/"
+cp log-folder/.gitkeep "$dir/log-folder/"
 # The scanner is built by the operator from distro packages; ship its source only.
 cp -r apps/scanner "$dir/apps/"
 

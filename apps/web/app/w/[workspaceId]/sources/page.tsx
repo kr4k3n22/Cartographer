@@ -9,12 +9,16 @@ import {
   forwarderExamples,
   INGEST_KIND_LABEL,
   type Evidence,
+  type FolderSourceFile,
   type IngestKind,
   type IngestSource,
   type IngestSourceToken,
+  type LogFolders,
 } from "@/lib/api";
+import { useSession } from "@/lib/session";
 import { useWorkspace } from "@/lib/workspace";
 import { Time } from "@/components/Time";
+import { MapFromEvidence } from "@/components/MapFromEvidence";
 
 const BATCH_COUNTS: [string, string][] = [
   ["conversations", "connections"],
@@ -77,7 +81,7 @@ function Batches({ base, source }: { base: string; source: IngestSource }) {
   if (batches.data.length === 0) return <p className="muted small">No batches received yet.</p>;
   return (
     <table className="data small" style={{ marginTop: 4 }}>
-      <thead><tr><th>Received</th><th>Size</th><th>Parse</th><th>Records</th><th>Notes</th></tr></thead>
+      <thead><tr><th>{source.folder_path !== null ? "Read" : "Received"}</th>{source.folder_path !== null && <th>File</th>}<th>Size</th><th>Parse</th><th>Records</th><th>Notes</th></tr></thead>
       <tbody>
         {batches.data.map((b) => {
           const job = b.latest_job;
@@ -91,6 +95,7 @@ function Batches({ base, source }: { base: string; source: IngestSource }) {
           return (
             <tr key={b.id}>
               <td><Time value={b.uploaded_at} /></td>
+              {source.folder_path !== null && <td className="mono">{b.filename}</td>}
               <td>{formatBytes(b.size_bytes)}</td>
               <td>{job?.status ?? "not parsed"}</td>
               <td>{counted}</td>
@@ -103,13 +108,106 @@ function Batches({ base, source }: { base: string; source: IngestSource }) {
   );
 }
 
+const OUTCOME_LABEL: Record<FolderSourceFile["outcome"], string> = {
+  read: "read",
+  duplicate: "already stored",
+  skipped: "skipped",
+  failed: "failed",
+};
+
+/** What the folder scan did with each file, including files it skipped and why. */
+function FolderFiles({ base, source }: { base: string; source: IngestSource }) {
+  const files = useQuery({
+    queryKey: ["folder-files", base, source.id],
+    queryFn: () => api<FolderSourceFile[]>(`${base}/ingest-sources/${source.id}/files`),
+  });
+  const notRead = files.data?.filter((f) => f.outcome !== "read") ?? [];
+  if (notRead.length === 0) return null;
+  return (
+    <table className="data small" style={{ marginTop: 4 }}>
+      <thead><tr><th>Looked at</th><th>File</th><th>Size</th><th>Outcome</th></tr></thead>
+      <tbody>
+        {notRead.map((f) => (
+          <tr key={`${f.rel_path}-${f.seen_at}`}>
+            <td><Time value={f.seen_at} /></td>
+            <td className="mono">{f.rel_path}</td>
+            <td>{formatBytes(f.size_bytes)}</td>
+            <td className={f.outcome === "failed" ? "error" : ""}>{OUTCOME_LABEL[f.outcome]}{f.note ? `: ${f.note}` : ""}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function AddFolderSource({ base, onDone, onError }: { base: string; onDone: () => void; onError: (m: string) => void }) {
+  const folders = useQuery({ queryKey: ["log-folders"], queryFn: () => api<LogFolders>("/log-folders") });
+  const create = useMutation({
+    mutationFn: (body: { name: string; kind: IngestKind; description: string; folder_path: string }) =>
+      api<IngestSource>(`${base}/folder-sources`, { method: "POST", body }),
+    onSuccess: onDone,
+    onError: (e) => onError(e.message),
+  });
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const f = new FormData(event.currentTarget);
+    create.mutate({
+      name: String(f.get("name")).trim(),
+      kind: f.get("kind") as IngestKind,
+      description: String(f.get("description") ?? "").trim(),
+      folder_path: String(f.get("folder_path") ?? ""),
+    });
+    event.currentTarget.reset();
+  }
+  if (folders.data && !folders.data.mounted) {
+    return (
+      <p className="small muted">
+        No log folder is mounted. Set <code>CARTOGRAPHER_LOG_FOLDER</code> in <code>.env</code> to a folder on this host
+        (for example <code>/opt/zeek/logs</code>) and restart the stack to read logs that are already there.
+      </p>
+    );
+  }
+  return (
+    <>
+      <form className="row" onSubmit={submit} aria-label="Add a folder source">
+        <label className="field">Name
+          <input name="name" required maxLength={200} placeholder="Zeek logs on this host" />
+        </label>
+        <label className="field">Contains
+          <select name="kind" defaultValue="zeek">
+            <option value="zeek">{INGEST_KIND_LABEL.zeek}</option>
+            <option value="sysmon">{INGEST_KIND_LABEL.sysmon}</option>
+          </select>
+        </label>
+        <label className="field">Folder
+          <select name="folder_path" defaultValue="">
+            <option value="">(the whole log folder)</option>
+            {folders.data?.folders.map((d) => <option key={d} value={d}>{d}</option>)}
+          </select>
+        </label>
+        <label className="field">Description
+          <input name="description" maxLength={2000} placeholder="Sensor, retention, who looks after it" />
+        </label>
+        <button className="primary" disabled={create.isPending}>Add folder source</button>
+      </form>
+      <p className="small muted">
+        Finished files are read where they are and never moved or deleted. Files under a folder named
+        <code> current</code> and files changed in the last two minutes are left until they are finished. Packet
+        captures are not read from folders; upload them on the Evidence tab.
+      </p>
+    </>
+  );
+}
+
 export default function LiveSourcesPage() {
   const ws = useWorkspace();
+  const me = useSession();
   const qc = useQueryClient();
   const base = `/workspaces/${ws.id}`;
   const [error, setError] = useState("");
   const [issued, setIssued] = useState<IngestSourceToken | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const [mapFrom, setMapFrom] = useState<string | null>(null);
   const [confirmRevoke, setConfirmRevoke] = useState<string | null>(null);
   const sources = useQuery({
     queryKey: ["ingest-sources", ws.id],
@@ -126,6 +224,11 @@ export default function LiveSourcesPage() {
   const replaceToken = useMutation({
     mutationFn: (id: string) => api<IngestSourceToken>(`${base}/ingest-sources/${id}/token`, { method: "POST" }),
     onSuccess: (r) => { setIssued(r); setError(""); void done(); },
+    onError: (e) => setError(e.message),
+  });
+  const scan = useMutation({
+    mutationFn: (id: string) => api(`${base}/ingest-sources/${id}/scan`, { method: "POST" }),
+    onSuccess: () => { setError(""); setTimeout(() => void done(), 1500); },
     onError: (e) => setError(e.message),
   });
   const revoke = useMutation({
@@ -160,7 +263,7 @@ export default function LiveSourcesPage() {
       <table className="data" style={{ marginTop: 12 }}>
         <thead>
           <tr>
-            <th>Name</th><th>Sends</th><th>Token</th><th>Status</th><th>Last batch</th><th>Batches</th><th>Received</th>
+            <th>Name</th><th>Sends</th><th>Token or folder</th><th>Status</th><th>Last batch</th><th>Batches</th><th>Received</th>
             <th>Parsing</th><th />
           </tr>
         </thead>
@@ -176,9 +279,30 @@ export default function LiveSourcesPage() {
                 </button>
                 {s.description && <div className="small muted">{s.description}</div>}
                 {open === s.id && <Batches base={base} source={s} />}
+                {open === s.id && s.folder_path !== null && <FolderFiles base={base} source={s} />}
+                {mapFrom === s.id && (
+                  <div className="card" style={{ marginTop: 8 }}>
+                    <MapFromEvidence
+                      workspaceId={ws.id}
+                      sourceId={s.id}
+                      defaultName={s.name}
+                      onCancel={() => setMapFrom(null)}
+                    />
+                  </div>
+                )}
               </td>
               <td>{INGEST_KIND_LABEL[s.kind]}</td>
-              <td className="mono small">{s.token_prefix}…</td>
+              <td className="mono small">
+                {s.folder_path !== null ? (
+                  <span title="Read in place from the mounted log folder">folder: {s.folder_path || "/"}</span>
+                ) : (
+                  `${s.token_prefix ?? ""}…`
+                )}
+                {s.folder_path !== null && s.last_scan_at && (
+                  <div className="muted">scanned <Time value={s.last_scan_at} /></div>
+                )}
+                {s.last_scan_error && <div className="error">{s.last_scan_error}</div>}
+              </td>
               <td>{s.revoked_at ? <span className="badge">revoked <Time value={s.revoked_at} /></span> : "active"}</td>
               <td className="small">{s.last_seen_at ? <Time value={s.last_seen_at} /> : <span className="muted">never</span>}</td>
               <td>{s.batches.toLocaleString()}</td>
@@ -194,11 +318,20 @@ export default function LiveSourcesPage() {
               <td className="small">
                 <div className="row">
                   {s.batches > 0 && <Link href={`/w/${ws.id}/traffic?source=${s.id}`}>Traffic</Link>}
+                  {s.batches > 0 && ws.canEdit && (
+                    <button type="button" onClick={() => setMapFrom(mapFrom === s.id ? null : s.id)}>Map it</button>
+                  )}
                   {ws.canManage && !s.revoked_at && (
                     <>
-                      <button type="button" onClick={() => replaceToken.mutate(s.id)} disabled={replaceToken.isPending}>
-                        Replace token
-                      </button>
+                      {s.folder_path !== null ? (
+                        <button type="button" onClick={() => scan.mutate(s.id)} disabled={scan.isPending}>
+                          Scan now
+                        </button>
+                      ) : (
+                        <button type="button" onClick={() => replaceToken.mutate(s.id)} disabled={replaceToken.isPending}>
+                          Replace token
+                        </button>
+                      )}
                       {confirmRevoke === s.id ? (
                         <>
                           <button type="button" className="danger" onClick={() => revoke.mutate(s.id)}>Confirm revoke</button>
@@ -234,6 +367,14 @@ export default function LiveSourcesPage() {
             </label>
             <button className="primary" disabled={create.isPending}>Create and show token</button>
           </form>
+          <h2>Read logs already on this host</h2>
+          {me.user.is_system_admin ? (
+            <AddFolderSource base={base} onDone={() => void done()} onError={setError} />
+          ) : (
+            <p className="small muted">
+              A system administrator can connect a folder of logs on this host, such as Zeek&apos;s log directory.
+            </p>
+          )}
           <p className="small muted">
             Revoking a source rejects its token straight away and deactivates its service account. Batches already
             received stay as evidence.

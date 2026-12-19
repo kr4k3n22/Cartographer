@@ -181,6 +181,7 @@ def test_traffic_is_workspace_scoped(
         "conversations": 0,
         "rows": 0,
         "excluded_records": 0,
+        "matched_records": 0,
         "sources": [],
         "hosts": 0,
         "bytes": 0,

@@ -103,14 +103,15 @@ function Copy({ text }: { text: string }) {
   );
 }
 
-function SessionDetail({ base, id, onClose }: { base: string; id: string; onClose: () => void }) {
+function SessionDetail({ base, id, onClose, onOpen }: { base: string; id: string; onClose: () => void; onOpen: (id: string) => void }) {
   const detail = useQuery({
     queryKey: ["conversation", id],
     queryFn: () => api<ConversationDetail>(`${base}/traffic/conversations/${id}`),
   });
   if (detail.error) return <p className="error">{detail.error.message}</p>;
   if (!detail.data) return <p className="muted">Loading session…</p>;
-  const { conversation: c, events, packets } = detail.data;
+  const { conversation: c, events, packets, endpoints } = detail.data;
+  const isEndpointRecord = c.matched_conversation_id !== null;
   return (
     <section className="card stack" aria-label="Session detail" style={{ marginTop: 12 }}>
       <div className="row">
@@ -129,6 +130,33 @@ function SessionDetail({ base, id, onClose }: { base: string; id: string; onClos
         {(c.orig_l2 || c.resp_l2) && (<><dt>Link-layer</dt><dd className="mono">{c.orig_l2 || "?"} → {c.resp_l2 || "?"}</dd></>)}
         <dt>Zeek uid</dt><dd className="mono">{c.uid}</dd>
       </dl>
+      {endpoints.length > 0 && (
+        <>
+          <h3>{isEndpointRecord ? "Process on the host" : "Process behind this connection"} <span className="badge">inferred</span></h3>
+          <p className="small muted">
+            {isEndpointRecord ? (
+              <>
+                This Sysmon record was matched to the network sensor&apos;s record of the same connection.{" "}
+                <button className="link" type="button" onClick={() => onOpen(c.matched_conversation_id ?? "")}>Open the sensor&apos;s record</button>.
+              </>
+            ) : (
+              "Sysmon on the host recorded a connection that matches this one."
+            )}{" "}
+            {endpoints[0]?.rule}
+          </p>
+          {endpoints.map((ep) => (
+            <dl className="facts" key={ep.conversation_id}>
+              <dt>Host</dt><dd className="mono">{ep.computer || <span className="muted">not recorded</span>}</dd>
+              <dt>Process</dt><dd className="mono">{ep.image || <span className="muted">not recorded</span>}</dd>
+              {ep.command_line && (<><dt>Command line</dt><dd className="mono small">{ep.command_line}</dd></>)}
+              <dt>Account</dt><dd className="mono">{ep.user_name || <span className="muted">not recorded</span>}</dd>
+              {ep.delta_ms !== null && (<><dt>Start time difference</dt><dd>{(ep.delta_ms / 1000).toFixed(3)} s</dd></>)}
+              <dt>Sysmon evidence</dt>
+              <dd><a href={`/api/v1${base}/evidence/${ep.evidence_id}/content`} download>Download</a></dd>
+            </dl>
+          ))}
+        </>
+      )}
       <h3>{packets.is_capture ? "Packets in the original capture" : "Original evidence"}</h3>
       {!packets.is_capture && (
         <p className="small muted">
@@ -357,6 +385,13 @@ function Traffic() {
           {s.first_seen && <span className="muted"><Time value={s.first_seen} /> to <Time value={s.last_seen} /></span>}
         </div>
       )}
+      {s && s.matched_records > 0 && (
+        <p className="small">
+          {s.matched_records.toLocaleString()} Sysmon connection records match the network sensor&apos;s record of the same
+          connection and are counted once, from the sensor. The match is inferred from addresses, ports and time; select
+          a single source to see all of its records.
+        </p>
+      )}
       {s && s.excluded_records > 0 && (
         <p className="small">
           {s.excluded_records.toLocaleString()} records from evidence derived from other imported evidence are left out so
@@ -466,7 +501,7 @@ function Traffic() {
               ))}
             </tbody>
           </table>
-          {selected && <SessionDetail base={base} id={selected} onClose={() => setSelected(null)} />}
+          {selected && <SessionDetail base={base} id={selected} onClose={() => setSelected(null)} onOpen={(id) => setSelected(id)} />}
         </>
       )}
 

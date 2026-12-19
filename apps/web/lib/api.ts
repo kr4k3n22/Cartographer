@@ -459,6 +459,23 @@ export interface Conversation {
   resp_l2: string;
   record_count: number;
   last_ts: string | null;
+  /** Set on a Sysmon record matched to the network sensor's record of it (ADR 0031). */
+  matched_conversation_id: string | null;
+  match_delta_ms: number | null;
+}
+
+/** The endpoint's record of the same connection: always an inference. */
+export interface MatchedEndpoint {
+  basis: "inferred";
+  rule: string;
+  conversation_id: string;
+  evidence_id: string;
+  delta_ms: number | null;
+  computer: string;
+  image: string;
+  user_name: string;
+  process_guid: string;
+  command_line: string;
 }
 
 export interface ProtocolEvent {
@@ -487,6 +504,7 @@ export interface ConversationDetail {
     start: string;
     end: string;
   };
+  endpoints: MatchedEndpoint[];
 }
 
 export interface Communication {
@@ -534,6 +552,7 @@ export interface TrafficSummary {
   conversations: number;
   rows: number;
   excluded_records: number;
+  matched_records: number;
   sources: TrafficSource[];
   hosts: number;
   bytes: number;
@@ -746,7 +765,11 @@ export interface IngestSource {
   name: string;
   kind: IngestKind;
   description: string;
-  token_prefix: string;
+  /** Push sources have a token; folder sources read a folder on the host instead. */
+  token_prefix: string | null;
+  folder_path: string | null;
+  last_scan_at: string | null;
+  last_scan_error: string;
   service_user_id: string;
   created_at: string;
   created_by: string;
@@ -757,6 +780,20 @@ export interface IngestSource {
   pending_jobs: number;
   failed_jobs: number;
   last_error: string;
+}
+
+export interface FolderSourceFile {
+  rel_path: string;
+  size_bytes: number;
+  outcome: "read" | "duplicate" | "skipped" | "failed";
+  note: string;
+  evidence_id: string | null;
+  seen_at: string;
+}
+
+export interface LogFolders {
+  mounted: boolean;
+  folders: string[];
 }
 
 export interface IngestSourceToken {

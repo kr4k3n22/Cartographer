@@ -538,8 +538,11 @@ def map_activity(
     if not addresses:
         return empty
     ips = list(addresses)
-    touches = (Conversation.workspace_id == access.id) & (
-        Conversation.orig_h.in_(ips) | Conversation.resp_h.in_(ips)
+    # A connection both Sysmon and the sensor recorded counts once (ADR 0031).
+    touches = (
+        (Conversation.workspace_id == access.id)
+        & Conversation.matched_conversation_id.is_(None)
+        & (Conversation.orig_h.in_(ips) | Conversation.resp_h.in_(ips))
     )
     seen_end = func.coalesce(Conversation.last_ts, Conversation.ts)
     lo, hi = db.execute(select(func.min(Conversation.ts), func.max(seen_end)).where(touches)).one()

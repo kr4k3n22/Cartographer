@@ -64,10 +64,43 @@ host's LAN. Only the web container is reachable from the host.
 ## Restart and persistence
 
 Every long-running service uses `restart: unless-stopped`. Data lives in the named volumes
-(`postgres-data`, `queue-data`, `evidence-data`; `packets-scratch` holds only temporary files) and survives `docker compose down` and host
+(`postgres-data`, `queue-data`, `evidence-data`; `packets-scratch` holds only temporary files),
+or in the host directories you chose (next section), and survives `docker compose down` and host
 reboots. `docker compose down -v` deletes it. Back up `postgres-data` and `evidence-data` together
 with `scripts/backup.sh`, and restore with `scripts/restore.sh` (install guide section 15,
 ADR 0028): evidence records point at files by hash.
+
+## Choosing where data is stored
+
+By default each kind of data is kept in a Docker named volume under Docker's own data directory
+(usually `/var/lib/docker/volumes`). To keep any of them in a directory you choose, for example
+on a larger or encrypted disk, set the matching variable in `.env` to an absolute path:
+
+| Variable | Holds | Default volume | Directory owner (uid:gid) |
+| --- | --- | --- | --- |
+| `CARTOGRAPHER_POSTGRES_DATA` | the database | `postgres-data` | 70:70 (set by the Postgres image on first start) |
+| `CARTOGRAPHER_EVIDENCE_DATA` | every stored file and live batch, by SHA-256 | `evidence-data` | 10001:10001 |
+| `CARTOGRAPHER_QUEUE_DATA` | the job queue | `queue-data` | 999:1000 |
+| `CARTOGRAPHER_PACKETS_SCRATCH` | Zeek's temporary files while a capture is analysed | `packets-scratch` | 10001:10001 |
+| `CARTOGRAPHER_OLLAMA_MODELS` | local AI models (profile `ollama`) | `ollama-models` | 10001:10001 |
+
+```sh
+sudo mkdir -p /srv/cartographer/{postgres,evidence,queue,scratch}
+sudo chown 10001:10001 /srv/cartographer/evidence /srv/cartographer/scratch
+sudo chown 999:1000 /srv/cartographer/queue
+sudo chmod 700 /srv/cartographer/*
+```
+
+Then add, for example, `CARTOGRAPHER_EVIDENCE_DATA=/srv/cartographer/evidence` to `.env` and run
+`docker compose up -d`. The containers run as those users with no capabilities, so a directory
+with the wrong owner is not fixed for you: the API's readiness check (`/api/v1/ready`) reports
+`evidence_store: unavailable` and uploads fail until it is corrected.
+
+Changing a variable does not move data that is already stored. To move an existing install, take
+a backup (`scripts/backup.sh`), set the new paths, start the stack, and restore into it
+(`scripts/restore.sh`). The backup and restore scripts read the same variables, so they work with
+either kind of storage. Keep the database and evidence on storage that is backed up together:
+evidence records point at files by hash.
 
 ## Evidence uploads
 
@@ -115,6 +148,40 @@ ADR 0028): evidence records point at files by hash.
   compressed size of what forwarders send.
 - Use a TLS reverse proxy in front of the web container before forwarders send over the network,
   since the token travels with every batch.
+
+## Folder sources (logs already on this host)
+
+If Zeek (or a Sysmon export job) already writes logs on this host, Cartographer can read them
+where they are instead of having them pushed or uploaded (ADR 0030).
+
+1. Set `CARTOGRAPHER_LOG_FOLDER` in `.env` to the folder, for example
+   `CARTOGRAPHER_LOG_FOLDER=/opt/zeek/logs`, and run `docker compose up -d`. It is mounted
+   read-only into the API and worker. The files must be readable by uid 10001 (Zeek's default
+   0644 files are).
+2. As a system administrator who administers the workspace, open Live sources, pick the folder
+   under "Read logs already on this host", and add it.
+3. The worker scans it every `CARTOGRAPHER_FOLDER_SCAN_SECONDS` (60). "Scan now" starts one at
+   once.
+
+What is read: rotated Zeek logs (`conn`, `dns`, `ssl`, `http`, `dhcp`, `smb_*`, `kerberos`,
+`dce_rpc`, `rdp`, `ssh`, `weird`; TSV or JSON; plain or gzip) or Sysmon `.json`/`.ndjson`/`.jsonl`
+files. Skipped: anything under a folder named `current` (Zeek's open logs), files changed in the
+last `CARTOGRAPHER_FOLDER_SETTLE_SECONDS` (120), hidden files, symbolic links, files over
+`CARTOGRAPHER_FOLDER_MAX_FILE_BYTES` (4 GiB), and packet captures. Each skipped or failed file
+is listed with the reason when you open the source.
+
+Files are hashed and recorded as evidence that points at the file; they are not copied, and they
+are not in backups. If a file is later changed or deleted (by log rotation, for example), what was
+already parsed stays, but the original can no longer be downloaded or parsed again. Use a
+forwarder or upload the files if Cartographer must keep its own copy.
+
+## Using Zeek and Sysmon together
+
+Either source works on its own. When both are imported, Sysmon network events are matched to
+Zeek's record of the same connection (ADR 0031) when protocol, addresses and ports agree and the
+start times are within `CARTOGRAPHER_FLOW_MATCH_SECONDS` (default 5). Keep host clocks in sync
+(NTP) with the sensor; skew beyond the window means no match. Matched connections are counted
+once across sources, and Zeek sessions show the process behind them as an inference.
 
 ## ASN and country data (optional)
 

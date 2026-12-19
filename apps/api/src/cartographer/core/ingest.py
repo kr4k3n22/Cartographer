@@ -8,7 +8,7 @@ from pathlib import Path
 from sqlalchemy import insert, select
 from sqlalchemy.orm import Session
 
-from cartographer.core import audit, evidence, inventory
+from cartographer.core import audit, evidence, flows, inventory
 from cartographer.core.identifiers import IdentifierError, normalize
 from cartographer.core.models import (
     EvidenceFormat,
@@ -106,17 +106,21 @@ def run_job(db: Session, job_id: uuid.UUID) -> ImportJob:
     assert item is not None
     _, parse, source_kind = PARSERS[job.parser]
     try:
-        if not evidence.verify(item.sha256):
-            raise ParseError("Stored file no longer matches its recorded SHA-256.")
+        if not evidence.verify_item(item):
+            raise ParseError(
+                "The file read in place is gone or changed since it was read."
+                if item.external_path
+                else "Stored file no longer matches its recorded SHA-256."
+            )
         if job.parser == EvidenceFormat.PCAP:
             job.stats = {"stage": "Zeek is reconstructing sessions"}
             db.commit()
             result = zeek_capture.ingest(db, job, item)
         elif job.parser == EvidenceFormat.ZEEK_LOG:
-            path = evidence.path_for(item.sha256)
+            path = evidence.item_path(item)
             result = zeek_capture.ingest(db, job, item, zeek_log.records(path, item.filename))
         elif job.parser == EvidenceFormat.SYSMON:
-            path = evidence.path_for(item.sha256)
+            path = evidence.item_path(item)
             result = zeek_capture.ingest(db, job, item, sysmon.records(path))
         elif job.parser == EvidenceFormat.BLOODHOUND:
             result = _bloodhound(db, job, item)
@@ -125,13 +129,13 @@ def run_job(db: Session, job_id: uuid.UUID) -> ImportJob:
             if not isinstance(mapping, dict):
                 raise ParseError("No column mapping was chosen for this CSV.")
             source = flow_csv.records(
-                evidence.path_for(item.sha256), mapping, str(job.options.get("profile_name", ""))
+                evidence.item_path(item), mapping, str(job.options.get("profile_name", ""))
             )
             result = zeek_capture.ingest(db, job, item, source)
         elif parse is None:
             raise ParseError("No parser for this format.")
         else:
-            result = parse(evidence.path_for(item.sha256))
+            result = parse(evidence.item_path(item))
     except ParseError as exc:
         return _finish(db, job, JobStatus.FAILED, error=str(exc))
     except Exception as exc:
@@ -190,11 +194,14 @@ def run_job(db: Session, job_id: uuid.UUID) -> ImportJob:
     if item.ingest_source_id is not None:
         stats["hosts_already_proposed"] = already
     stats["with_suggested_match"] = suggested
+    if job.parser == EvidenceFormat.SYSMON or job.parser in flows.NETWORK:
+        db.flush()
+        stats["matched_flows"] = flows.match_evidence(db, item, job.parser)
     return _finish(db, job, JobStatus.SUCCEEDED, stats=stats, warnings=warnings)
 
 
 def _bloodhound(db: Session, job: ImportJob, item: EvidenceItem) -> ParseResult:
-    parsed = bloodhound.parse(evidence.path_for(item.sha256))
+    parsed = bloodhound.parse(evidence.item_path(item))
     ref = {"workspace_id": job.workspace_id, "evidence_id": item.id, "job_id": job.id}
     objects = [
         {

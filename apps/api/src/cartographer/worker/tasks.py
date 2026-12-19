@@ -3,7 +3,7 @@
 import uuid
 from typing import Any
 
-from cartographer.core import ai, baseline, discovery, ingest, ip_reference
+from cartographer.core import ai, baseline, discovery, folder_sources, ingest, ip_reference
 from cartographer.core.db import new_session
 from cartographer.core.models import ScanJob
 from cartographer.worker.app import celery_app
@@ -62,3 +62,21 @@ def run_ai_request(request_id: str, user_id: str) -> str:
     applies."""
     with new_session(uuid.UUID(user_id)) as db:
         return ai.run(db, uuid.UUID(request_id)).status
+
+
+@celery_app.task(name="cartographer.scan_folder_source")  # type: ignore[untyped-decorator]
+def scan_folder_source(source_id: str, user_id: str) -> dict[str, int]:
+    """Read new log files from one folder source, as its service account."""
+    with new_session(uuid.UUID(user_id)) as db:
+        r = folder_sources.scan(db, uuid.UUID(source_id))
+    return {"read": r.read, "duplicate": r.duplicate, "skipped": r.skipped, "failed": r.failed}
+
+
+@celery_app.task(name="cartographer.scan_folder_sources")  # type: ignore[untyped-decorator]
+def scan_folder_sources() -> int:
+    """Periodic: queue a scan of every active folder source."""
+    with new_session() as db:
+        sources = folder_sources.active_sources(db)
+    for source_id, user_id in sources:
+        scan_folder_source.delay(str(source_id), str(user_id))
+    return len(sources)

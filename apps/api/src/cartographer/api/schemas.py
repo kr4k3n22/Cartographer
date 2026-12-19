@@ -645,6 +645,9 @@ class ConversationOut(Model):
     resp_l2: str
     record_count: int = 1
     last_ts: datetime | None = None
+    # Set on an endpoint (Sysmon) record matched to the network sensor's record (ADR 0031).
+    matched_conversation_id: uuid.UUID | None = None
+    match_delta_ms: int | None = None
 
 
 class ProtocolEventOut(Model):
@@ -698,10 +701,31 @@ class PacketReference(Model):
     end: datetime
 
 
+class MatchedEndpoint(Model):
+    """The endpoint's record of the same connection, linked by ADR 0031's rule. Inferred: the
+    two records agree on protocol, addresses and ports and start within a few seconds, and no
+    other record fits either of them."""
+
+    basis: Literal["inferred"] = "inferred"
+    rule: str
+    conversation_id: uuid.UUID
+    evidence_id: uuid.UUID
+    delta_ms: int | None
+    computer: str = ""
+    image: str = ""
+    user_name: str = ""
+    process_guid: str = ""
+    command_line: str = ""
+
+
 class ConversationDetail(Model):
     conversation: ConversationOut
     events: list[ProtocolEventOut]
     packets: PacketReference
+    # On a sensor record: the endpoint records matched to it, with the process behind them.
+    # On an endpoint record: the sensor record it was matched to is in
+    # conversation.matched_conversation_id, and its own process is listed here.
+    endpoints: list[MatchedEndpoint] = []
 
 
 class Communication(Model):
@@ -764,6 +788,9 @@ class TrafficSummary(Model):
     by_proto: dict[str, int]
     events_by_protocol: dict[str, int]
     excluded_records: int = 0
+    # Endpoint (Sysmon) records left out because they were matched to the network sensor's
+    # record of the same connection (ADR 0031), so the connection is counted once.
+    matched_records: int = 0
     sources: list[TrafficSource] = []
 
 
@@ -950,12 +977,37 @@ class IngestSourceCreate(Model):
     description: Text = ""
 
 
+class FolderSourceCreate(Model):
+    name: Name
+    kind: IngestKind
+    description: Text = ""
+    # Relative to the mounted log folder; "" is the log folder itself.
+    folder_path: Annotated[str, StringConstraints(strip_whitespace=True, max_length=900)] = ""
+
+
+class FolderSourceFileOut(Model):
+    rel_path: str
+    size_bytes: int
+    outcome: str
+    note: str
+    evidence_id: uuid.UUID | None
+    seen_at: datetime
+
+
+class LogFolders(Model):
+    mounted: bool
+    folders: list[str]
+
+
 class IngestSourceOut(Model):
     id: uuid.UUID
     name: str
     kind: IngestKind
     description: str
-    token_prefix: str
+    token_prefix: str | None
+    folder_path: str | None = None
+    last_scan_at: datetime | None = None
+    last_scan_error: str = ""
     service_user_id: uuid.UUID
     created_at: datetime
     created_by: uuid.UUID
@@ -2646,3 +2698,30 @@ class ReportOut(Model):
     created_by_name: str
     updated_at: datetime | None
     version: int
+
+
+# --- map from evidence ------------------------------------------------------------------------
+
+
+class MapFromEvidence(Model):
+    """Accept what one or more evidence items (or a live source) proposed and place it on a map.
+
+    Give ``map_id`` to add to an existing map, or ``map_name`` to create one.
+    """
+
+    evidence_ids: list[uuid.UUID] = Field(default_factory=list, max_length=500)
+    source_id: uuid.UUID | None = None
+    map_id: uuid.UUID | None = None
+    map_name: Name | None = None
+
+
+class MapFromEvidenceResult(Model):
+    map_id: uuid.UUID
+    map_created: bool
+    accepted: int
+    linked: int
+    left_for_review: int
+    placed: int
+    already_on_map: int
+    groups: int
+    truncated: bool

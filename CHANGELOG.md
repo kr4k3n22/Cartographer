@@ -7,6 +7,25 @@
   the network value). Present since M1.
 
 ### Added
+- Zeek and Sysmon records of the same connection are linked (ADR 0031): same protocol, addresses
+  and ports, start times within `CARTOGRAPHER_FLOW_MATCH_SECONDS` (5), and only when the pair is
+  unique. Traffic views across sources and the map's traffic layer count the connection once, and
+  a Zeek session shows the process, command line and account behind it, marked as inferred.
+- Folder sources (ADR 0030, migration 0023_folder_sources): read Zeek or Sysmon logs already on
+  the host, in place, from a folder mounted read-only with `CARTOGRAPHER_LOG_FOLDER`. Rotated
+  files are hashed and recorded as evidence that points at the file, then parsed like a live
+  batch; open logs under `current/` and files still changing are left alone. The worker now runs
+  the Celery scheduler (`-B`) to scan every minute. Files read in place are re-checked against
+  their hash before every parse or download and are not included in backups.
+- Storage locations can be chosen: `CARTOGRAPHER_POSTGRES_DATA`, `CARTOGRAPHER_EVIDENCE_DATA`,
+  `CARTOGRAPHER_QUEUE_DATA`, `CARTOGRAPHER_PACKETS_SCRATCH` and `CARTOGRAPHER_OLLAMA_MODELS` take
+  a host directory in place of the named volume. The readiness check now includes
+  `evidence_store`, which fails when the evidence directory is missing or not writable.
+- Map it (ADR 0029): build or extend a map from a capture, a Zeek log, any other evidence that
+  proposes hosts, or a whole live source in one step. New hosts are accepted, hosts that share a
+  MAC, host name, FQDN or serial with one asset are linked, and address-only or name-only matches
+  stay in Review. Assets are placed grouped by network and the map opens with the
+  observed-traffic layer on. No relationships are created.
 - Backup, restore and offline installation (ADR 0028). `scripts/backup.sh` writes the database and
   every evidence file into one tar with a manifest of hashes and checks it before reporting
   success; `scripts/restore.sh` verifies a backup, restores into a temporary database and swaps it
