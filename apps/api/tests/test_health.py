@@ -1,3 +1,6 @@
+import os
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -51,6 +54,22 @@ def test_real_checks_fail_closed_when_services_absent(client: TestClient) -> Non
     # conftest points both URLs at a closed port.
     response = client.get("/api/v1/ready")
     assert response.status_code == 503
+
+
+def test_evidence_store_check(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from cartographer.core import evidence
+
+    monkeypatch.setattr(evidence, "evidence_root", lambda: tmp_path)
+    evidence.check_evidence_store()
+    monkeypatch.setattr(evidence, "evidence_root", lambda: tmp_path / "missing")
+    with pytest.raises(OSError):
+        evidence.check_evidence_store()
+    if os.getuid() != 0:  # root can write anywhere, so the permission case needs another user
+        locked = tmp_path / "locked"
+        locked.mkdir(mode=0o500)
+        monkeypatch.setattr(evidence, "evidence_root", lambda: locked)
+        with pytest.raises(PermissionError):
+            evidence.check_evidence_store()
 
 
 def test_docs_hidden_in_production(monkeypatch: pytest.MonkeyPatch) -> None:

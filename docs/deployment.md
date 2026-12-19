@@ -64,10 +64,43 @@ host's LAN. Only the web container is reachable from the host.
 ## Restart and persistence
 
 Every long-running service uses `restart: unless-stopped`. Data lives in the named volumes
-(`postgres-data`, `queue-data`, `evidence-data`; `packets-scratch` holds only temporary files) and survives `docker compose down` and host
+(`postgres-data`, `queue-data`, `evidence-data`; `packets-scratch` holds only temporary files),
+or in the host directories you chose (next section), and survives `docker compose down` and host
 reboots. `docker compose down -v` deletes it. Back up `postgres-data` and `evidence-data` together
 with `scripts/backup.sh`, and restore with `scripts/restore.sh` (install guide section 15,
 ADR 0028): evidence records point at files by hash.
+
+## Choosing where data is stored
+
+By default each kind of data is kept in a Docker named volume under Docker's own data directory
+(usually `/var/lib/docker/volumes`). To keep any of them in a directory you choose, for example
+on a larger or encrypted disk, set the matching variable in `.env` to an absolute path:
+
+| Variable | Holds | Default volume | Directory owner (uid:gid) |
+| --- | --- | --- | --- |
+| `CARTOGRAPHER_POSTGRES_DATA` | the database | `postgres-data` | 70:70 (set by the Postgres image on first start) |
+| `CARTOGRAPHER_EVIDENCE_DATA` | every stored file and live batch, by SHA-256 | `evidence-data` | 10001:10001 |
+| `CARTOGRAPHER_QUEUE_DATA` | the job queue | `queue-data` | 999:1000 |
+| `CARTOGRAPHER_PACKETS_SCRATCH` | Zeek's temporary files while a capture is analysed | `packets-scratch` | 10001:10001 |
+| `CARTOGRAPHER_OLLAMA_MODELS` | local AI models (profile `ollama`) | `ollama-models` | 10001:10001 |
+
+```sh
+sudo mkdir -p /srv/cartographer/{postgres,evidence,queue,scratch}
+sudo chown 10001:10001 /srv/cartographer/evidence /srv/cartographer/scratch
+sudo chown 999:1000 /srv/cartographer/queue
+sudo chmod 700 /srv/cartographer/*
+```
+
+Then add, for example, `CARTOGRAPHER_EVIDENCE_DATA=/srv/cartographer/evidence` to `.env` and run
+`docker compose up -d`. The containers run as those users with no capabilities, so a directory
+with the wrong owner is not fixed for you: the API's readiness check (`/api/v1/ready`) reports
+`evidence_store: unavailable` and uploads fail until it is corrected.
+
+Changing a variable does not move data that is already stored. To move an existing install, take
+a backup (`scripts/backup.sh`), set the new paths, start the stack, and restore into it
+(`scripts/restore.sh`). The backup and restore scripts read the same variables, so they work with
+either kind of storage. Keep the database and evidence on storage that is backed up together:
+evidence records point at files by hash.
 
 ## Evidence uploads
 

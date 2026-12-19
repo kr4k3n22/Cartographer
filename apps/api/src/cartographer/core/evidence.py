@@ -45,6 +45,19 @@ def evidence_root() -> Path:
     return Path(get_settings().evidence_dir)
 
 
+def check_evidence_store() -> None:
+    """The evidence directory exists and this process can create files in it. Raises otherwise.
+
+    Operators can point the store at a host directory (CARTOGRAPHER_EVIDENCE_DATA); a wrong owner
+    there shows up here rather than as a failed upload later.
+    """
+    root = evidence_root()
+    if not root.is_dir():
+        raise OSError(f"evidence directory {root} does not exist")
+    if not os.access(root, os.W_OK | os.X_OK):
+        raise PermissionError(f"evidence directory {root} is not writable by uid {os.getuid()}")
+
+
 def path_for(sha256: str) -> Path:
     if not re.fullmatch(r"[0-9a-f]{64}", sha256):
         raise ValueError("not a sha256 hex digest")

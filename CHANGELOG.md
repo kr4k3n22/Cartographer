@@ -7,6 +7,10 @@
   the network value). Present since M1.
 
 ### Added
+- Storage locations can be chosen: `CARTOGRAPHER_POSTGRES_DATA`, `CARTOGRAPHER_EVIDENCE_DATA`,
+  `CARTOGRAPHER_QUEUE_DATA`, `CARTOGRAPHER_PACKETS_SCRATCH` and `CARTOGRAPHER_OLLAMA_MODELS` take
+  a host directory in place of the named volume. The readiness check now includes
+  `evidence_store`, which fails when the evidence directory is missing or not writable.
 - Map it (ADR 0029): build or extend a map from a capture, a Zeek log, any other evidence that
   proposes hosts, or a whole live source in one step. New hosts are accepted, hosts that share a
   MAC, host name, FQDN or serial with one asset are linked, and address-only or name-only matches

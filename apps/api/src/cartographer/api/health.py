@@ -9,6 +9,7 @@ from pydantic import BaseModel
 
 from cartographer import __version__
 from cartographer.core.db import check_database
+from cartographer.core.evidence import check_evidence_store
 from cartographer.core.queue import check_queue
 
 logger = logging.getLogger(__name__)
@@ -34,6 +35,7 @@ def health() -> Liveness:
 CHECKS: dict[str, Callable[[], None]] = {
     "database": check_database,
     "queue": check_queue,
+    "evidence_store": check_evidence_store,
 }
 
 

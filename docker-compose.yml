@@ -36,7 +36,7 @@ services:
       POSTGRES_PASSWORD: ${CARTOGRAPHER_DB_PASSWORD:?set CARTOGRAPHER_DB_PASSWORD in .env}
       POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --data-checksums"
     volumes:
-      - postgres-data:/var/lib/postgresql/data
+      - ${CARTOGRAPHER_POSTGRES_DATA:-postgres-data}:/var/lib/postgresql/data
     tmpfs:
       - /var/run/postgresql:uid=70,gid=70
       - /tmp
@@ -63,7 +63,7 @@ services:
     command:
       - exec valkey-server --requirepass "$$VALKEY_PASSWORD" --appendonly yes --dir /data --protected-mode yes
     volumes:
-      - queue-data:/data
+      - ${CARTOGRAPHER_QUEUE_DATA:-queue-data}:/data
     networks: [backend]
     healthcheck:
       test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$VALKEY_PASSWORD\" valkey-cli ping | grep -q PONG"]
@@ -99,7 +99,7 @@ services:
     environment: *backend-env
     tmpfs: [/tmp]
     volumes:
-      - evidence-data:/var/lib/cartographer/evidence
+      - ${CARTOGRAPHER_EVIDENCE_DATA:-evidence-data}:/var/lib/cartographer/evidence
     networks: [backend]
     depends_on:
       cartographer-postgres: { condition: service_healthy }
@@ -111,7 +111,7 @@ services:
     environment: *backend-env
     tmpfs: [/tmp]
     volumes:
-      - evidence-data:/var/lib/cartographer/evidence
+      - ${CARTOGRAPHER_EVIDENCE_DATA:-evidence-data}:/var/lib/cartographer/evidence
       # ASN and country databases the operator supplies (never downloaded). Read-only.
       - ${CARTOGRAPHER_REFERENCE_PATH:-./reference}:/var/lib/cartographer/reference:ro
     networks: [backend]
@@ -137,7 +137,7 @@ services:
     tmpfs: [/tmp]
     # The worker parses evidence but never changes it.
     volumes:
-      - evidence-data:/var/lib/cartographer/evidence:ro
+      - ${CARTOGRAPHER_EVIDENCE_DATA:-evidence-data}:/var/lib/cartographer/evidence:ro
       - ${CARTOGRAPHER_REFERENCE_PATH:-./reference}:/var/lib/cartographer/reference:ro
     networks: [backend]
     depends_on:
@@ -164,8 +164,8 @@ services:
       CARTOGRAPHER_ZEEK_TIMEOUT: ${CARTOGRAPHER_ZEEK_TIMEOUT:-3600}
     tmpfs: [/tmp]
     volumes:
-      - evidence-data:/var/lib/cartographer/evidence:ro
-      - packets-scratch:/scratch
+      - ${CARTOGRAPHER_EVIDENCE_DATA:-evidence-data}:/var/lib/cartographer/evidence:ro
+      - ${CARTOGRAPHER_PACKETS_SCRATCH:-packets-scratch}:/scratch
     networks: [backend]
     healthcheck:
       test: ["CMD", "python3", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8100/health', timeout=3).status == 200 else 1)"]
@@ -272,7 +272,7 @@ services:
       OLLAMA_NO_CLOUD: "1"
     tmpfs: [/tmp]
     volumes:
-      - ollama-models:/models
+      - ${CARTOGRAPHER_OLLAMA_MODELS:-ollama-models}:/models
     networks: [ai]
     healthcheck:
       test: ["CMD", "ollama", "list"]
@@ -293,6 +293,10 @@ networks:
   # The AI relay and the optional Ollama server, under the "ai" and "ollama" profiles.
   ai: {}
 
+# Where data is kept. Each of these can be replaced with a directory on the host by setting the
+# matching variable in .env to an absolute path (see docs/deployment.md, "Choosing where data
+# is stored"): CARTOGRAPHER_POSTGRES_DATA, CARTOGRAPHER_EVIDENCE_DATA, CARTOGRAPHER_QUEUE_DATA,
+# CARTOGRAPHER_PACKETS_SCRATCH, CARTOGRAPHER_OLLAMA_MODELS. Left unset, the named volumes are used.
 volumes:
   postgres-data:
   queue-data:
