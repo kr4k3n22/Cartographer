@@ -459,6 +459,23 @@ export interface Conversation {
   resp_l2: string;
   record_count: number;
   last_ts: string | null;
+  /** Set on a Sysmon record matched to the network sensor's record of it (ADR 0031). */
+  matched_conversation_id: string | null;
+  match_delta_ms: number | null;
+}
+
+/** The endpoint's record of the same connection: always an inference. */
+export interface MatchedEndpoint {
+  basis: "inferred";
+  rule: string;
+  conversation_id: string;
+  evidence_id: string;
+  delta_ms: number | null;
+  computer: string;
+  image: string;
+  user_name: string;
+  process_guid: string;
+  command_line: string;
 }
 
 export interface ProtocolEvent {
@@ -487,6 +504,7 @@ export interface ConversationDetail {
     start: string;
     end: string;
   };
+  endpoints: MatchedEndpoint[];
 }
 
 export interface Communication {
@@ -534,6 +552,7 @@ export interface TrafficSummary {
   conversations: number;
   rows: number;
   excluded_records: number;
+  matched_records: number;
   sources: TrafficSource[];
   hosts: number;
   bytes: number;

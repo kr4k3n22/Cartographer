@@ -7,6 +7,10 @@
   the network value). Present since M1.
 
 ### Added
+- Zeek and Sysmon records of the same connection are linked (ADR 0031): same protocol, addresses
+  and ports, start times within `CARTOGRAPHER_FLOW_MATCH_SECONDS` (5), and only when the pair is
+  unique. Traffic views across sources and the map's traffic layer count the connection once, and
+  a Zeek session shows the process, command line and account behind it, marked as inferred.
 - Folder sources (ADR 0030, migration 0023_folder_sources): read Zeek or Sysmon logs already on
   the host, in place, from a folder mounted read-only with `CARTOGRAPHER_LOG_FOLDER`. Rotated
   files are hashed and recorded as evidence that points at the file, then parsed like a live

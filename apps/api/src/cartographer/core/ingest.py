@@ -8,7 +8,7 @@ from pathlib import Path
 from sqlalchemy import insert, select
 from sqlalchemy.orm import Session
 
-from cartographer.core import audit, evidence, inventory
+from cartographer.core import audit, evidence, flows, inventory
 from cartographer.core.identifiers import IdentifierError, normalize
 from cartographer.core.models import (
     EvidenceFormat,
@@ -194,6 +194,9 @@ def run_job(db: Session, job_id: uuid.UUID) -> ImportJob:
     if item.ingest_source_id is not None:
         stats["hosts_already_proposed"] = already
     stats["with_suggested_match"] = suggested
+    if job.parser == EvidenceFormat.SYSMON or job.parser in flows.NETWORK:
+        db.flush()
+        stats["matched_flows"] = flows.match_evidence(db, item, job.parser)
     return _finish(db, job, JobStatus.SUCCEEDED, stats=stats, warnings=warnings)
 
 

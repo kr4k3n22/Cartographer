@@ -175,6 +175,14 @@ are not in backups. If a file is later changed or deleted (by log rotation, for 
 already parsed stays, but the original can no longer be downloaded or parsed again. Use a
 forwarder or upload the files if Cartographer must keep its own copy.
 
+## Using Zeek and Sysmon together
+
+Either source works on its own. When both are imported, Sysmon network events are matched to
+Zeek's record of the same connection (ADR 0031) when protocol, addresses and ports agree and the
+start times are within `CARTOGRAPHER_FLOW_MATCH_SECONDS` (default 5). Keep host clocks in sync
+(NTP) with the sensor; skew beyond the window means no match. Matched connections are counted
+once across sources, and Zeek sessions show the process behind them as an inference.
+
 ## ASN and country data (optional)
 
 - Cartographer ships no IP-to-ASN or country database and never downloads one. To add network
