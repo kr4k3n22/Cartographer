@@ -2646,3 +2646,30 @@ class ReportOut(Model):
     created_by_name: str
     updated_at: datetime | None
     version: int
+
+
+# --- map from evidence ------------------------------------------------------------------------
+
+
+class MapFromEvidence(Model):
+    """Accept what one or more evidence items (or a live source) proposed and place it on a map.
+
+    Give ``map_id`` to add to an existing map, or ``map_name`` to create one.
+    """
+
+    evidence_ids: list[uuid.UUID] = Field(default_factory=list, max_length=500)
+    source_id: uuid.UUID | None = None
+    map_id: uuid.UUID | None = None
+    map_name: Name | None = None
+
+
+class MapFromEvidenceResult(Model):
+    map_id: uuid.UUID
+    map_created: bool
+    accepted: int
+    linked: int
+    left_for_review: int
+    placed: int
+    already_on_map: int
+    groups: int
+    truncated: bool

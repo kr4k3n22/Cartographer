@@ -7,6 +7,11 @@
   the network value). Present since M1.
 
 ### Added
+- Map it (ADR 0029): build or extend a map from a capture, a Zeek log, any other evidence that
+  proposes hosts, or a whole live source in one step. New hosts are accepted, hosts that share a
+  MAC, host name, FQDN or serial with one asset are linked, and address-only or name-only matches
+  stay in Review. Assets are placed grouped by network and the map opens with the
+  observed-traffic layer on. No relationships are created.
 - Backup, restore and offline installation (ADR 0028). `scripts/backup.sh` writes the database and
   every evidence file into one tar with a manifest of hashes and checks it before reporting
   success; `scripts/restore.sh` verifies a backup, restores into a temporary database and swaps it

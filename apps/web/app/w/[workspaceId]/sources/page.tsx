@@ -15,6 +15,7 @@ import {
 } from "@/lib/api";
 import { useWorkspace } from "@/lib/workspace";
 import { Time } from "@/components/Time";
+import { MapFromEvidence } from "@/components/MapFromEvidence";
 
 const BATCH_COUNTS: [string, string][] = [
   ["conversations", "connections"],
@@ -110,6 +111,7 @@ export default function LiveSourcesPage() {
   const [error, setError] = useState("");
   const [issued, setIssued] = useState<IngestSourceToken | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const [mapFrom, setMapFrom] = useState<string | null>(null);
   const [confirmRevoke, setConfirmRevoke] = useState<string | null>(null);
   const sources = useQuery({
     queryKey: ["ingest-sources", ws.id],
@@ -176,6 +178,16 @@ export default function LiveSourcesPage() {
                 </button>
                 {s.description && <div className="small muted">{s.description}</div>}
                 {open === s.id && <Batches base={base} source={s} />}
+                {mapFrom === s.id && (
+                  <div className="card" style={{ marginTop: 8 }}>
+                    <MapFromEvidence
+                      workspaceId={ws.id}
+                      sourceId={s.id}
+                      defaultName={s.name}
+                      onCancel={() => setMapFrom(null)}
+                    />
+                  </div>
+                )}
               </td>
               <td>{INGEST_KIND_LABEL[s.kind]}</td>
               <td className="mono small">{s.token_prefix}…</td>
@@ -194,6 +206,9 @@ export default function LiveSourcesPage() {
               <td className="small">
                 <div className="row">
                   {s.batches > 0 && <Link href={`/w/${ws.id}/traffic?source=${s.id}`}>Traffic</Link>}
+                  {s.batches > 0 && ws.canEdit && (
+                    <button type="button" onClick={() => setMapFrom(mapFrom === s.id ? null : s.id)}>Map it</button>
+                  )}
                   {ws.canManage && !s.revoked_at && (
                     <>
                       <button type="button" onClick={() => replaceToken.mutate(s.id)} disabled={replaceToken.isPending}>
