@@ -7,6 +7,10 @@
   the network value). Present since M1.
 
 ### Added
+- `scripts/init-env.sh` creates `.env` from `.env.example` with generated database and queue
+  passwords, and never changes a password that is already set. The README and install guide
+  quick start use it, so following them as written no longer stops with "required variable
+  CARTOGRAPHER_QUEUE_PASSWORD is missing a value".
 - Zeek and Sysmon records of the same connection are linked (ADR 0031): same protocol, addresses
   and ports, start times within `CARTOGRAPHER_FLOW_MATCH_SECONDS` (5), and only when the pair is
   unique. Traffic views across sources and the map's traffic layer count the connection once, and

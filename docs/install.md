@@ -120,16 +120,14 @@ and start the stack from the new folder.
 ## 3. Configure `.env`
 
 ```sh
-cp .env.example .env
+scripts/init-env.sh
 ```
 
-Generate the two required passwords and put them in `.env`:
-
-```sh
-openssl rand -base64 32 | tr -d '/+=' | cut -c1-32
-```
-
-There are no default passwords; Compose refuses to start until both are set.
+This copies `.env.example` to `.env` (if there is no `.env` yet), makes it readable only by you,
+and fills in `CARTOGRAPHER_DB_PASSWORD` and `CARTOGRAPHER_QUEUE_PASSWORD` with random 32-character
+values. A password that is already set is left alone, because the database keeps the password from
+its first start. There are no default passwords; if you write `.env` yourself, Compose refuses to
+start until both are set.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
@@ -636,7 +634,7 @@ they are unreferenced and take only disk space.
 
 | Symptom | What to check |
 | --- | --- |
-| `set CARTOGRAPHER_DB_PASSWORD in .env` | `.env` is missing a required value, or you ran Compose from another folder. |
+| `set CARTOGRAPHER_DB_PASSWORD in .env` | `.env` is missing a required value (run `scripts/init-env.sh`), or you ran Compose from another folder. |
 | A container stays `unhealthy` | `docker compose logs <service>`. `cartographer-migrate` must show `exited (0)` before the API starts. |
 | Web page says the API is unreachable | `docker compose ps` and `docker compose logs cartographer-api`. |
 | No setup token in the logs | An administrator already exists. If you never finished setup, `docker compose run --rm cartographer-migrate` prints a new token. |

@@ -10,7 +10,8 @@ of free memory. No other host software.
 
 ## First run
 
-1. `cp .env.example .env` and set `CARTOGRAPHER_DB_PASSWORD` and `CARTOGRAPHER_QUEUE_PASSWORD`.
+1. `scripts/init-env.sh` creates `.env` with generated `CARTOGRAPHER_DB_PASSWORD` and
+   `CARTOGRAPHER_QUEUE_PASSWORD` (it never changes a password that is already set).
 2. `docker compose up -d --build`.
 3. Read the one-time setup token: `docker compose logs cartographer-migrate | grep "setup token"`.
    It is valid for 24 hours and works once.
@@ -244,7 +245,8 @@ API keys and the request log are covered in [ai-setup.md](ai-setup.md) and ADR 0
 
 ## Troubleshooting
 
-- `set CARTOGRAPHER_DB_PASSWORD in .env`: the `.env` file is missing a required value.
+- `set CARTOGRAPHER_DB_PASSWORD in .env`: the `.env` file is missing a required value. Run
+  `scripts/init-env.sh` to fill in the missing passwords.
 - Web page shows "API unreachable": run `docker compose ps` and `docker compose logs cartographer-api`.
 - Changing `CARTOGRAPHER_DB_PASSWORD` after first start does not change the password stored in the
   existing database volume. Change it in Postgres first, or recreate the volume.

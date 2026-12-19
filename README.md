@@ -46,11 +46,14 @@ Requires Docker Engine 24+ with the Compose plugin. Nothing else is installed on
 ```sh
 git clone https://github.com/kr4k3n22/Cartographer.git
 cd Cartographer
-cp .env.example .env      # then set CARTOGRAPHER_DB_PASSWORD and CARTOGRAPHER_QUEUE_PASSWORD
+scripts/init-env.sh       # creates .env with generated database and queue passwords
 docker compose up -d --build
 ```
 
-Compose refuses to start until both passwords in `.env` are set; there are no default passwords.
+There are no default passwords. `scripts/init-env.sh` copies `.env.example` to `.env` and fills in
+the two required passwords with random values. It never changes a password that is already set,
+so it is safe to run again. If you write `.env` by hand instead, Compose refuses to start until
+`CARTOGRAPHER_DB_PASSWORD` and `CARTOGRAPHER_QUEUE_PASSWORD` are set.
 
 On first start, get the one-time setup token and create the administrator account:
 
