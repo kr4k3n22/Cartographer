@@ -223,15 +223,14 @@ def propose(body: AiMapProposalRequest, access: CanEdit, db: Db) -> AiMapRunOut:
         correlation_id=access.actor.correlation_id,
     )  # fmt: skip
     db.commit()
-    for c in chunks:
-        rid = uuid.UUID(str(c["request_id"]))
-        if not jobs.enqueue_ai(rid, access.actor.id):
-            queued = db.get(AiRequest, rid)
-            assert queued is not None
-            queued.status = "failed"
-            queued.error = "The job queue could not be reached. Nothing was sent to the model."
-            queued.finished_at = datetime.now(UTC)
-            db.commit()
+    # Parts go to the model one after another: the worker queues the next part when one
+    # finishes. Sent together, they would wait on each other inside a single-slot model server
+    # and the waiting would count against each request's timeout.
+    if chunks and not jobs.enqueue_ai(uuid.UUID(str(chunks[0]["request_id"])), access.actor.id):
+        mapai.fail_queued(
+            db, run, "The job queue could not be reached. Nothing was sent to the model."
+        )
+        db.commit()
     db.expire_all()  # the worker may already have finished some requests
     out = _run_out(db, run, _requests(db, [run]))
     if pack.truncated:

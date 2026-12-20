@@ -199,8 +199,8 @@ def gateway(monkeypatch: pytest.MonkeyPatch, relay: Any) -> Any:
     """Turn AI on for the server and route the API's relay calls into the relay module, which
     forwards to the stand-in upstream. Requests run in-process."""
     from cartographer.core import jobs
-    from cartographer.core.db import new_session
     from cartographer.core.settings import get_settings
+    from cartographer.worker import tasks
 
     monkeypatch.setattr(get_settings(), "ai_enabled", True)
 
@@ -214,8 +214,9 @@ def gateway(monkeypatch: pytest.MonkeyPatch, relay: Any) -> Any:
     monkeypatch.setattr(ai, "relay_health", lambda timeout=3.0: relay.health())
 
     def run(request_id: uuid.UUID, user_id: uuid.UUID) -> bool:
-        with new_session(user_id) as db:
-            ai.run(db, request_id)
+        # The worker task itself, run in-process, so map runs queue their next part as in
+        # production.
+        tasks.run_ai_request(str(request_id), str(user_id))
         return True
 
     monkeypatch.setattr(jobs, "enqueue_ai", run)

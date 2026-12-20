@@ -931,6 +931,29 @@ def start_run(
     return run
 
 
+def next_queued(db: Session, run_id: uuid.UUID) -> uuid.UUID | None:
+    """The run's next part still waiting to be sent, in part order."""
+    run = db.get(AiMapRun, run_id)
+    if run is None:
+        return None
+    for c in run.chunks:
+        rid = uuid.UUID(str(c["request_id"]))
+        req = db.get(AiRequest, rid)
+        if req is not None and req.status == "queued":
+            return rid
+    return None
+
+
+def fail_queued(db: Session, run: AiMapRun, error: str) -> None:
+    """Mark every part of the run that has not been sent yet as failed."""
+    for c in run.chunks:
+        req = db.get(AiRequest, uuid.UUID(str(c["request_id"])))
+        if req is not None and req.status == "queued":
+            req.status = "failed"
+            req.error = error
+            req.finished_at = datetime.now(UTC)
+
+
 def ingest(db: Session, req: AiRequest) -> None:
     """Turn a finished request's answer into suggestions. Called by the worker, in the same
     transaction that stores the answer."""

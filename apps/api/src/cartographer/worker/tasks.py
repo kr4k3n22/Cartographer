@@ -12,9 +12,10 @@ from cartographer.core import (
     ingest,
     ip_reference,
     jobs,
+    mapai,
 )
 from cartographer.core.db import new_session
-from cartographer.core.models import ScanJob, User
+from cartographer.core.models import AiMapRun, ScanJob, User
 from cartographer.worker.app import celery_app
 
 INGEST_TASK = "cartographer.ingest_evidence"
@@ -87,7 +88,21 @@ def run_ai_request(request_id: str, user_id: str) -> str:
     """Send one AI request to the model as the analyst who asked, so row-level security
     applies."""
     with new_session(uuid.UUID(user_id)) as db:
-        return ai.run(db, uuid.UUID(request_id)).status
+        req = ai.run(db, uuid.UUID(request_id))
+        result = req.status
+        # Map proposal runs send their parts one at a time (ADR 0034).
+        if req.feature == mapai.FEATURE and req.subject_id is not None:
+            nxt = mapai.next_queued(db, req.subject_id)
+            if nxt is not None and not jobs.enqueue_ai(nxt, uuid.UUID(user_id)):
+                run = db.get(AiMapRun, req.subject_id)
+                if run is not None:
+                    mapai.fail_queued(
+                        db,
+                        run,
+                        "The job queue could not be reached. Nothing was sent to the model.",
+                    )
+                    db.commit()
+        return result
 
 
 @celery_app.task(name="cartographer.scan_folder_source")  # type: ignore[untyped-decorator]

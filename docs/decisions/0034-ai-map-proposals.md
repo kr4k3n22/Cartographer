@@ -48,7 +48,10 @@ citation checks for explanations.
   peer outside the chunk, capped at about 26,000 characters (about 7,500 tokens) so a chunk fits
   a 16k context with room for the answer. Each chunk is one AI request in the call log, with the
   exact system prompt and data sent. Runs cover at most 400 assets; the rest are left out and
-  the run says so.
+  the run says so. Chunks are sent one at a time: the API queues the first, and the worker
+  queues the next when one finishes. Sent together, they waited on each other inside a
+  single-slot Ollama and the wait counted against each request's timeout (the first real run
+  on a CPU failed that way).
 
 - **Answer format.** The model answers with one JSON object: `segments` (name, role from a
   fixed list), `assets` (role in words, asset type from the fixed list, a new name only when the
@@ -110,7 +113,7 @@ citation checks for explanations.
 - The citation checks prove that a cited fact exists and mentions the right records. They
   cannot prove that the fact supports the claim; the panel shows the facts so the analyst can
   judge.
-- On a CPU-only Ollama a chunk takes minutes. The operator raises `CARTOGRAPHER_AI_TIMEOUT` and
+- On a CPU-only Ollama a chunk takes 15 to 30 minutes with a 9B model. The operator raises `CARTOGRAPHER_AI_TIMEOUT` and
   `OLLAMA_CONTEXT_LENGTH` (`CARTOGRAPHER_OLLAMA_CONTEXT`, 16,384 by default in Compose).
 - The device identification rules have known weak spots, for example port 9100 is both a
   printer port and the Prometheus node exporter. The prompt says rule outputs are hints and
