@@ -124,9 +124,7 @@ def test_following_baseline_reads_each_new_batch(
 
     # Reviewers read it but cannot change it; stopping is audited and stops the reading.
     assert (
-        reviewer.patch(
-            f"{base}/baselines/{b['id']}", json={"follows_new_data": False}
-        ).status_code
+        reviewer.patch(f"{base}/baselines/{b['id']}", json={"follows_new_data": False}).status_code
         == 403
     )
     r = admin.patch(f"{base}/baselines/{b['id']}", json={"follows_new_data": False})
