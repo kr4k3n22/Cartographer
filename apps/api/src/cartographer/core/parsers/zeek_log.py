@@ -1,4 +1,5 @@
-"""Zeek logs as evidence: conn, dns, http, ssl, dhcp, smb, kerberos, dce_rpc, rdp and ssh.
+"""Zeek logs as evidence: conn, dns, http, ssl, dhcp, smb, kerberos, dce_rpc, rdp, ssh and
+Cartographer's own tcp_syn log (apps/packets/tcp-syn.zeek).
 
 Both of Zeek's formats are read: the tab-separated ASCII format with its `#fields` and `#types`
 header, and JSON lines. Files may be gzip-compressed, as Zeek's log rotation leaves them. The log
@@ -24,7 +25,7 @@ from cartographer.core.parsers import ParseError
 VERSION = "zeek_log/1"
 LOGS = (
     "conn", "dns", "http", "ssl", "dhcp", "smb_mapping", "smb_files", "kerberos", "dce_rpc",
-    "rdp", "ssh", "weird",
+    "rdp", "ssh", "tcp_syn", "weird",
 )  # fmt: skip
 MAX_ARRAY_BYTES = 256 * 1024 * 1024
 MAX_LINE = 1024 * 1024
@@ -88,6 +89,8 @@ def _guess_path(rec: dict[str, Any]) -> str:
         return "dce_rpc"
     if "security_protocol" in rec or ("cookie" in rec and "result" in rec):
         return "rdp"
+    if "win_size" in rec and "ttl" in rec:
+        return "tcp_syn"
     if "auth_success" in rec or ("client" in rec and "server" in rec and "version" in rec):
         return "ssh"
     return ""

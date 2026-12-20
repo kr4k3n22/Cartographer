@@ -2185,3 +2185,61 @@ export interface ReportContent {
   }[];
   detections: { rule: string; title: string; matches: number }[];
 }
+
+// --- known vulnerabilities (ADR 0035) ----------------------------------------------------------
+
+export type VulnStatus = { nvd_sets: number; nvd_records: number; kev_sets: number; kev_records: number; notice: string };
+export type SoftwareSource = { source: string; observed: string; evidence_id: string };
+export type SoftwareItem = {
+  part: string;
+  vendor: string;
+  product: string;
+  version: string;
+  sources: SoftwareSource[];
+  backport_possible: boolean;
+  inferred: boolean;
+};
+export type KevEntry = { name: string; date_added: string; due_date: string; required_action: string; ransomware: string };
+export type VulnMatch = {
+  cve_id: string;
+  software: number;
+  matched_by: string;
+  conditional: boolean;
+  all_versions: boolean;
+  summary: string;
+  published: string;
+  cvss_score: number | null;
+  cvss_version: string;
+  severity: string;
+  kev: KevEntry | null;
+};
+export type AssetVulns = { asset_id: string; status: VulnStatus; software: SoftwareItem[]; matches: VulnMatch[] };
+export type WorkspaceVulnRow = {
+  asset_id: string;
+  asset_name: string;
+  asset_type: string;
+  software: number;
+  matches: number;
+  kev: number;
+  top_score: number | null;
+  top: VulnMatch[];
+};
+export type WorkspaceVulns = { status: VulnStatus; assets_checked: number; rows: WorkspaceVulnRow[] };
+export type VulnSetRow = {
+  id: string;
+  kind: "nvd" | "kev";
+  filename: string;
+  sha256: string;
+  size: number;
+  status: "queued" | "loading" | "ready" | "failed";
+  error: string;
+  records: number;
+  data_version: string;
+  loaded_at: string;
+};
+export type VulnDataOverview = {
+  folder: string;
+  files: { name: string; size: number; kind: "nvd" | "kev" | null; kind_label: string }[];
+  sets: VulnSetRow[];
+  notice: string;
+};

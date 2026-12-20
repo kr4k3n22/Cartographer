@@ -3,7 +3,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { TopBar } from "@/components/TopBar";
-import { api, formatBytes, referenceProvides, type IpReferenceOverview, type IpReferenceSet } from "@/lib/api";
+import {
+  api, formatBytes, referenceProvides, type IpReferenceOverview, type IpReferenceSet, type VulnDataOverview, type VulnSetRow,
+} from "@/lib/api";
 import { RequireSession, useSession } from "@/lib/session";
 import { Time } from "@/components/Time";
 
@@ -130,6 +132,7 @@ function Reference() {
         </section>
 
         <AttackData />
+        <VulnData />
       </main>
     </>
   );
@@ -210,6 +213,76 @@ function AttackData() {
         </tbody>
       </table>
       {o && <p className="small muted" style={{ margin: 0 }}>{o.attribution}</p>}
+    </section>
+  );
+}
+
+function VulnData() {
+  const qc = useQueryClient();
+  const [error, setError] = useState("");
+  const overview = useQuery({
+    queryKey: ["vuln-admin"],
+    queryFn: () => api<VulnDataOverview>("/admin/vuln-data"),
+    refetchInterval: (q) => (q.state.data?.sets.some((s) => s.status === "queued" || s.status === "loading") ? 2000 : false),
+  });
+  const refresh = () => qc.invalidateQueries({ queryKey: ["vuln-admin"] });
+  const load = useMutation({
+    mutationFn: (filename: string) => api<VulnSetRow>("/admin/vuln-data", { method: "POST", body: { filename } }),
+    onSuccess: () => { setError(""); void refresh(); },
+    onError: (e) => setError(e.message),
+  });
+  const remove = useMutation({
+    mutationFn: (id: string) => api(`/admin/vuln-data/${id}`, { method: "DELETE" }),
+    onSuccess: () => void refresh(),
+    onError: (e) => setError(e.message),
+  });
+  const o = overview.data;
+  const files = o?.files.filter((f) => f.kind) ?? [];
+  return (
+    <section className="stack" aria-label="Vulnerability data">
+      <h2 style={{ marginBottom: 0 }}>Vulnerability data</h2>
+      <p className="small muted" style={{ margin: 0 }}>
+        Put NVD CVE JSON 2.0 feeds (nvdcve-2.0-2025.json.gz and the other years, plus nvdcve-2.0-modified.json.gz) and the
+        CISA Known Exploited Vulnerabilities catalog (known_exploited_vulnerabilities.json, CC0) in the reference folder and
+        load them here. Only CVE ids, dates, descriptions, CVSS base scores and affected product versions are kept. When a CVE
+        is in more than one file, the most recently loaded file wins, so load the modified feed last. Cartographer never
+        downloads this data.
+      </p>
+      {error && <p className="error" role="alert">{error}</p>}
+      <table className="data">
+        <thead><tr><th>File in the folder</th><th>Size</th><th>Kind</th><th /></tr></thead>
+        <tbody>
+          {o && files.length === 0 && <tr><td colSpan={4} className="muted">No NVD feed or KEV catalog in the folder.</td></tr>}
+          {files.map((f) => (
+            <tr key={f.name}>
+              <td className="mono">{f.name}</td>
+              <td>{formatBytes(f.size)}</td>
+              <td>{f.kind_label}</td>
+              <td><button className="primary" disabled={load.isPending} onClick={() => load.mutate(f.name)}>{load.isPending && load.variables === f.name ? "Loading…" : "Load"}</button></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <table className="data">
+        <thead><tr><th>Loaded file</th><th>Kind</th><th>Entries</th><th>Status</th><th>Loaded</th><th /></tr></thead>
+        <tbody>
+          {o?.sets.length === 0 && <tr><td colSpan={6} className="muted">Nothing loaded.</td></tr>}
+          {o?.sets.map((s) => (
+            <tr key={s.id}>
+              <td>
+                <span className="mono">{s.filename}</span>
+                <div className="small muted mono">{s.data_version ? `${s.data_version} · ` : ""}{s.sha256.slice(0, 16)}…</div>
+              </td>
+              <td>{s.kind === "nvd" ? "NVD" : "KEV"}</td>
+              <td>{s.records.toLocaleString()}</td>
+              <td className={s.status === "failed" ? "error" : ""}>{s.status}{s.error ? `: ${s.error}` : ""}</td>
+              <td className="small"><Time value={s.loaded_at} /></td>
+              <td><button className="danger" disabled={s.status === "loading"} onClick={() => remove.mutate(s.id)}>Delete</button></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {o && <p className="small muted" style={{ margin: 0 }}>{o.notice}</p>}
     </section>
   );
 }

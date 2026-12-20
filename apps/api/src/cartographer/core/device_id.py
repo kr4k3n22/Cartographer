@@ -14,7 +14,9 @@ holds about it:
   device-specific services (console networks, TV platforms, OS connection tests);
 - the TCP ports it answered on, and ports open in scans;
 - Nmap service banners, the os and device type hints in them, CPE names and OS guesses;
-- Sysmon events from the machine, and SSH banners.
+- Sysmon events from the machine, and SSH banners;
+- TCP SYN and SYN-ACK header values (tcp-syn.zeek) and reply TTLs in Nmap scans (ADR 0035);
+- JA4 TLS client fingerprints, against an operator-supplied list (ADR 0035).
 
 Rules in core/device_rules.py turn each observed value into weighted claims about five
 attributes: operating system, OS version, device class, vendor and model. A value's score is
@@ -34,10 +36,10 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import ColumnElement, String, and_, cast, func, or_, select, true, update
+from sqlalchemy import ColumnElement, Integer, String, and_, cast, func, or_, select, true, update
 from sqlalchemy.orm import Session
 
-from cartographer.core import audit, oui, roles
+from cartographer.core import audit, ja4, oui, roles
 from cartographer.core import device_rules as R  # noqa: N812
 from cartographer.core.models import (
     Asset,
@@ -239,6 +241,38 @@ def gather(
                                int(n), _ev(ev))
                     )  # fmt: skip
 
+        # JA4 TLS client fingerprints, against the operator's list (core/ja4.py).
+        ja4_table = ja4.table()
+        if ja4_table:
+            fp_col = func.lower(func.coalesce(ProtocolEvent.detail["ja4"].astext, ""))
+            for ip, fp, n, ev in db.execute(
+                select(ProtocolEvent.orig_h, fp_col, func.count(),
+                       func.array_agg(func.distinct(ProtocolEvent.evidence_id)))
+                .where(*window, ProtocolEvent.protocol == "tls", ProtocolEvent.orig_h.in_(ips),
+                       fp_col != "")
+                .group_by(ProtocolEvent.orig_h, fp_col)
+                .limit(20_000)
+            ).all():  # fmt: skip
+                entries = ja4_table.get(fp)
+                f = facts[by_ip[ip]]
+                f.basis["ja4_fingerprints"] += 1
+                if not entries:
+                    continue
+                systems = {o for e in entries if (o := ja4.os_claim(e))}
+                if len(systems) != 1:
+                    continue  # unlisted OS, or the list names several: no claim
+                verified = any(e.verified for e in entries)
+                label = "; ".join(
+                    " on ".join(x for x in (e.application, e.os or e.device) if x)
+                    for e in entries[:3]
+                )
+                f.signals.append(Signal("JA4 fingerprint", f"ja4:{fp}", fp, 0.6 if verified else 0.35,
+                                        {"os": systems.pop()},
+                                        f"Listed in the operator's {entries[0].source} as {label}"
+                                        f"{' (verified)' if verified else ' (unverified)'}. Many TLS "
+                                        "clients build the same JA4 on every system, so this is a weak hint.",
+                                        int(n), _ev(ev)))  # fmt: skip
+
         # mDNS records the device sent with answers: its own services and names.
         answers = ProtocolEvent.detail["answers"]
         q_text = func.coalesce(ProtocolEvent.detail["query"].astext, "")
@@ -279,6 +313,35 @@ def gather(
                     R.BANNER if as_server else (R.BANNER[1],)
                 )  # only OpenSSH_for_Windows as client
                 _rule_signals(f, f"SSH {where} banner", rules, text, int(n), _ev(ev))
+
+        # TCP/IP header signatures of SYN and SYN-ACK packets it sent (tcp-syn.zeek).
+        d = ProtocolEvent.detail
+        sig_cols = (
+            func.coalesce(d["host"].astext, ""),
+            cast(func.coalesce(d["ttl"].astext, "0"), Integer),
+            cast(func.coalesce(d["win_size"].astext, "0"), Integer),
+            cast(func.coalesce(d["win_scale"].astext, "-1"), Integer),
+            func.coalesce(d["ts_opt"].astext, "false") == "true",
+        )
+        per_host.clear()
+        for ip, ttl, win, scale, ts_opt, n, ev in db.execute(
+            select(*sig_cols, func.count(), func.array_agg(func.distinct(ProtocolEvent.evidence_id)))
+            .where(*window, ProtocolEvent.protocol == "tcp_syn", sig_cols[0].in_(ips))
+            .group_by(*sig_cols)
+            .order_by(func.count().desc())
+            .limit(20_000)
+        ).all():  # fmt: skip
+            per_host[ip] += 1
+            if per_host[ip] > 5:
+                continue
+            f = facts[by_ip[ip]]
+            f.basis["tcp_signatures"] += 1
+            hit = R.tcp_stack(int(ttl), int(win), int(scale), bool(ts_opt))
+            if hit:
+                rid, weight, claims, note = hit
+                observed = f"TTL {ttl}, window {win}, scale {scale}, timestamps {'on' if ts_opt else 'off'}"
+                f.signals.append(Signal("TCP SYN signature", rid, observed, weight, claims, note,
+                                        int(n), _ev(ev)))  # fmt: skip
 
         # TCP ports the device answered on.
         answered: dict[uuid.UUID, dict[int, tuple[int, list[str]]]] = defaultdict(dict)
@@ -460,6 +523,14 @@ def _host_observation(f: Facts, data: dict[str, Any], ev: list[str]) -> None:
                 f.signals.append(Signal("Nmap OS guess", "nmap.os", f"{name} ({acc}%)", weight,
                                         {"os": family}, "Nmap's TCP/IP fingerprint match.", 1, ev))  # fmt: skip
                 break
+    for reply in (data.get("reply_ttls") or [])[:5]:
+        ttl = reply.get("ttl")
+        hit = R.tcp_stack(ttl) if isinstance(ttl, int) else None
+        if hit:
+            rid, weight, claims, note = hit
+            f.signals.append(Signal("Scan reply TTL", rid.replace("tcp.", "reply."),
+                                    f"{reply.get('reason')} TTL {ttl}", round(weight * 0.8, 3),
+                                    claims, note, int(reply.get("count") or 1), ev))  # fmt: skip
     for hint in data.get("service_hints") or []:
         port = f"{hint.get('port')}/{hint.get('protocol')}"
         ostype = str(hint.get("ostype") or "").lower()
@@ -720,6 +791,10 @@ def _missing(f: Facts) -> list[str]:
         f.basis.get("banners") or f.basis.get("scanned_ports") or f.basis.get("answered_ports")
     ):
         out.append("No open ports or service banners. A Service versions scan adds banners.")
+    if not f.basis.get("tcp_signatures"):
+        out.append(
+            "No TCP SYN signatures. Load Cartographer's tcp-syn.zeek on the sensor (packet captures imported into Cartographer already use it)."
+        )
     return out  # fmt: skip
 
 

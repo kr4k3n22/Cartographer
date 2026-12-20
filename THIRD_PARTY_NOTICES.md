@@ -55,7 +55,26 @@ block is registered to, and Cartographer shows it that way.
 The rules that turn user agents, host names, DNS names, mDNS services, ports and banners into
 device types are written for Cartographer from public product documentation. No third-party
 fingerprint database (Fingerbank, Nmap's nmap-mac-prefixes or OS database, JA3/JA4 lists) is
-copied or shipped.
+copied or shipped. The vendor-to-device rules added in ADR 0035 match organisation names as
+the IEEE lists them.
+
+## JA4, NVD and CISA KEV data (ADR 0035)
+
+JA4 (the TLS client fingerprint) is by FoxIO and is licensed BSD-3-Clause. Cartographer reads
+the `ja4` value that sensor-side Zeek packages write. The other JA4+ methods (JA4S, JA4H, JA4X,
+JA4T, JA4SSH and others) are under the FoxIO License 1.1 and are not read. No JA4 fingerprint
+list ships with Cartographer. An operator may place one in the reference folder.
+
+CVE data comes from the National Vulnerability Database feeds, which the operator loads from
+the reference folder. This product uses the NVD API but is not endorsed or certified by the NVD.
+Cartographer shows this notice wherever NVD data appears.
+
+The CISA Known Exploited Vulnerabilities catalog is published by CISA under CC0-1.0. The
+operator loads it from the reference folder.
+
+`apps/packets/tcp-syn.zeek` was written for Cartographer. No p0f, Nmap or Satori signature
+database is copied or shipped. The TCP rules in `core/device_rules.py` use widely documented
+operating system defaults (initial TTL, window size and window scale).
 
 ## Sigma rules
 

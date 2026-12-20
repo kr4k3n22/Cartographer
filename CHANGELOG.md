@@ -9,6 +9,27 @@
   the network value). Present since M1.
 
 ### Added
+- Known vulnerabilities by version (ADR 0035, migration 0027_vulnerabilities). A system
+  administrator loads NVD CVE JSON 2.0 feeds and the CISA KEV catalog from the reference folder
+  ("Vulnerability data" on the reference admin page). Large feeds are read in a stream. A new
+  Vulnerabilities page and a section on the asset panel list the CVEs whose affected versions
+  include a version recorded for the asset. Versions come from scan banners and CPEs, Zeek SSH
+  banners, and an identified iOS or iPadOS version, which is marked inferred. KEV entries come
+  first, with CISA's due date and required action. Each match says how it matched. Banners from
+  distribution packages carry a backport caveat, and CVEs that need another product or platform
+  are marked. Results are labelled "matched by version". The NVD notice appears wherever NVD data
+  does. No exploit links.
+- TCP stack fingerprints for device identification. `apps/packets/tcp-syn.zeek` logs SYN and
+  SYN-ACK header values to a new `tcp_syn` log, which uploaded captures use and sensors can
+  load. Nmap XML imports keep reply TTLs (`reply_ttls`). Initial TTL 128 suggests Windows,
+  window scale 7 with timestamps suggests Linux, window 65535 with scale 6 suggests the BSD
+  family (Apple, FreeBSD, PlayStation), and 255 suggests a network device. These are weak
+  hints.
+- JA4 TLS client fingerprints matched against an operator-supplied list (`ja4db.json` or
+  `ja4.csv` in the reference folder). No list ships with Cartographer. JA4+ methods under the
+  FoxIO licence are not read.
+- About 60 more MAC vendor rules that map registry names to device classes (cameras, routers
+  and access points, printers, smart home devices, phone makers, virtualisation).
 - AI map proposals (ADR 0034, migration 0026_ai_map_proposals). On the map, **Propose structure
   with AI** sends numbered facts about the map's segments and assets (identity, device
   identification, services, looked-up names, connections between assets, recorded relationships)

@@ -36,6 +36,18 @@ def enqueue_baseline(baseline_id: uuid.UUID, user_id: uuid.UUID) -> bool:
     return True
 
 
+def enqueue_vuln_set(set_id: uuid.UUID, user_id: uuid.UUID) -> bool:
+    """Send an NVD or KEV file to the worker to load. False if the queue is unreachable."""
+    try:
+        celery_app.send_task(
+            "cartographer.load_vuln_set", args=[str(set_id), str(user_id)], retry=False
+        )
+    except Exception:
+        log.warning("Could not enqueue vulnerability set %s", set_id, exc_info=True)
+        return False
+    return True
+
+
 def enqueue_ip_reference(set_id: uuid.UUID, user_id: uuid.UUID) -> bool:
     """Send an ASN/country database to the worker to load. False if the queue is unreachable."""
     try:

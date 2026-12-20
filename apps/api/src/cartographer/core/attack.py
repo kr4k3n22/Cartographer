@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from cartographer.core import vulns
 from cartographer.core.ip_reference import ReferenceError, reference_dir, resolve
 
 MAX_BUNDLE_BYTES = 300 * 1024**2
@@ -74,7 +75,8 @@ def list_bundles() -> list[tuple[str, int]]:
     out = []
     for p in sorted(root.iterdir(), key=lambda p: p.name):
         if p.name.lower().endswith(".json") and not p.name.startswith("."):
-            if p.is_file() and not p.is_symlink():
+            # NVD and KEV files are vulnerability data (core/vulns.py), not ATT&CK bundles.
+            if p.is_file() and not p.is_symlink() and vulns.kind_of(p) is None:
                 out.append((p.name, p.stat().st_size))
     return out
 
