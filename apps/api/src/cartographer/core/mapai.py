@@ -41,7 +41,7 @@ from typing import Any
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from cartographer.core import audit, device_id, roles
+from cartographer.core import audit, device_id, mapplace, roles
 from cartographer.core.models import (
     AiMapRun,
     AiMapSuggestion,
@@ -61,11 +61,7 @@ from cartographer.core.models import (
 
 FEATURE = "propose_map"
 MAX_ASSETS = 400
-CHUNK_ASSETS = 12
-CHUNK_CHARS = 26_000  # about 7,500 tokens of facts, so a chunk fits a 16k context with the answer
-MAX_PAIRS_PER_CHUNK = 60
 MAX_NAMES = 6
-MAX_OUTPUT_TOKENS = 8000
 ANSWERED = ("SF", "S1", "S2", "S3", "RSTO", "RSTR", "")
 
 SEGMENT_ROLES = (
@@ -127,6 +123,36 @@ class Pack:
 
 class ScopeError(ValueError):
     pass
+
+
+# Sizes measured on the home-lab test data: facts run about 2.8 characters per token, the system
+# prompt and schema take about 2,000 tokens, and an answer takes about 300 tokens per asset.
+CHARS_PER_TOKEN = 2.8
+OVERHEAD_TOKENS = 2000
+ANSWER_TOKENS_PER_ASSET = 300
+RELAY_MAX_TOKENS = 16384
+
+
+@dataclass(frozen=True)
+class Budget:
+    """How much one request may hold, from the model's context window. A 16K window gives
+    parts of 11 assets; 32K about 25; 64K and up about 50."""
+
+    context: int
+    output_tokens: int
+    chars: int
+    assets: int
+    pairs: int
+
+    @classmethod
+    def for_context(cls, context: int) -> "Budget":
+        context = max(8192, context)
+        output = min(RELAY_MAX_TOKENS, max(2048, context * 3 // 8))
+        chars = min(200_000, int((context - output - OVERHEAD_TOKENS) * CHARS_PER_TOKEN))
+        by_input = chars // 2000
+        by_output = output // ANSWER_TOKENS_PER_ASSET
+        assets = max(4, min(60, by_input, by_output))
+        return cls(context, output, chars, assets, assets * 5)
 
 
 def _w(value: Any) -> str:
@@ -204,7 +230,9 @@ def gather(
     segments: list[Segment],
     start: datetime,
     end: datetime,
+    budget: Budget | None = None,
 ) -> Pack:
+    budget = budget or Budget.for_context(16384)
     truncated = max(0, len(assets) - MAX_ASSETS)
     assets = assets[:MAX_ASSETS]
     segments = sorted(segments, key=lambda s: (_ip_key(str(s.cidr or "").split("/")[0]), s.name))
@@ -542,17 +570,17 @@ def gather(
         # Only the first slice of a large segment proposes its name; later slices get the
         # segment's facts as context.
         h_seg = seg_h[segment_row.id]
-        for i in range(0, len(handles_in), CHUNK_ASSETS):
+        for i in range(0, len(handles_in), budget.assets):
             covered = [h_seg] if i == 0 else []
-            groups.append((covered, handles_in[i : i + CHUNK_ASSETS], [] if i == 0 else [h_seg]))
+            groups.append((covered, handles_in[i : i + budget.assets], [] if i == 0 else [h_seg]))
     if empty:
         if groups:
             groups[0] = (groups[0][0] + empty, groups[0][1], groups[0][2])
         else:
             groups.append((empty, [], []))
     loose = [asset_h[a.id] for a in assets if a.id not in seg_of and a.id not in external]
-    for i in range(0, len(loose), CHUNK_ASSETS):
-        groups.append(([], loose[i : i + CHUNK_ASSETS], []))
+    for i in range(0, len(loose), budget.assets):
+        groups.append(([], loose[i : i + budget.assets], []))
     chunks: list[Chunk] = []
     for segs, mem, seg_context in groups:
         if not mem and not segs:
@@ -569,7 +597,7 @@ def gather(
         size = sum(len(facts[f].text) for f in chosen)
         kept_pairs = 0
         for fid in ranked:
-            if kept_pairs >= MAX_PAIRS_PER_CHUNK or size + len(facts[fid].text) > CHUNK_CHARS:
+            if kept_pairs >= budget.pairs or size + len(facts[fid].text) > budget.chars:
                 break
             chosen.append(fid)
             size += len(facts[fid].text)
@@ -581,7 +609,7 @@ def gather(
         )
         for h in outside:
             first = asset_facts[h][:1]
-            if first and size + len(facts[first[0]].text) <= CHUNK_CHARS:
+            if first and size + len(facts[first[0]].text) <= budget.chars:
                 chosen += first
                 size += len(facts[first[0]].text)
         ent = sorted({r for fid in chosen for r in facts[fid].refs} | set(segs) | set(mem),
@@ -724,7 +752,7 @@ def schema() -> dict[str, Any]:
     }  # fmt: skip
 
 
-def user_input(pack: Pack, chunk: Chunk) -> str:
+def user_input(pack: Pack, chunk: Chunk, describe_schema: bool = False) -> str:
     covered = set(chunk.segments) | set(chunk.assets)
     ents: list[dict[str, Any]] = []
     for h in chunk.entities:
@@ -738,13 +766,16 @@ def user_input(pack: Pack, chunk: Chunk) -> str:
         f"{', '.join(chunk.assets) or 'none'}. Entities marked context are covered by another "
         "request: do not propose segment or asset items for them."
     )
-    body = {
+    body: dict[str, Any] = {
         "task": task,
         "allowed_asset_types": list(ASSET_TYPES),
         "allowed_relationship_types": list(PROPOSED_REL_TYPES),
         "entities": ents,
         "facts": [{"id": f, "text": pack.facts[f].text} for f in chunk.facts],
     }
+    if describe_schema:
+        # For servers that cannot take a JSON schema as response_format.
+        body["answer_schema"] = schema()
     # One fact per line keeps the request readable in the call log without the bulk of a fully
     # indented document.
     lines = ",\n".join(json.dumps(f, ensure_ascii=True) for f in body.pop("facts"))
@@ -1203,7 +1234,7 @@ def accept(
                          workspace_id=s.workspace_id, object_type="asset", object_id=a.id,
                          prior=prior, new={**audit.snapshot(a), "ai_suggestion_id": str(s.id)},
                          correlation_id=correlation_id)  # fmt: skip
-        applied = {"tag": tag, "tagged": tagged}
+        applied = {"tag": tag, "tagged": tagged, "name": _text(p.get("name"), 120)}
     else:
         if s.source_asset_id is None or s.target_asset_id is None:
             raise ApplyError("An asset at one end no longer exists.")
@@ -1236,6 +1267,14 @@ def accept(
     s.reviewed_by = actor_id
     s.reviewed_at = now
     s.review_note = _text(edits.get("note"), 2000)
+    run = db.get(AiMapRun, s.run_id)
+    if s.kind == "group" and run is not None and run.map_id is not None:
+        # Move the members together on the map and draw the group (mapplace).
+        db.flush()
+        placed = mapplace.arrange(db, run.map_id, actor_id=actor_id, actor_name=actor_name,
+                                  correlation_id=correlation_id)  # fmt: skip
+        applied = {**(s.applied or {}), "moved": placed["moved"]}
+        s.applied = applied
     audit.record(db, action="ai_map_suggestion.accepted", actor_id=actor_id,
                  actor_name=actor_name, workspace_id=s.workspace_id,
                  object_type="ai_map_suggestion", object_id=s.id,

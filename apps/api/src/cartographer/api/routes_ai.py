@@ -80,6 +80,8 @@ def _settings_out(db: Session, cfg: AiSettings) -> AiSettingsOut:
         remote_acknowledged_by=_username(db, cfg.remote_acknowledged_by),
         max_output_tokens=cfg.max_output_tokens,
         temperature=cfg.temperature,
+        context_window=cfg.context_window,
+        structured_output=cfg.structured_output,
         updated_at=cfg.updated_at if saved else None,
         updated_by=_username(db, cfg.updated_by),
     )
@@ -171,6 +173,8 @@ def admin_update(body: AiSettingsUpdate, actor: SystemAdmin, db: Db) -> AiSettin
     cfg.location = body.location
     cfg.max_output_tokens = body.max_output_tokens
     cfg.temperature = body.temperature
+    cfg.context_window = body.context_window
+    cfg.structured_output = body.structured_output
     if body.location == "remote":
         if remote_changed:
             cfg.remote_acknowledged_at = now
