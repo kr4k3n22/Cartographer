@@ -61,7 +61,7 @@ from cartographer.core.models import (
 
 FEATURE = "propose_map"
 MAX_ASSETS = 400
-CHUNK_ASSETS = 24
+CHUNK_ASSETS = 12
 CHUNK_CHARS = 26_000  # about 7,500 tokens of facts, so a chunk fits a 16k context with the answer
 MAX_PAIRS_PER_CHUNK = 60
 MAX_NAMES = 6
@@ -530,30 +530,35 @@ def gather(
         pair_facts[rs].append((10**9, fid))
         pair_facts[rt].append((10**9, fid))
 
-    # Chunks: one per segment (split when large), assets with no segment last.
-    groups: list[tuple[list[str], list[str]]] = []
+    # Chunks: one per segment (split when large), assets with no segment last. Each entry is
+    # (segments covered, assets covered, segments sent as context only).
+    groups: list[tuple[list[str], list[str], list[str]]] = []
     empty: list[str] = []
     for segment_row in segments:
         handles_in = [asset_h[m] for m in members.get(segment_row.id, [])]
         if not handles_in:
             empty.append(seg_h[segment_row.id])  # covered with the first chunk
             continue
+        # Only the first slice of a large segment proposes its name; later slices get the
+        # segment's facts as context.
+        h_seg = seg_h[segment_row.id]
         for i in range(0, len(handles_in), CHUNK_ASSETS):
-            groups.append(([seg_h[segment_row.id]], handles_in[i : i + CHUNK_ASSETS]))
+            covered = [h_seg] if i == 0 else []
+            groups.append((covered, handles_in[i : i + CHUNK_ASSETS], [] if i == 0 else [h_seg]))
     if empty:
         if groups:
-            groups[0] = (groups[0][0] + empty, groups[0][1])
+            groups[0] = (groups[0][0] + empty, groups[0][1], groups[0][2])
         else:
-            groups.append((empty, []))
+            groups.append((empty, [], []))
     loose = [asset_h[a.id] for a in assets if a.id not in seg_of and a.id not in external]
     for i in range(0, len(loose), CHUNK_ASSETS):
-        groups.append(([], loose[i : i + CHUNK_ASSETS]))
+        groups.append(([], loose[i : i + CHUNK_ASSETS], []))
     chunks: list[Chunk] = []
-    for segs, mem in groups:
+    for segs, mem, seg_context in groups:
         if not mem and not segs:
             continue
         chosen: list[str] = []
-        for h in segs:
+        for h in segs + seg_context:
             chosen += seg_facts[h]
         for h in mem:
             chosen += asset_facts[h]
@@ -664,8 +669,9 @@ SYSTEM = (
     "you to propose.\n"
     "Rules: Use only the facts given. Every item must list in 'facts' the fact ids that support "
     "it, and those facts must mention the segment or asset the item is about; a relationship "
-    "needs a fact that mentions both assets. Write the reason before deciding, in one or two "
-    "plain sentences that say what in the facts points to the conclusion. Use confidence 'high' "
+    "needs a fact that mentions both assets. Write the reason before deciding, in one short "
+    "plain sentence (under 30 words) that says what in the facts points to the conclusion. "
+    "Use confidence 'high' "
     "only when several facts agree, 'moderate' when one strong fact supports it, 'low' "
     "otherwise. If the facts do not support an item, leave it out: an empty list is a good "
     "answer. Never invent device models, software or names that are not in the facts.\n"

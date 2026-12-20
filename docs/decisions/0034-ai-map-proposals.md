@@ -43,8 +43,8 @@ citation checks for explanations.
   indexed by address and asset, the questions are about known entities, and embeddings would
   need a second model and still lose the counts. Nothing leaves the database except the facts.
 
-- **Chunks.** Facts are grouped per segment (24 assets at most per chunk, slices for larger
-  segments), with up to 60 connection facts ranked by record count and a one-line fact for each
+- **Chunks.** Facts are grouped per segment (12 assets at most per chunk, slices for larger
+  segments; only the first slice proposes the segment itself), with up to 60 connection facts ranked by record count and a one-line fact for each
   peer outside the chunk, capped at about 26,000 characters (about 7,500 tokens) so a chunk fits
   a 16k context with room for the answer. Each chunk is one AI request in the call log, with the
   exact system prompt and data sent. Runs cover at most 400 assets; the rest are left out and

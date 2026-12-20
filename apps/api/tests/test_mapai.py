@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import homelab
+import pytest
 from conftest import Client, member, requires_db
 from test_ai import Upstream, gateway, relay, upstream  # noqa: F401 - fixtures
 from test_baselines import _push
@@ -52,6 +53,15 @@ def test_homelab_pack(
     r = admin.post(f"{base}/ai/map-proposals", json={})
     assert r.status_code == 202, r.text
     run_id = r.json()["id"]
+    # The 17-host LAN is split in two; only its first slice proposes the segment, and the
+    # parts were sent one after another.
+    assert [c["segments"] for c in r.json()["chunks"]] == [["S1"], [], ["S2"]]
+    assert len(sent) == 3
+    second = _request(sent[1])
+    assert second["task"].startswith("Cover segments none")
+    assert {"id": "S1", "kind": "segment", "name": "192.168.1.0/24", "context": True} in (
+        second["entities"]
+    )
     out = os.environ.get("CARTOGRAPHER_MAP_PACK_OUT")
     if out:
         _dump(admin, run_id, sent, Path(out))
@@ -164,7 +174,10 @@ def test_proposals_review_and_isolation(
     inline_worker: list[str],
     gateway: Any,  # noqa: F811
     upstream: Upstream,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    # The stub answer below covers the whole main LAN in one part.
+    monkeypatch.setattr(mapai, "CHUNK_ASSETS", 24)
     wid = auto_workspace["id"]
     base = f"/api/v1/workspaces/{wid}"
     _load(admin, base)

@@ -12,7 +12,7 @@
 - AI map proposals (ADR 0034, migration 0026_ai_map_proposals). On the map, **Propose structure
   with AI** sends numbered facts about the map's segments and assets (identity, device
   identification, services, looked-up names, connections between assets, recorded relationships)
-  to the configured model in parts of about 24 assets. The model proposes segment names and
+  to the configured model in parts of up to 12 assets. The model proposes segment names and
   roles, asset types and names, groups and likely relationships, each citing the facts it used,
   in a fixed JSON schema. The API discards proposals that cite facts it was not sent, name assets
   outside the part, or use ports and protocols not in the facts, and keeps the reason. The rest
