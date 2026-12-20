@@ -9,8 +9,8 @@
   the network value). Present since M1.
 
 ### Added
-- Likely lateral movement paths in the blast radius (ADR 0035, migration
-  0027_blast_assessments). For each reached asset the panel shows the strongest route from the
+- Likely lateral movement paths in the blast radius (ADR 0036, migration
+  0028_blast_assessments). For each reached asset the panel shows the strongest route from the
   starting assets, each step mapped by a fixed playbook to the ATT&CK techniques it would need
   first, the move itself and what usually follows, with the record that would confirm each one.
   Steps cite the connections, relationships, shared accounts or directory rights behind them,

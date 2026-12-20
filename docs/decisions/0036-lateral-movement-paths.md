@@ -1,4 +1,4 @@
-# ADR 0035: Lateral movement paths with ATT&CK techniques
+# ADR 0036: Lateral movement paths with ATT&CK techniques
 
 - Status: accepted (2026-12-20).
 - Builds on ADR 0024 (blast radius), ADR 0022 (ATT&CK sets), ADR 0026 (identity view) and

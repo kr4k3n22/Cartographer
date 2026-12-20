@@ -90,7 +90,7 @@ def get_radius(
     return radius(db, access.id, asset, depth, days, set(kind) if kind else None)
 
 
-# --- lateral movement paths (ADR 0035) --------------------------------------------------------
+# --- lateral movement paths (ADR 0036) --------------------------------------------------------
 
 
 def _paths(

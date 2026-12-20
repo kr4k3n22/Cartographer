@@ -1,5 +1,5 @@
 /**
- * Lateral movement paths through a blast radius (ADR 0035): types and pure helpers, so they can
+ * Lateral movement paths through a blast radius (ADR 0036): types and pure helpers, so they can
  * be tested without the browser.
  */
 import type { AiRequest } from "@/lib/api";

@@ -1575,7 +1575,7 @@ class AiMapSuggestion(Base):
 
 
 class BlastAssessment(Base):
-    """Lateral movement paths worked out from a blast radius at one moment (ADR 0035): the
+    """Lateral movement paths worked out from a blast radius at one moment (ADR 0036): the
     starting assets, the window, the paths with their techniques, evidence and rule confidence,
     and, when asked, the facts sent to the model and its checked answer. A snapshot, so what an
     analyst reviewed stays readable after new records arrive."""

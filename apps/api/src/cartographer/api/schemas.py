@@ -2564,7 +2564,7 @@ class BlastRadius(Model):
     notes: list[str]
 
 
-# Lateral movement paths through a blast radius (ADR 0035). Techniques come from a fixed
+# Lateral movement paths through a blast radius (ADR 0036). Techniques come from a fixed
 # playbook; confidence is worked out by rules and says how well records support the step.
 PathConfidence = Literal["low", "moderate", "high"]
 

@@ -1,7 +1,7 @@
 """Lateral movement paths from a blast radius, with review (ADR 0035)
 
 Revision ID: 0027_blast_assessments
-Revises: 0026_ai_map_proposals
+Revises: 0027_ai_context_window
 Create Date: 2026-12-20 05:00:00
 """
 
@@ -12,7 +12,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "0027_blast_assessments"
-down_revision: str | None = "0026_ai_map_proposals"
+down_revision: str | None = "0027_ai_context_window"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

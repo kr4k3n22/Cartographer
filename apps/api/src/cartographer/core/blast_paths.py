@@ -1,4 +1,4 @@
-"""Likely lateral movement paths through a blast radius, mapped to ATT&CK (ADR 0035).
+"""Likely lateral movement paths through a blast radius, mapped to ATT&CK (ADR 0036).
 
 The blast radius (ADR 0024) says which assets the records connect to a starting set. This
 module turns it into paths an analyst can work through: for each reached asset, the strongest
