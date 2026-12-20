@@ -265,7 +265,7 @@ export function PathEdge(props: EdgeProps<PathFlowEdge>) {
 
 // --- observed traffic -------------------------------------------------------------------------
 
-export type TrafficEdgeData = { connections: number; bytes: number; services: string[]; max: number };
+export type TrafficEdgeData = { connections: number; bytes: number; services: string[]; max: number; quiet?: boolean };
 export type TrafficFlowEdge = Edge<TrafficEdgeData, "traffic">;
 
 export function TrafficEdge(props: EdgeProps<TrafficFlowEdge>) {
@@ -288,7 +288,7 @@ export function TrafficEdge(props: EdgeProps<TrafficFlowEdge>) {
       id={id}
       path={path}
       interactionWidth={14}
-      className="traffic-edge"
+      className={data.quiet ? "traffic-edge quiet" : "traffic-edge"}
       style={{
         stroke: "var(--accent)",
         strokeOpacity: selected ? 0.95 : 0.55,

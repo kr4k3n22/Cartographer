@@ -229,6 +229,13 @@ def test_map_activity_counts_only_assets_on_the_map(
     )
     assert bad.status_code == 422
 
+    # Live: the newest stretch of records. The last minute holds only the SSH session (to an
+    # asset off this map); the last two minutes reach the SMB session as well.
+    one = admin.get(f"{base}/maps/{m}/activity", params={"last_minutes": 1}).json()
+    assert one["edges"] == [] and one["window_end"] > one["window_start"]
+    two = admin.get(f"{base}/maps/{m}/activity", params={"last_minutes": 2}).json()
+    assert len(two["edges"]) == 1
+
 
 def test_segments_take_a_purdue_level(admin: Client, workspace: dict[str, Any]) -> None:
     base = f"/api/v1/workspaces/{workspace['id']}"

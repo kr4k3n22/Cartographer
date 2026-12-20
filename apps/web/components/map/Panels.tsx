@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import { Eye, EyeOff, Plus, Trash2, X } from "lucide-react";
 import Link from "next/link";
@@ -9,6 +9,7 @@ import { Time } from "@/components/Time";
 import {
   api,
   CONFIDENCE,
+  CONN_STATE,
   HOP_VERIFICATION,
   label,
   OVERLAY_COLORS,
@@ -16,7 +17,9 @@ import {
   type ActivityEdge,
   type AdversaryPath,
   type Annotation,
+  type Conversation,
   type OverlayColor,
+  type Page,
   type PathHop,
 } from "@/lib/api";
 import { useTime } from "@/lib/timezone";
@@ -416,20 +419,47 @@ function HopItem({
   );
 }
 
-/** Observed connections between two map assets in the chosen time window. */
+/** Observed connections between two map assets in the chosen time window, with each
+ * connection one click away. */
 export function TrafficPanel({
   workspaceId,
   edge,
   sourceName,
   targetName,
   sourceIp,
+  targetIp,
+  windowStart,
+  windowEnd,
+  live,
 }: {
   workspaceId: string;
   edge: ActivityEdge;
   sourceName: string;
   targetName: string;
   sourceIp: string | null;
+  targetIp: string | null;
+  windowStart: string | null;
+  windowEnd: string | null;
+  live: boolean;
 }) {
+  const conns = useQuery({
+    queryKey: ["edge-connections", workspaceId, sourceIp, targetIp, windowStart, windowEnd],
+    queryFn: () =>
+      api<Page<Conversation>>(`/workspaces/${workspaceId}/traffic/conversations`, {
+        query: {
+          host: sourceIp ?? "",
+          peer: targetIp ?? "",
+          start: windowStart ?? "",
+          end: windowEnd ?? "",
+          newest_first: "true",
+          limit: 25,
+        },
+      }),
+    enabled: !!sourceIp && !!targetIp,
+    placeholderData: keepPreviousData,
+  });
+  const traffic = (extra: string) =>
+    `/w/${workspaceId}/traffic?host=${encodeURIComponent(sourceIp ?? "")}${extra}`;
   return (
     <div className="stack">
       <div className="row">
@@ -437,8 +467,8 @@ export function TrafficPanel({
         <span className="badge ok">observed</span>
       </div>
       <p className="muted small m-0">
-        Connection records from collected traffic in the selected time window, from the side that opened the connection
-        to the side that answered.
+        Connection records from collected traffic in the {live ? "live window (the newest records)" : "selected time window"},
+        from the side that opened the connection to the side that answered.
       </p>
       <dl className="facts">
         <dt>Connections</dt><dd>{edge.connections.toLocaleString()}</dd>
@@ -447,8 +477,39 @@ export function TrafficPanel({
         <dt>Last seen</dt><dd><Time value={edge.last_seen} /></dd>
         <dt>Services</dt><dd className="mono">{edge.services.join(", ")}</dd>
       </dl>
+      {sourceIp && targetIp && (
+        <>
+          <h3 className="m-0">
+            Each connection{" "}
+            {conns.data && (
+              <span className="small muted">
+                ({conns.data.items.length}{conns.data.total > conns.data.items.length ? ` newest of ${conns.data.total.toLocaleString()}` : ""}, both directions)
+              </span>
+            )}
+          </h3>
+          {conns.error && <p className="error small">{conns.error.message}</p>}
+          <ul className="plain small">
+            {conns.data?.items.map((c) => (
+              <li key={c.id} style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                <Link href={traffic(`&view=sessions&conversation=${c.id}`)}>
+                  <Time value={c.ts} />
+                </Link>{" "}
+                <span className="mono" title={c.orig_h === sourceIp ? "opened by the first asset" : "opened by the second asset"}>
+                  {c.orig_h === sourceIp ? "→" : "←"} {c.resp_p}/{c.proto}
+                </span>{" "}
+                <span className="muted">
+                  {[c.service, CONN_STATE[c.conn_state] ?? c.conn_state].filter(Boolean).join(", ")}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       {sourceIp && (
-        <Link href={`/w/${workspaceId}/traffic?host=${encodeURIComponent(sourceIp)}`}>Open these records on the Traffic page</Link>
+        <div className="row">
+          <Link href={traffic(targetIp ? `&view=live` : "")}>Watch live on the Traffic page</Link>
+          <Link href={traffic("")}>All records of {sourceName}</Link>
+        </div>
       )}
     </div>
   );
