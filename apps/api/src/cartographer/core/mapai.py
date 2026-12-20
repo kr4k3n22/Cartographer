@@ -89,6 +89,8 @@ REL_TYPES = (
 CONFIDENCE = ("low", "moderate", "high")
 # Relationship types whose source is the asset that opens the connection.
 FOLLOWS_CONNECTION = frozenset(REL_TYPES) - {"routes_through", "resolves_to", "hosted_on"}
+# The model may not propose these: they come from DNS records and next-hop MACs.
+PROPOSED_REL_TYPES = tuple(t for t in REL_TYPES if t not in ("routes_through", "resolves_to"))
 _FACT_ID = re.compile(r"^F[0-9]{1,4}$")
 _HANDLE = re.compile(r"\b([AS][0-9]{1,4})\b")
 _CONTROL = re.compile(r"[\x00-\x1f\x7f\u200b-\u200f\u2028-\u202e\u2066-\u2069]")
@@ -652,7 +654,14 @@ SYSTEM = (
     "asset that answers (the DNS server, the NAS). Give each source and target pair once, one "
     "pair per item: never repeat an item and never fold several clients into one. Do not list a "
     "relationship that is already recorded, and do not list every connection: only ones that "
-    "explain how the network works.\n"
+    "explain how the network works. A server that several clients use (DNS, a file share, a "
+    "media server) gets one item per client that a fact shows. Relationship types: "
+    "depends_on for a client using a service such as DNS or NTP; accesses_share for SMB, NFS or "
+    "AFP file shares; administers for SSH, RDP or a management web interface used by an admin "
+    "machine; http_connection for other web traffic; hosted_on for a virtual machine or "
+    "container on its host; backs_up_to for backups; communicates_with when nothing more "
+    "specific fits. resolves_to and routes_through are filled in from records and are not for "
+    "you to propose.\n"
     "Rules: Use only the facts given. Every item must list in 'facts' the fact ids that support "
     "it, and those facts must mention the segment or asset the item is about; a relationship "
     "needs a fact that mentions both assets. Write the reason before deciding, in one or two "
@@ -702,7 +711,7 @@ def schema() -> dict[str, Any]:
                              "confidence"],
                 "properties": {"source": {"type": "string"}, "target": {"type": "string"},
                                "facts": ref, "reason": {"type": "string"},
-                               "type": {"type": "string", "enum": list(REL_TYPES)},
+                               "type": {"type": "string", "enum": list(PROPOSED_REL_TYPES)},
                                "protocol": {"type": "string"}, "port": {"type": "integer"},
                                "confidence": conf}}},
         },
@@ -726,7 +735,7 @@ def user_input(pack: Pack, chunk: Chunk) -> str:
     body = {
         "task": task,
         "allowed_asset_types": list(ASSET_TYPES),
-        "allowed_relationship_types": list(REL_TYPES),
+        "allowed_relationship_types": list(PROPOSED_REL_TYPES),
         "entities": ents,
         "facts": [{"id": f, "text": pack.facts[f].text} for f in chunk.facts],
     }
@@ -900,7 +909,7 @@ def check(
             c.problem = "Both ends are the same asset."
         elif s not in covers_a and t not in covers_a:
             c.problem = "Neither end is an asset this request covered."
-        elif rel not in REL_TYPES:
+        elif rel not in PROPOSED_REL_TYPES:
             c.problem = f"{rel!r} is not an allowed relationship type."
         else:
             both = [f for f in ids if s in facts[f]["refs"] and t in facts[f]["refs"]]

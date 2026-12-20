@@ -100,6 +100,7 @@ def score(pack: dict[str, Any], items: list[mapai.Checked]) -> dict[str, Any]:
     }
     expected = {(a, b) for a, b, _p in homelab.EXPECTED_RELATIONSHIPS}
     found = expected & (rels | {(b, a) for a, b in rels})
+    forward = expected & rels
     segs = {where.get(c.refs["segment"], ""): c.payload for c in kept if c.kind == "segment"}
     seg_ok = sum(
         1
@@ -131,6 +132,7 @@ def score(pack: dict[str, Any], items: list[mapai.Checked]) -> dict[str, Any]:
         "wrong": wrong,
         "relationships": len(rels),
         "expected_relationships_found": f"{len(found)}/{len(expected)}",
+        "found_with_right_direction": f"{len(forward)}/{len(found)}",
         "segments_right": f"{seg_ok}/{len(homelab.EXPECTED_SEGMENTS)}",
         "segment_names": {cidr: p["name"] for cidr, p in segs.items()},
         "groups": len(groups),
@@ -142,8 +144,9 @@ def score(pack: dict[str, Any], items: list[mapai.Checked]) -> dict[str, Any]:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--pack", required=True)
-    ap.add_argument("--base-url", required=True)
-    ap.add_argument("--model", required=True)
+    ap.add_argument("--base-url", default="")
+    ap.add_argument("--model", default="")
+    ap.add_argument("--rescore", help="score answers saved with --save instead of asking a model")
     ap.add_argument("--max-tokens", type=int, default=mapai.MAX_OUTPUT_TOKENS)
     ap.add_argument("--no-schema", action="store_true", help="do not send response_format")
     ap.add_argument("--extra", default="{}", help="extra JSON fields for the request body")
@@ -154,7 +157,15 @@ def main() -> None:
     system = Path(args.system).read_text() if args.system else mapai.SYSTEM
     items: list[mapai.Checked] = []
     raw = []
-    for req, chunk in zip(pack["requests"], pack["chunks"], strict=True):
+    saved = json.loads(Path(args.rescore).read_text()) if args.rescore else None
+    if saved is None and not (args.base_url and args.model):
+        ap.error("--base-url and --model are needed unless --rescore is given")
+    for i, (req, chunk) in enumerate(zip(pack["requests"], pack["chunks"], strict=True)):
+        if saved is not None:
+            answer, meta = saved[i]["answer"], saved[i]["meta"]
+            checked, problem = mapai.check(answer, pack["facts"], chunk)
+            items += checked
+            continue
         answer, meta = call(
             args.base_url,
             args.model,

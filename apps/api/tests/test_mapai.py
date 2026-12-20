@@ -322,9 +322,10 @@ def test_check_turns_reversed_relationships_round_and_drops_repeats() -> None:
     share = {"source": "A2", "target": "A1", "facts": ["F2"], "type": "accesses_share",
              "protocol": "tcp", "port": 445, "confidence": "high"}  # fmt: skip
     hosted = {**share, "type": "hosted_on"}
+    resolves = {**share, "type": "resolves_to"}
     asset = {"asset": "A1", "facts": ["F1"], "role": "NAS", "asset_type": "storage"}
     answer = {"segments": [], "assets": [asset, asset], "groups": [],
-              "relationships": [share, share, hosted]}  # fmt: skip
+              "relationships": [share, share, hosted, resolves]}  # fmt: skip
     items, problem = mapai.check(json.dumps(answer), facts, chunk)
     assert problem == ""
     rels = [c for c in items if c.kind == "relationship"]
@@ -334,5 +335,7 @@ def test_check_turns_reversed_relationships_round_and_drops_repeats() -> None:
     assert rels[1].problem == "It repeats an earlier proposal."
     # hosted_on is not about who connects, so it is left as the model gave it.
     assert rels[2].problem == "" and rels[2].refs == {"source": "A2", "target": "A1"}
+    # resolves_to comes from DNS records, never from the model.
+    assert rels[3].problem == "'resolves_to' is not an allowed relationship type."
     assets = [c.problem for c in items if c.kind == "asset"]
     assert assets == ["", "It repeats an earlier proposal for A1."]
