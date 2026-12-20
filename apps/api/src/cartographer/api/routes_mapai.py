@@ -189,7 +189,8 @@ def propose(body: AiMapProposalRequest, access: CanEdit, db: Db) -> AiMapRunOut:
     )
     end = (latest + timedelta(seconds=1)) if latest else datetime.now(UTC)
     start = end - timedelta(days=body.days)
-    pack = mapai.gather(db, access.id, assets, segments, start, end)
+    budget = mapai.Budget.for_context(cfg.context_window)
+    pack = mapai.gather(db, access.id, assets, segments, start, end, budget)
     run = mapai.start_run(db, access.id, map_id, pack, start, end, access.actor.id)
     chunks = []
     for chunk in pack.chunks:
@@ -201,7 +202,7 @@ def propose(body: AiMapProposalRequest, access: CanEdit, db: Db) -> AiMapRunOut:
             feature=mapai.FEATURE,
             subject_type="ai_map_run",
             subject_id=run.id,
-            input_text=mapai.user_input(pack, chunk),
+            input_text=mapai.user_input(pack, chunk, describe_schema=not cfg.structured_output),
         )
         chunks.append(
             {"request_id": str(req.id), "segments": chunk.segments, "assets": chunk.assets,

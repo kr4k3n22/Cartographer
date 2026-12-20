@@ -7,7 +7,6 @@ from pathlib import Path
 from typing import Any
 
 import homelab
-import pytest
 from conftest import Client, member, requires_db
 from test_ai import Upstream, gateway, relay, upstream  # noqa: F401 - fixtures
 from test_baselines import _push
@@ -20,8 +19,9 @@ def _load(admin: Client, base: str) -> None:
     _push(admin, src["token"], homelab.build())
 
 
-def _enable_ai(admin: Client, base: str, up: Upstream) -> None:
-    settings = {"enabled": True, "base_url": up.url, "model": "qwen3", "location": "local"}
+def _enable_ai(admin: Client, base: str, up: Upstream, **extra: Any) -> None:
+    settings = {"enabled": True, "base_url": up.url, "model": "qwen3", "location": "local",
+                **extra}  # fmt: skip
     assert admin.put("/api/v1/admin/ai", json=settings).status_code == 200
     assert admin.put(f"{base}/ai", json={"enabled": True}).status_code == 200
 
@@ -53,7 +53,7 @@ def test_homelab_pack(
     r = admin.post(f"{base}/ai/map-proposals", json={})
     assert r.status_code == 202, r.text
     run_id = r.json()["id"]
-    # The 17-host LAN is split in two; only its first slice proposes the segment, and the
+    # The 16-host LAN is split in two; only its first slice proposes the segment, and the
     # parts were sent one after another.
     assert [c["segments"] for c in r.json()["chunks"]] == [["S1"], [], ["S2"]]
     assert len(sent) == 3
@@ -148,6 +148,8 @@ def _answer(body: dict[str, Any]) -> str:
             {"asset": plug, "facts": [_fact(req, f"Asset {plug} ")], "reason": "Its name says so.",
              "role": "trusted <b>firewall</b>\u202e", "asset_type": "not_a_type", "name": "",
              "confidence": "high"},
+            {"asset": tv, "facts": [_fact(req, f"Asset {tv} ")], "reason": "Samsung vendor.",
+             "role": "Samsung smart TV", "asset_type": "tv", "name": "", "confidence": "moderate"},
         ],
         "groups": [{"name": "Media", "assets": [plex, tv], "facts": [tv_plex],
                     "reason": "The TV streams from Plex.", "confidence": "moderate"},
@@ -174,10 +176,7 @@ def test_proposals_review_and_isolation(
     inline_worker: list[str],
     gateway: Any,  # noqa: F811
     upstream: Upstream,  # noqa: F811
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # The stub answer below covers the whole main LAN in one part.
-    monkeypatch.setattr(mapai, "CHUNK_ASSETS", 24)
     wid = auto_workspace["id"]
     base = f"/api/v1/workspaces/{wid}"
     _load(admin, base)
@@ -185,7 +184,9 @@ def test_proposals_review_and_isolation(
     reviewer = member(api, admin, wid, "reviewer")
     # AI is off: nothing is gathered or sent.
     assert analyst.post(f"{base}/ai/map-proposals", json={}).status_code == 409
-    _enable_ai(admin, base, upstream)
+    # A 32K context gives parts of 25 assets, so the whole main LAN is in one part, as the stub
+    # answer below expects.
+    _enable_ai(admin, base, upstream, context_window=32768)
     upstream.answer = _answer
     assert reviewer.post(f"{base}/ai/map-proposals", json={}).status_code == 403
     r = analyst.post(f"{base}/ai/map-proposals", json={"days": 30})
@@ -197,7 +198,7 @@ def test_proposals_review_and_isolation(
     # The answer shape was asked for, strictly, and the request is in the call log.
     call = upstream.calls[-1]["body"]
     assert call["response_format"]["json_schema"]["strict"] is True
-    assert call["max_tokens"] == mapai.MAX_OUTPUT_TOKENS
+    assert call["max_tokens"] == mapai.Budget.for_context(32768).output_tokens == 12288
     log = analyst.get(f"{base}/ai/requests").json()
     assert {q["feature"] for q in log} == {"propose_map"}
     assert all(q["subject_id"] == run["id"] for q in log)
@@ -260,9 +261,39 @@ def test_proposals_review_and_isolation(
     segs = {s["id"]: s for s in admin.get(f"{base}/segments").json()}
     assert segs[seg["segment_id"]]["name"] == "Main LAN"
 
+    # Accepting a group tags its members, moves them next to each other inside their segment's
+    # box and draws a labelled rectangle around them.
     group = pending[("group", "Media")]
-    r = analyst.post(f"{base}/ai/map-suggestions/{group['id']}/reject", json={"note": "no"})
-    assert r.status_code == 200 and r.json()["state"] == "rejected"
+    mapped = f"{base}/maps/{run['map_id']}"
+    before = {n["asset_id"]: n for n in admin.get(mapped).json()["nodes"] if n["asset_id"]}
+    r = analyst.post(f"{base}/ai/map-suggestions/{group['id']}/accept", json={})
+    assert r.status_code == 200, r.text
+    applied = r.json()["applied"]
+    assert applied["tag"] == "group:media" and applied["moved"] >= 2
+    after = admin.get(mapped).json()["nodes"]
+    pos = {n["asset_id"]: n for n in after if n["asset_id"]}
+    a, b = (pos[m] for m in group["member_ids"])
+    assert a["y"] == b["y"] and abs(a["x"] - b["x"]) == 220  # side by side on one row
+    # Everything that was in the LAN's box is still inside it (the box grows to fit).
+    box = next(n for n in after if n["segment_id"] == seg["segment_id"])
+
+    def inside(p: dict[str, Any]) -> bool:
+        return bool(box["x"] <= p["x"] < box["x"] + box["width"]
+                    and box["y"] <= p["y"] < box["y"] + box["height"])  # fmt: skip
+
+    was_inside = [k for k, p in before.items() if inside(p)]
+    assert len(was_inside) >= 10 and all(inside(pos[k]) for k in was_inside)
+    frame_id = applied["frames"][seg["segment_id"]]
+    drawn = {d["id"]: d for d in admin.get(f"{mapped}/annotations").json()}
+    frame = drawn[frame_id]
+    assert frame["layer"] == "Groups" and frame["kind"] == "rect" and frame["body"] == "Media"
+    g = frame["geometry"]
+    for p in (a, b):
+        assert g["x"] <= p["x"] and p["x"] + 200 <= g["x"] + g["w"]
+        assert g["y"] <= p["y"] and p["y"] + 70 <= g["y"] + g["h"]
+    tv_item = pending[("asset", "Samsung smart TV")]
+    tv_rej = analyst.post(f"{base}/ai/map-suggestions/{tv_item['id']}/reject", json={"note": "no"})
+    assert tv_rej.status_code == 200 and tv_rej.json()["state"] == "rejected"
     bad = analyst.post(
         f"{base}/ai/map-suggestions/{plug['id']}/accept", json={"asset_type": "router"}
     )
@@ -271,7 +302,8 @@ def test_proposals_review_and_isolation(
     audit = admin.get(f"{base}/audit", params={"limit": 200}).json()
     actions = [e["action"] for e in audit["items"]]
     assert "ai.map_proposals_requested" in actions
-    assert actions.count("ai_map_suggestion.accepted") == 4
+    assert actions.count("ai_map_suggestion.accepted") == 5
+    assert "annotation.created" in actions and "map.layout_changed" in actions
     assert "ai_map_suggestion.rejected" in actions
 
     # A second run supersedes what is still pending from the first.
@@ -372,3 +404,39 @@ def test_check_keeps_complete_items_from_a_cut_off_answer() -> None:
         [],
         "The answer was not a JSON object.",
     )
+
+
+@requires_db
+def test_small_model_without_structured_output(
+    api: Any,
+    admin: Client,
+    auto_workspace: dict[str, Any],
+    inline_worker: list[str],
+    gateway: Any,  # noqa: F811
+    upstream: Upstream,  # noqa: F811
+) -> None:
+    base = f"/api/v1/workspaces/{auto_workspace['id']}"
+    _load(admin, base)
+    _enable_ai(admin, base, upstream, context_window=8192, structured_output=False)
+    upstream.answer = lambda body: json.dumps(
+        {"segments": [], "assets": [], "groups": [], "relationships": []}
+    )
+    r = admin.post(f"{base}/ai/map-proposals", json={})
+    assert r.status_code == 202, r.text
+    small = mapai.Budget.for_context(8192)
+    chunks = r.json()["chunks"]
+    # 16 LAN hosts and 6 IoT hosts in parts of 4: four parts and two parts.
+    assert small.assets == 4 and len(chunks) == 6
+    assert all(len(c["assets"]) <= 4 for c in chunks)
+    bodies = [c["body"] for c in upstream.calls if c["path"].endswith("/chat/completions")]
+    assert len(bodies) == 6
+    for b in bodies:
+        assert "response_format" not in b and b["max_tokens"] == small.output_tokens
+        req = _request(b)
+        assert req["answer_schema"]["required"] == ["segments", "assets", "groups", "relationships"]
+        assert len(b["messages"][1]["content"]) < small.chars + 6000  # facts plus the schema
+    settings = admin.get("/api/v1/admin/ai").json()["settings"]
+    assert settings["context_window"] == 8192 and settings["structured_output"] is False
+    bad = {"enabled": True, "base_url": upstream.url, "model": "q", "location": "local",
+           "context_window": 4096}  # fmt: skip
+    assert admin.put("/api/v1/admin/ai", json=bad).status_code == 422

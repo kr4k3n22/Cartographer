@@ -1673,6 +1673,8 @@ export interface AiSettings {
   remote_acknowledged_by: string;
   max_output_tokens: number;
   temperature: number;
+  context_window: number;
+  structured_output: boolean;
   updated_at: string | null;
   updated_by: string;
 }

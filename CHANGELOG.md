@@ -24,6 +24,17 @@
 - Blast radius follows directory rights from BloodHound files (`kind=directory`): an account
   with a session or processes on a reached host carries its local admin, remote desktop,
   PowerShell remoting and DCOM rights, directly or through groups.
+- Map proposals scale with the model (ADR 0035, migration 0027_ai_context_window). The AI
+  provider page has a context window setting; parts, facts per request and the answer limit are
+  worked out from it (4 assets per request at 8K, 11 at 16K, 25 at 32K, 54 at 64K and more). A
+  switch turns off `response_format` for servers that reject it; the schema is then sent in the
+  request instead.
+- Accepting an AI-proposed group moves its members next to each other inside their segment's box
+  and draws a labelled box around them on a "Groups" layer. Later accepts keep earlier groups'
+  boxes around their members.
+- `docs/ai-setup.md` has the map proposals guide: how proposals work, part sizes by context
+  window, a model table by GPU size (Qwen 3.6 27B with a 32K context for a 32 GB card) and the
+  results of the prompt runs on the home-lab test data.
 - AI map proposals (ADR 0034, migration 0026_ai_map_proposals). On the map, **Propose structure
   with AI** sends numbered facts about the map's segments and assets (identity, device
   identification, services, looked-up names, connections between assets, recorded relationships)

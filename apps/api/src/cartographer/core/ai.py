@@ -108,7 +108,7 @@ def load_settings(db: Session) -> AiSettings:
     """The settings row, or an unsaved default when no administrator has set one up."""
     return db.get(AiSettings, 1) or AiSettings(
         id=1, enabled=False, base_url="", model="", location="local", max_output_tokens=700,
-        temperature=0.2,
+        temperature=0.2, context_window=16384, structured_output=True,
     )  # fmt: skip
 
 
@@ -188,7 +188,8 @@ FEATURES = {
 # Features whose answer is JSON in a fixed schema, checked by the feature's own code:
 # (schema name, schema, smallest output budget, ingest).
 STRUCTURED: dict[str, tuple[str, Any, int, Any]] = {
-    mapai.FEATURE: ("map_proposals", mapai.schema, mapai.MAX_OUTPUT_TOKENS, mapai.ingest),
+    # Map proposals size their answer from the model's context window (ADR 0035).
+    mapai.FEATURE: ("map_proposals", mapai.schema, 0, mapai.ingest),
     blast_paths.FEATURE: (
         "path_assessment",
         blast_paths.schema,
@@ -270,16 +271,19 @@ def run(db: Session, request_id: uuid.UUID) -> AiRequest:
         {"role": "user", "content": req.input_text},
     ]
     structured = STRUCTURED.get(req.feature)
+    output_tokens = structured[2] if structured else 0
+    if req.feature == mapai.FEATURE:
+        output_tokens = mapai.Budget.for_context(cfg.context_window).output_tokens
     try:
         reply = chat(
             cfg,
             messages,
-            max_tokens=max(cfg.max_output_tokens, structured[2]) if structured else None,
+            max_tokens=max(cfg.max_output_tokens, output_tokens) if structured else None,
             response_format=(
                 {"type": "json_schema",
                  "json_schema": {"name": structured[0], "schema": structured[1](),
                                  "strict": True}}
-                if structured else None
+                if structured and cfg.structured_output else None
             ),
         )  # fmt: skip
     except RelayError as exc:
