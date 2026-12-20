@@ -201,6 +201,10 @@
   label.field.inline { flex-direction: row; align-items: center; gap: 6px; }
   .blast-hop { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; font-size: 12px; font-weight: 600; }
   .blast-edge { padding-left: 10px; border-left: 1px solid var(--border); margin-top: 2px; }
+  .blast-path { border-top: 1px solid var(--border); padding-top: 4px; }
+  .blast-path > summary { cursor: pointer; list-style-position: outside; }
+  .blast-roles { line-height: 1.5; }
+  .blast-ai { padding-left: 10px; border-left: 2px solid var(--warn); }
   .cited .cite { font-family: var(--font-mono, ui-monospace, monospace); font-size: 11px; padding: 0 3px; margin: 0 1px; border-radius: 3px; background: var(--accent-soft); color: var(--accent); text-decoration: none; vertical-align: 1px; }
   .cited .cite.unknown { background: var(--danger-soft); color: var(--danger); }
   tr.ev-row:target td { background: var(--accent-soft); }

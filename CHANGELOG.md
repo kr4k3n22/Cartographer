@@ -9,6 +9,21 @@
   the network value). Present since M1.
 
 ### Added
+- Likely lateral movement paths in the blast radius (ADR 0035, migration
+  0027_blast_assessments). For each reached asset the panel shows the strongest route from the
+  starting assets, each step mapped by a fixed playbook to the ATT&CK techniques it would need
+  first, the move itself and what usually follows, with the record that would confirm each one.
+  Steps cite the connections, relationships, shared accounts or directory rights behind them,
+  process starts on the target that fit a technique (WMI, WinRM, service and RDP patterns) and
+  detection matches on either end, and carry a rule-based confidence with the reasons in words.
+  Paths can be kept for review and, with AI on, sent to the model as numbered facts for a second
+  opinion in a fixed JSON schema; answers that cite facts not sent, name unknown techniques or
+  steps, or cite facts from another path are dropped with the reason. Accepting a path saves it
+  as an adversary path with status "hypothesis" and inferred hops; rejecting keeps a note. Every
+  step is audited.
+- Blast radius follows directory rights from BloodHound files (`kind=directory`): an account
+  with a session or processes on a reached host carries its local admin, remote desktop,
+  PowerShell remoting and DCOM rights, directly or through groups.
 - AI map proposals (ADR 0034, migration 0026_ai_map_proposals). On the map, **Propose structure
   with AI** sends numbered facts about the map's segments and assets (identity, device
   identification, services, looked-up names, connections between assets, recorded relationships)
