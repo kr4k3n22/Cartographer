@@ -23,7 +23,7 @@ celery_app.conf.update(
             "task": "cartographer.scan_folder_sources",
             "schedule": float(settings.folder_scan_seconds),
         },
-        # Following baselines read imports they have not seen yet (ADR 0035).
+        # Following baselines read imports they have not seen yet (ADR 0038).
         "follow-baselines": {
             "task": "cartographer.follow_baselines",
             "schedule": float(settings.baseline_follow_seconds),

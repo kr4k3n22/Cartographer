@@ -1,4 +1,4 @@
-"""The live view of connections between devices (ADR 0035)."""
+"""The live view of connections between devices (ADR 0038)."""
 
 from typing import Any
 

@@ -111,7 +111,7 @@ BASELINE_FOLLOW_DELAY = 5
 
 
 def enqueue_baseline_follow(workspace_id: uuid.UUID) -> bool:
-    """Let following baselines read an import shortly after it finishes (ADR 0035). Imports
+    """Let following baselines read an import shortly after it finishes (ADR 0038). Imports
     that finish close together share one run, as with device identification."""
     try:
         client = redis.Redis.from_url(str(get_settings().queue_url), socket_timeout=2)

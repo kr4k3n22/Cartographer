@@ -1165,7 +1165,7 @@ class BaselineCreate(Model):
     description: Text = ""
     train_start: datetime
     # Required for a fixed baseline. A following baseline starts at train_start and reads
-    # everything from there on, so its end is now (ADR 0035).
+    # everything from there on, so its end is now (ADR 0038).
     train_end: datetime | None = None
     follows_new_data: bool = False
 

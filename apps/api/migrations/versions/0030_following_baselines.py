@@ -1,7 +1,7 @@
-"""Baselines that keep learning from new imports (ADR 0035)
+"""Baselines that keep learning from new imports (ADR 0038)
 
-Revision ID: 0027_following_baselines
-Revises: 0026_ai_map_proposals
+Revision ID: 0030_following_baselines
+Revises: 0026_ai_map_proposals (re-chain onto the newest migration on main when merging)
 Create Date: 2026-12-20 04:30:00
 """
 
@@ -10,7 +10,7 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0027_following_baselines"
+revision: str = "0030_following_baselines"
 down_revision: str | None = "0026_ai_map_proposals"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None

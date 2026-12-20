@@ -14,7 +14,7 @@
   baselines again to get counts without the duplicates.
 
 ### Added
-- Live traffic (ADR 0035). The Traffic page has a **Live** tab: the newest 5 minutes to 24 hours
+- Live traffic (ADR 0038). The Traffic page has a **Live** tab: the newest 5 minutes to 24 hours
   of connection records, refreshed every 5 seconds, as device pairs (asset names, services,
   counts, bytes, activity over the window) and as individual connections, newest first. Click a
   pair for its connections and a connection for its detail. Rows that arrived since the last
@@ -25,7 +25,7 @@
   every 10 seconds; only recently active pairs keep moving). Selecting a traffic line lists its
   individual connections, linked to the session detail. The activity endpoint takes
   `last_minutes`; `traffic/conversations` takes `newest_first`.
-- Baselines that keep learning (ADR 0035, migration 0027_following_baselines). Tick **Keep
+- Baselines that keep learning (ADR 0038, migration 0030_following_baselines). Tick **Keep
   learning from new data** when building a baseline, or use **Follow new data** on an existing
   one (it is recomputed from its start). Each import that finishes is then read into the
   baseline within about a minute, and the baseline page lists what each one added. Compared with

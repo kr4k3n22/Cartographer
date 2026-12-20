@@ -55,7 +55,7 @@ stay, each linked to its own evidence.
   nothing matches and both records are kept and counted as before.
 - Baselines, hunting views and the overview still read both records. That does not change which
   values are new, but connection counts there can include both sides of a matched pair.
-  (Closed by ADR 0035: they now leave matched Sysmon records out as well.)
+  (Closed by ADR 0038: they now leave matched Sysmon records out as well.)
 - Records imported before this change are not matched retroactively. Re-importing is refused
   (same bytes), so older pairs stay unmatched.
 - The window is a setting because clock skew between hosts and the sensor varies by site; a

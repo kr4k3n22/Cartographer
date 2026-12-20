@@ -1,4 +1,4 @@
-"""Baselines that keep learning from new imports, and Zeek/Sysmon pairs counted once (ADR 0035)."""
+"""Baselines that keep learning from new imports, and Zeek/Sysmon pairs counted once (ADR 0038)."""
 
 import uuid
 from datetime import UTC, datetime, timedelta

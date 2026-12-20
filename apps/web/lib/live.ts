@@ -1,4 +1,4 @@
-/** Helpers for the live traffic view (ADR 0035). */
+/** Helpers for the live traffic view (ADR 0038). */
 
 /** How long before `now` something happened, in plain words ("42 s ago", "3 min ago"). */
 export function ago(when: string | null, now: string | number): string {

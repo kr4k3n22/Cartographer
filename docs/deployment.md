@@ -201,7 +201,7 @@ behind it, packets, protocol events). On the map, tick **Live** under Observed t
 the newest records and refresh every 10 seconds.
 
 A baseline built with **Keep learning from new data** reads every import that finishes after it
-was computed, a batch at a time, within about a minute (ADR 0035). The worker checks every
+was computed, a batch at a time, within about a minute (ADR 0038). The worker checks every
 `CARTOGRAPHER_BASELINE_FOLLOW_SECONDS` (60) and shortly after each import. Choose it in the Live
 tab's **Compare with baseline** menu to see which pairs it had not seen before the window.
 

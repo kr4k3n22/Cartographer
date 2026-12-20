@@ -1,5 +1,5 @@
 """The live view of traffic: the newest connections between devices, pair by pair and one by
-one, as live sources and folder sources deliver them (ADR 0035).
+one, as live sources and folder sources deliver them (ADR 0038).
 
 Everything here is what the sources recorded. The only comparison is with a baseline the
 analyst chooses, and it says only whether the baseline had the pair before the window.

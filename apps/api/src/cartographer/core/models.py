@@ -1041,7 +1041,7 @@ class Baseline(Base):
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
     computed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # A following baseline keeps learning: records from imports that finish after it was
-    # computed are added to its entries batch by batch (ADR 0035). train_end then moves forward
+    # computed are added to its entries batch by batch (ADR 0038). train_end then moves forward
     # with the newest record it has read. A fixed baseline (the default) never changes.
     follows_new_data: Mapped[bool] = mapped_column(
         Boolean, server_default=text("false"), nullable=False
@@ -1078,7 +1078,7 @@ class BaselineEntry(Base):
 
 
 class BaselineUpdate(Base):
-    """One import job whose records a following baseline has read (ADR 0035). The rows
+    """One import job whose records a following baseline has read (ADR 0038). The rows
     written when the baseline is computed have ``initial`` set; later rows record what each
     batch changed. A job is read at most once per baseline."""
 

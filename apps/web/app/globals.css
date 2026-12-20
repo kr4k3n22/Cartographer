@@ -749,7 +749,7 @@
   @page { margin: 16mm 14mm; }
 }
 
-/* Live traffic (ADR 0035) */
+/* Live traffic (ADR 0038) */
 @layer components {
   .spark { display: inline-flex; align-items: flex-end; gap: 1px; height: 18px; vertical-align: middle; }
   .spark span { width: 3px; min-height: 0; background: var(--accent); opacity: 0.75; border-radius: 1px 1px 0 0; }

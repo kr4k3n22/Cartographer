@@ -1,4 +1,4 @@
-# ADR 0035: Live conversations between devices, and baselines that follow new data
+# ADR 0038: Live conversations between devices, and baselines that follow new data
 
 - Status: accepted (2026-12-20).
 

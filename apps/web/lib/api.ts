@@ -1046,7 +1046,7 @@ export interface Baseline {
   created_by: string;
   created_by_name: string;
   computed_at: string | null;
-  /** Keeps reading imports that finish after it was computed (ADR 0035). */
+  /** Keeps reading imports that finish after it was computed (ADR 0038). */
   follows_new_data: boolean;
 }
 

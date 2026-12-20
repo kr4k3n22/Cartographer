@@ -3,7 +3,7 @@
 A baseline is computed from stored records (sessions, protocol events and endpoint events) and
 kept as rows of (facet, subject, value, count, first seen, last seen). A fixed baseline is never
 changed after that. A following baseline also reads every import that finishes later, one at a
-time, into the same rows (ADR 0035). Deviations are worked out on request by comparing another
+time, into the same rows (ADR 0038). Deviations are worked out on request by comparing another
 window with those rows. A deviation is a fact about the
 records (this value was not seen for this subject in the training window); the attention level
 and the peer-group context attached to it are heuristics and are labelled as such.
