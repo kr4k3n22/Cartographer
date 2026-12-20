@@ -80,12 +80,12 @@ def parse_key(key: str) -> tuple[str, str]:
     kind, _, value = key.partition(":")
     value = value.strip()
     if kind not in NODE_TYPES or not value or len(value) > 500:
-        raise GraphError("Unknown node.")
+        raise GraphError("The graph does not recognize that node.")
     if kind in ("asset", "indicator", "finding"):
         try:
             value = str(uuid.UUID(value))
         except ValueError as e:
-            raise GraphError("Unknown node.") from e
+            raise GraphError("The graph does not recognize that node.") from e
     elif kind == "ip":
         try:
             value = str(ipaddress.ip_address(value))

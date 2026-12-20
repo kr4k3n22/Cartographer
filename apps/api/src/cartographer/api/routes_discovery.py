@@ -224,7 +224,9 @@ def set_scanning(user_id: uuid.UUID, body: MemberScanning, access: CanManage, db
     m = db.get(WorkspaceMembership, (access.id, user_id))
     user = db.get(User, user_id)
     if m is None or user is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not a member.")
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND, "That user is not a member of this workspace."
+        )
     if user.is_service:
         raise HTTPException(status.HTTP_409_CONFLICT, "Live source accounts cannot scan.")
     if body.allowed and m.role == WorkspaceRole.REVIEWER:

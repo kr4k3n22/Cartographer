@@ -410,7 +410,7 @@ function Suppressions({ base, wsId, canEdit }: { base: string; wsId: string; can
       <table className="data small">
         <thead><tr><th>Kind</th><th>Subject</th><th>Value</th><th>Reason</th><th>By</th><th>Expires</th><th /></tr></thead>
         <tbody>
-          {rows.data?.length === 0 && <tr><td colSpan={7} className="muted">None.</td></tr>}
+          {rows.data?.length === 0 && <tr><td colSpan={7} className="muted">Nothing has been marked as expected.</td></tr>}
           {rows.data?.map((s) => (
             <tr key={s.id}>
               <td>{facetName(s.facet)}</td>

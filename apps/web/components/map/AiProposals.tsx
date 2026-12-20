@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Sparkles, X } from "lucide-react";
+import { Check, LayoutGrid, X } from "lucide-react";
 import { useState } from "react";
 import { Time } from "@/components/Time";
 import {
@@ -101,7 +101,7 @@ export function AiProposalsPanel({
       {s?.available && canEdit && (
         <div className="stack" style={{ gap: 4 }}>
           <button type="button" disabled={ask.isPending || wasRunning} onClick={() => ask.mutate()}>
-            <Sparkles size={14} /> {wasRunning ? "The model is working…" : "Propose structure with AI"}
+            <LayoutGrid size={14} /> {wasRunning ? "The model is working…" : "Ask the model to suggest structure"}
           </button>
           <span className="small muted">
             Sends numbered facts about this map&apos;s segments and assets (names, addresses, device identification,

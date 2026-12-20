@@ -285,7 +285,7 @@ export function PathPanel({
         <h3 className="m-0 grow">Hops</h3>
         {canEdit && (
           <button className={picking ? "primary" : ""} onClick={onPick}>
-            <Plus size={14} />{picking ? "Picking assets" : "Add hops"}
+            <Plus size={14} />{picking ? "Click assets on the map to add them" : "Add hops"}
           </button>
         )}
       </div>

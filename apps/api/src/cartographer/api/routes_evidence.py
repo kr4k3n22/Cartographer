@@ -150,7 +150,10 @@ def _check_investigation(db: Session, workspace_id: uuid.UUID, inv_id: uuid.UUID
     if inv_id is not None:
         inv = db.get(Investigation, inv_id)
         if inv is None or inv.workspace_id != workspace_id:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown investigation.")
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                "That investigation is not in this workspace.",
+            )
 
 
 def _register(
@@ -324,7 +327,10 @@ async def upload_chunk(
         raise HTTPException(status.HTTP_411_LENGTH_REQUIRED, "Content-Length is required.")
     length = int(declared)
     if length > CHUNK_SIZE or offset + length > sess.declared_size:
-        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "Chunk too large.")
+        raise HTTPException(
+            status.HTTP_413_CONTENT_TOO_LARGE,
+            "The chunk is too large or runs past the declared file size.",
+        )
     path = evidence.incoming_path(str(sess.id))
     try:
         written = await evidence.append_chunk(path, offset, request.stream(), length)
@@ -414,7 +420,10 @@ def update_evidence(
     if changes.get("investigation_id") is not None:
         inv = db.get(Investigation, changes["investigation_id"])
         if inv is None or inv.workspace_id != access.id:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown investigation.")
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                "That investigation is not in this workspace.",
+            )
     for field, value in changes.items():
         setattr(item, field, value)
     _log(db, access, "evidence.updated", "evidence", item.id, prior, audit.snapshot(item))

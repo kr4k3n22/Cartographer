@@ -217,7 +217,7 @@ export function DeviceSuggestions({ workspaceId, canEdit }: { workspaceId: strin
         {run.data && <span className="small muted">Identified {run.data.identified} devices, {run.data.pending} suggestions to review.</span>}
         {error && <span className="error" role="alert">{error}</span>}
       </div>
-      {pending.data && items.length === 0 && <p className="muted small">No suggestions waiting.</p>}
+      {pending.data && items.length === 0 && <p className="muted small">No suggestions are waiting for review.</p>}
       {items.map((d) => (
         <div key={d.id} className="card stack" style={{ gap: 6 }}>
           <div className="row">

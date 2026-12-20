@@ -26,7 +26,7 @@ function Tile({ label, value, note, href }: { label: string; value: ReactNode; n
 
 /** Rows of label, count and a bar scaled to the section total. Counts are always printed. */
 function Breakdown({ rows, total, tone }: { rows: [string, number][]; total: number; tone?: (k: string) => string }) {
-  if (!rows.length) return <p className="small muted m-0">None.</p>;
+  if (!rows.length) return <p className="small muted m-0">Nothing recorded yet.</p>;
   return (
     <table className="ov-break">
       <tbody>

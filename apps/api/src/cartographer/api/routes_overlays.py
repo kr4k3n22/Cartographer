@@ -402,7 +402,9 @@ def add_hop(path_id: uuid.UUID, body: HopCreate, access: CanEdit, db: Db) -> Pat
     for asset_id in (body.source_asset_id, body.target_asset_id):
         a = db.get(Asset, asset_id)
         if a is None or a.workspace_id != access.id:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown asset.")
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT, "That asset is not in this workspace."
+            )
     last = db.scalar(select(func.max(AdversaryPathHop.seq)).where(AdversaryPathHop.path_id == p.id))
     if (last or 0) >= MAX_HOPS_PER_PATH:
         raise HTTPException(
@@ -522,7 +524,9 @@ def map_activity(
     that touches a map asset; edges and node counts cover the [start, end) window."""
     _map(db, access.id, map_id)
     if start is not None and end is not None and start >= end:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "start must be before end.")
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "The start time must be before the end time."
+        )
     addresses, ambiguous = _map_addresses(db, access.id, map_id)
     empty = MapActivity(
         range_start=None,
