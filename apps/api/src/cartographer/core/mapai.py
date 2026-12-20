@@ -770,8 +770,42 @@ def _json(text: str) -> Any:
         try:
             return json.loads(t[start : end + 1])
         except ValueError:
-            return None
-    return None
+            pass
+    return _salvage(t[start:]) if start >= 0 else None
+
+
+def _salvage(t: str) -> Any:
+    """Every complete item of an answer cut off at the token limit: the text up to the last
+    item that closed inside one of the top-level lists, with the open brackets closed."""
+    stack: list[str] = []
+    cut_stack: list[str]
+    cut, cut_stack = -1, []
+    in_str = esc = False
+    for i, ch in enumerate(t):
+        if in_str:
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+        elif ch == '"':
+            in_str = True
+        elif ch in "{[":
+            stack.append(ch)
+        elif ch in "}]":
+            if not stack:
+                return None
+            stack.pop()
+            if stack in (["{", "["], ["{"]):
+                cut, cut_stack = i + 1, list(stack)
+    if cut < 0:
+        return None
+    closing = "".join("]" if b == "[" else "}" for b in reversed(cut_stack))
+    try:
+        return json.loads(t[:cut] + closing)
+    except ValueError:
+        return None
 
 
 @dataclass
@@ -1018,6 +1052,11 @@ def ingest(db: Session, req: AiRequest) -> None:
     items, problem = check(req.output_text, run.facts, chunk)
     if problem:
         req.error = problem
+    elif req.finish_reason == "length":
+        req.error = (
+            "The answer reached the length limit. Items that were complete are kept; the rest "
+            "were lost."
+        )
     handles = run.handles
 
     def rid(h: str) -> uuid.UUID | None:

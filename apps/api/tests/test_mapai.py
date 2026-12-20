@@ -339,3 +339,23 @@ def test_check_turns_reversed_relationships_round_and_drops_repeats() -> None:
     assert rels[3].problem == "'resolves_to' is not an allowed relationship type."
     assets = [c.problem for c in items if c.kind == "asset"]
     assert assets == ["", "It repeats an earlier proposal for A1."]
+
+
+def test_check_keeps_complete_items_from_a_cut_off_answer() -> None:
+    facts = {"F1": {"text": "A1 ...", "refs": ["A1"], "data": {}},
+             "F2": {"text": "A2 ...", "refs": ["A2"], "data": {}}}  # fmt: skip
+    chunk = {"facts": ["F1", "F2"], "assets": ["A1", "A2"], "segments": [],
+             "entities": ["A1", "A2"]}  # fmt: skip
+    full = json.dumps({"segments": [], "assets": [
+        {"asset": "A1", "facts": ["F1"], "role": "NAS {with braces}", "asset_type": "storage"},
+        {"asset": "A2", "facts": ["F2"], "role": 'Printer "x"', "asset_type": "printer"},
+    ], "groups": [], "relationships": []})  # fmt: skip
+    cut = full[: full.index('"Printer') + 5]  # stops inside the second item
+    items, problem = mapai.check(cut, facts, chunk)
+    assert problem == ""
+    assert [(c.refs["asset"], c.payload["role"]) for c in items] == [("A1", "NAS {with braces}")]
+    # Cut before any item was complete: nothing to keep.
+    assert mapai.check('{"assets": [{"asset": "A1"', facts, chunk) == (
+        [],
+        "The answer was not a JSON object.",
+    )
