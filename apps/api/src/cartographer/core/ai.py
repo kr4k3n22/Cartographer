@@ -22,7 +22,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from cartographer.core import mapai
+from cartographer.core import blast_paths, mapai
 from cartographer.core.models import AiRequest, AiSettings, EndpointEvent, Workspace
 from cartographer.core.settings import get_settings
 
@@ -183,6 +183,18 @@ FEATURES = {
     "explain_command": EXPLAIN_COMMAND_SYSTEM,
     "explain_selection": EXPLAIN_SELECTION_SYSTEM,
     mapai.FEATURE: mapai.SYSTEM,
+    blast_paths.FEATURE: blast_paths.SYSTEM,
+}
+# Features whose answer is JSON in a fixed schema, checked by the feature's own code:
+# (schema name, schema, smallest output budget, ingest).
+STRUCTURED: dict[str, tuple[str, Any, int, Any]] = {
+    mapai.FEATURE: ("map_proposals", mapai.schema, mapai.MAX_OUTPUT_TOKENS, mapai.ingest),
+    blast_paths.FEATURE: (
+        "path_assessment",
+        blast_paths.schema,
+        blast_paths.MAX_OUTPUT_TOKENS,
+        blast_paths.ingest,
+    ),
 }
 MAX_FACTS = 120
 
@@ -257,15 +269,16 @@ def run(db: Session, request_id: uuid.UUID) -> AiRequest:
         {"role": "system", "content": req.system_prompt},
         {"role": "user", "content": req.input_text},
     ]
-    structured = req.feature == mapai.FEATURE
+    structured = STRUCTURED.get(req.feature)
     try:
         reply = chat(
             cfg,
             messages,
-            max_tokens=max(cfg.max_output_tokens, mapai.MAX_OUTPUT_TOKENS) if structured else None,
+            max_tokens=max(cfg.max_output_tokens, structured[2]) if structured else None,
             response_format=(
                 {"type": "json_schema",
-                 "json_schema": {"name": "map_proposals", "schema": mapai.schema(), "strict": True}}
+                 "json_schema": {"name": structured[0], "schema": structured[1](),
+                                 "strict": True}}
                 if structured else None
             ),
         )  # fmt: skip
@@ -285,7 +298,7 @@ def run(db: Session, request_id: uuid.UUID) -> AiRequest:
     req.status = "succeeded"
     req.finished_at = datetime.now(UTC)
     if structured:
-        mapai.ingest(db, req)
+        structured[3](db, req)
     db.commit()
     return req
 
