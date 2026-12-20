@@ -10,6 +10,7 @@ from test_baselines import (
     TRAIN_START,
     WINDOW_END,
     WINDOW_START,
+    _conn,
     _push,
     _training,
     _window,
@@ -112,11 +113,7 @@ def test_following_baseline_reads_each_new_batch(
     _push(
         admin,
         src["token"],
-        (
-            '{"ts": %f, "uid": "Clater1", "id.orig_h": "10.0.0.1", "id.orig_p": 51000, '
-            '"id.resp_h": "203.0.113.5", "id.resp_p": 4444, "proto": "tcp", '
-            '"conn_state": "SF"}\n' % (WINDOW_END + timedelta(hours=1)).timestamp()
-        ).encode(),
+        _conn(WINDOW_END + timedelta(hours=1), "10.0.0.1", "203.0.113.5", 4444).encode() + b"\n",
     )
     assert _follow(ws) == 1
     quiet = reviewer.get(f"{base}/baselines/{b['id']}/deviations", params=later).json()
