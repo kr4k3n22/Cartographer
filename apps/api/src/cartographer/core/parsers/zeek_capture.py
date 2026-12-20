@@ -228,7 +228,7 @@ def _summary(log: str, r: dict[str, Any]) -> tuple[str, dict[str, Any]]:
         return f"SSH {d['client'] or '?'} → {d['server'] or '?'} {outcome}", d
     if log == "tcp_syn":
         # Header values from Cartographer's tcp-syn.zeek: the sender's TTL as received and its
-        # TCP options. Used for operating system hints (ADR 0035).
+        # TCP options. Used for operating system hints (ADR 0037).
         d = {"host": _ip(r.get("host")), "is_orig": bool(r.get("is_orig")),
              "ttl": _int(r.get("ttl")), "df": bool(r.get("df")),
              "win_size": _int(r.get("win_size")), "win_scale": _int(r.get("win_scale")),

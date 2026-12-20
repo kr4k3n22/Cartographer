@@ -69,7 +69,7 @@ def _host(el: Element, scan_start: datetime | None, warnings: list[str]) -> Pars
     # identification (ADR 0033): os type, device type, host name and CPE names per port.
     hints: list[dict[str, Any]] = []
     # TTLs of the replies (privileged scans record reason_ttl). ARP replies and localhost carry
-    # 0 and are left out. Device identification reads the initial TTL from these (ADR 0035).
+    # 0 and are left out. Device identification reads the initial TTL from these (ADR 0037).
     ttls: dict[tuple[str, int], int] = {}
 
     def reply_ttl(node: Element | None) -> None:

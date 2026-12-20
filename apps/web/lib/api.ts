@@ -2186,7 +2186,7 @@ export interface ReportContent {
   detections: { rule: string; title: string; matches: number }[];
 }
 
-// --- known vulnerabilities (ADR 0035) ----------------------------------------------------------
+// --- known vulnerabilities (ADR 0037) ----------------------------------------------------------
 
 export type VulnStatus = { nvd_sets: number; nvd_records: number; kev_sets: number; kev_records: number; notice: string };
 export type SoftwareSource = { source: string; observed: string; evidence_id: string };

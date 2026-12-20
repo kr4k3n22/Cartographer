@@ -15,8 +15,8 @@ holds about it:
 - the TCP ports it answered on, and ports open in scans;
 - Nmap service banners, the os and device type hints in them, CPE names and OS guesses;
 - Sysmon events from the machine, and SSH banners;
-- TCP SYN and SYN-ACK header values (tcp-syn.zeek) and reply TTLs in Nmap scans (ADR 0035);
-- JA4 TLS client fingerprints, against an operator-supplied list (ADR 0035).
+- TCP SYN and SYN-ACK header values (tcp-syn.zeek) and reply TTLs in Nmap scans (ADR 0037);
+- JA4 TLS client fingerprints, against an operator-supplied list (ADR 0037).
 
 Rules in core/device_rules.py turn each observed value into weighted claims about five
 attributes: operating system, OS version, device class, vendor and model. A value's score is

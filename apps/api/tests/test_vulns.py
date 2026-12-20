@@ -1,5 +1,5 @@
 # ruff: noqa: E501  (test records are kept on few lines)
-"""Known vulnerabilities by version and the deeper device fingerprints (ADR 0035)."""
+"""Known vulnerabilities by version and the deeper device fingerprints (ADR 0037)."""
 
 import gzip
 import json

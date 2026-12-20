@@ -1,4 +1,4 @@
-"""JA4 TLS client fingerprints against an operator-supplied list (ADR 0035).
+"""JA4 TLS client fingerprints against an operator-supplied list (ADR 0037).
 
 JA4 (the TLS client fingerprint) is BSD-3-Clause. The other JA4+ methods (JA4S, JA4H, JA4X,
 JA4T and the rest) are under the FoxIO License 1.1 and are not read here or anywhere else in

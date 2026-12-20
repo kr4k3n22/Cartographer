@@ -9,7 +9,7 @@
   the network value). Present since M1.
 
 ### Added
-- Known vulnerabilities by version (ADR 0035, migration 0027_vulnerabilities). A system
+- Known vulnerabilities by version (ADR 0037, migration 0029_vulnerabilities). A system
   administrator loads NVD CVE JSON 2.0 feeds and the CISA KEV catalog from the reference folder
   ("Vulnerability data" on the reference admin page). Large feeds are read in a stream. A new
   Vulnerabilities page and a section on the asset panel list the CVEs whose affected versions

@@ -1255,7 +1255,7 @@ class AttackSet(Base):
 
 class VulnSet(Base):
     """A vulnerability data file the operator placed in the reference folder and loaded: an NVD
-    CVE JSON 2.0 feed or the CISA Known Exploited Vulnerabilities catalog (ADR 0035).
+    CVE JSON 2.0 feed or the CISA Known Exploited Vulnerabilities catalog (ADR 0037).
     Instance-wide reference data. Cartographer never downloads one."""
 
     __tablename__ = "vuln_sets"

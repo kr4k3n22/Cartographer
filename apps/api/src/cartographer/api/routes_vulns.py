@@ -1,4 +1,4 @@
-"""Known vulnerabilities by version (ADR 0035): operator-loaded NVD and KEV data, and the
+"""Known vulnerabilities by version (ADR 0037): operator-loaded NVD and KEV data, and the
 CVEs whose criteria list a version recorded for an asset."""
 
 import uuid

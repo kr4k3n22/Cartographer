@@ -2884,7 +2884,7 @@ class AiMapReject(Model):
     note: Annotated[str, StringConstraints(max_length=2000)] = ""
 
 
-# --- known vulnerabilities (ADR 0035) ---------------------------------------------------------
+# --- known vulnerabilities (ADR 0037) ---------------------------------------------------------
 
 
 class VulnSetOut(Model):

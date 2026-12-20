@@ -144,7 +144,7 @@ evidence records point at files by hash.
   Vector and Fluent Bit send them, are unwrapped. For device identification (ADR 0033), also
   load `policy/protocols/dhcp/software` (logs the DHCP vendor class, such as `MSFT 5.0` or
   `android-dhcp-14`) and `policy/protocols/conn/mac-logging` on the sensor. Zeek already logs
-  mDNS in dns.log. For TCP stack hints (ADR 0035), also load Cartographer's
+  mDNS in dns.log. For TCP stack hints (ADR 0037), also load Cartographer's
   `apps/packets/tcp-syn.zeek`, which writes `tcp_syn.log` with the TTL, window size, window
   scale, MSS and options of SYN and SYN-ACK packets. It writes one line per host and header
   combination per hour and logs no payload. Uploaded captures already use it.

@@ -52,7 +52,7 @@ PARENTS: dict[str, dict[str, str]] = {
         "Debian": "Linux", "Raspberry Pi OS": "Debian", "Fedora": "Linux",
         "Embedded Linux": "Linux", "iPadOS": "iOS", "Windows Server": "Windows",
         # Xbox system software is built on Windows; Apple's systems and the PlayStation's are
-        # BSD-derived, which is as far as a TCP fingerprint can see (ADR 0035).
+        # BSD-derived, which is as far as a TCP fingerprint can see (ADR 0037).
         "Xbox system software": "Windows", "macOS": "BSD family", "iOS": "BSD family",
         "tvOS": "BSD family", "PlayStation system software": "BSD family",
         "FreeBSD": "BSD family",
@@ -502,7 +502,7 @@ OUI_VENDOR: tuple[Rule, ...] = (
     _r("oui.huawei", r"Huawei", 0.5, vendor="Huawei"),
     _r("oui.oneplus", r"OnePlus", 0.8, vendor="OnePlus", device_class="phone"),
     _r("oui.motorola", r"Motorola Mobility", 0.8, vendor="Motorola", device_class="phone"),
-    # Added in ADR 0035. Patterns are checked against the names as the IEEE lists them.
+    # Added in ADR 0037. Patterns are checked against the names as the IEEE lists them.
     _r("oui.nvidia", r"^NVIDIA", 0.6, "NVIDIA makes the Shield TV and Jetson boards, and network cards.", vendor="NVIDIA"),
     _r("oui.valve", r"^Valve Corporation", 1.0, "Valve makes the Steam Deck.", vendor="Valve", device_class="game_console"),
     _r("oui.meta", r"Meta Platforms Technologies|Oculus VR", 1.0, "Meta's Quest headsets.", vendor="Meta", device_class="game_console"),
@@ -576,7 +576,7 @@ MAC_PREFIX: dict[str, tuple[float, dict[str, str], str]] = {
 }  # fmt: skip
 
 
-# TCP/IP stack hints (ADR 0035). A host sets the TTL of its packets to an initial value (64,
+# TCP/IP stack hints (ADR 0037). A host sets the TTL of its packets to an initial value (64,
 # 128 or 255) that each router on the way lowers by one, so the received TTL rounds up to the
 # operating system's default. The SYN or SYN-ACK window size, window scale and the timestamps
 # option add to that. These are weak hints, weighted below banners and user agents: settings

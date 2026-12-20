@@ -1,4 +1,4 @@
-# ADR 0035: Deeper host fingerprints and known vulnerabilities by version
+# ADR 0037: Deeper host fingerprints and known vulnerabilities by version
 
 - Status: accepted for the host fingerprints PR (2026-12-20).
 
@@ -56,7 +56,7 @@ Aruba, Ruckus, AVM, Sagemcom, ARRIS, Lexmark, Xerox, Ricoh, Supermicro, Proxmox,
 Honor and others). Every pattern was checked against the organisation names as netaddr ships
 them.
 
-**CVE and KEV data loaded by the operator.** Migration 0027_vulnerabilities adds `vuln_sets`,
+**CVE and KEV data loaded by the operator.** Migration 0029_vulnerabilities adds `vuln_sets`,
 `vuln_cves`, `vuln_cpe_ranges` and `vuln_kev`. These are instance-wide reference data. Every
 signed-in user can read them, and only system administrators can write them, enforced by RLS
 like `ip_reference_sets`. A system administrator loads either file type from the reference

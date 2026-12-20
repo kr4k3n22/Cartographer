@@ -1,4 +1,4 @@
-"""Known vulnerabilities by version, from operator-loaded NVD and CISA KEV files (ADR 0035).
+"""Known vulnerabilities by version, from operator-loaded NVD and CISA KEV files (ADR 0037).
 
 The operator places files in the reference folder and a system administrator loads them:
 

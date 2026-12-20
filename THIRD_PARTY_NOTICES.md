@@ -55,10 +55,10 @@ block is registered to, and Cartographer shows it that way.
 The rules that turn user agents, host names, DNS names, mDNS services, ports and banners into
 device types are written for Cartographer from public product documentation. No third-party
 fingerprint database (Fingerbank, Nmap's nmap-mac-prefixes or OS database, JA3/JA4 lists) is
-copied or shipped. The vendor-to-device rules added in ADR 0035 match organisation names as
+copied or shipped. The vendor-to-device rules added in ADR 0037 match organisation names as
 the IEEE lists them.
 
-## JA4, NVD and CISA KEV data (ADR 0035)
+## JA4, NVD and CISA KEV data (ADR 0037)
 
 JA4 (the TLS client fingerprint) is by FoxIO and is licensed BSD-3-Clause. Cartographer reads
 the `ja4` value that sensor-side Zeek packages write. The other JA4+ methods (JA4S, JA4H, JA4X,

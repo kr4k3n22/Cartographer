@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { api, type AssetVulns, type SoftwareItem, type VulnMatch, type VulnStatus } from "@/lib/api";
 
-// Known vulnerabilities matched by version (ADR 0035). Every match is a lead to check, not a
+// Known vulnerabilities matched by version (ADR 0037). Every match is a lead to check, not a
 // finding: the version may carry a backported fix, and some CVEs need conditions we cannot see.
 
 export function softwareName(s: SoftwareItem): string {

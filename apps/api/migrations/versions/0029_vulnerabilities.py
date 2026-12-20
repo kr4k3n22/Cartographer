@@ -1,6 +1,6 @@
-"""Operator-loaded vulnerability data: NVD CVE feeds and the CISA KEV catalog (ADR 0035).
+"""Operator-loaded vulnerability data: NVD CVE feeds and the CISA KEV catalog (ADR 0037).
 
-Revision ID: 0027_vulnerabilities
+Revision ID: 0029_vulnerabilities
 """
 
 from collections.abc import Sequence
@@ -8,7 +8,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0027_vulnerabilities"
+revision: str = "0029_vulnerabilities"
+# Until PRs 28 and 29 merge, this follows 0026. Re-chain onto 0028_blast_assessments then.
 down_revision: str | None = "0026_ai_map_proposals"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None

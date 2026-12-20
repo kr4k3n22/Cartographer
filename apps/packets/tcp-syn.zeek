@@ -2,7 +2,7 @@
 ##!
 ##! The initial TTL, window size, window scale, MSS and TCP options a host puts in its SYN or
 ##! SYN-ACK differ between operating systems and stay the same from one connection to the next.
-##! Cartographer reads this log to suggest a host's operating system family (ADR 0035). Only
+##! Cartographer reads this log to suggest a host's operating system family (ADR 0037). Only
 ##! header values are logged; no payload. One line per distinct host and header combination
 ##! per hour keeps the log small.
 ##!
