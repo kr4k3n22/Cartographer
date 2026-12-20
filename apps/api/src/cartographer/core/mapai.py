@@ -87,6 +87,8 @@ REL_TYPES = (
     "ssh_connection", "http_connection", "backs_up_to",
 )  # fmt: skip
 CONFIDENCE = ("low", "moderate", "high")
+# Relationship types whose source is the asset that opens the connection.
+FOLLOWS_CONNECTION = frozenset(REL_TYPES) - {"routes_through", "resolves_to", "hosted_on"}
 _FACT_ID = re.compile(r"^F[0-9]{1,4}$")
 _HANDLE = re.compile(r"\b([AS][0-9]{1,4})\b")
 _CONTROL = re.compile(r"[\x00-\x1f\x7f\u200b-\u200f\u2028-\u202e\u2066-\u2069]")
@@ -623,9 +625,11 @@ def _lookups(
 SYSTEM = (
     "You help a defensive security analyst turn network records into a clear network map. "
     "The user message is one JSON object. 'entities' lists the segments (S1, S2, ...) and assets "
-    "(A1, A2, ...) you may refer to. 'facts' lists numbered facts (F1, F2, ...) taken from the "
-    "analyst's stored records: device identification rules, services answered, names looked up, "
-    "inferred gateways and observed connections. 'task' says which segments and assets to cover.\n"
+    '(A1, A2, ...) you may refer to; entities with "context": true belong to another request '
+    "and may only appear as the other end of a relationship or as a group member. 'facts' "
+    "lists numbered facts (F1, F2, ...) taken from the analyst's stored records: device "
+    "identification rules, services answered, names looked up, inferred gateways and observed "
+    "connections. 'task' says which segments and assets to cover.\n"
     "The device identification rules and role scores are hints from fixed rules and can be "
     "wrong: a port number can mean more than one thing (9100 is a printer port but also the "
     "Prometheus node exporter), and a host name is only a label someone chose. Weigh all the "
@@ -643,8 +647,12 @@ SYSTEM = (
     "'Media devices' or 'Virtual machines on the Proxmox host'), each with a reason.\n"
     "4. relationships: likely dependencies between two assets that an observed-connection fact "
     "supports, such as clients using a DNS server, a file share or a backup target. Use the "
-    "port from that fact. Do not list a relationship that is already recorded, and do not list "
-    "every connection: only ones that explain how the network works.\n"
+    "port from that fact. 'source' is the asset that opens the connection (the client, for "
+    "example a desktop querying DNS or the Plex server reading a NAS share) and 'target' is the "
+    "asset that answers (the DNS server, the NAS). Give each source and target pair once, one "
+    "pair per item: never repeat an item and never fold several clients into one. Do not list a "
+    "relationship that is already recorded, and do not list every connection: only ones that "
+    "explain how the network works.\n"
     "Rules: Use only the facts given. Every item must list in 'facts' the fact ids that support "
     "it, and those facts must mention the segment or asset the item is about; a relationship "
     "needs a fact that mentions both assets. Write the reason before deciding, in one or two "
@@ -702,12 +710,18 @@ def schema() -> dict[str, Any]:
 
 
 def user_input(pack: Pack, chunk: Chunk) -> str:
-    ents = [{"id": h, "kind": "segment" if h[0] == "S" else "asset", "name": pack.names[h]}
-            for h in chunk.entities]  # fmt: skip
+    covered = set(chunk.segments) | set(chunk.assets)
+    ents: list[dict[str, Any]] = []
+    for h in chunk.entities:
+        ent: dict[str, Any] = {"id": h, "kind": "segment" if h[0] == "S" else "asset",
+                               "name": pack.names[h]}  # fmt: skip
+        if h not in covered:
+            ent["context"] = True
+        ents.append(ent)
     task = (
         f"Cover segments {', '.join(chunk.segments) or 'none'} and assets "
-        f"{', '.join(chunk.assets) or 'none'}. Other entities are context only: you may use them "
-        "as the other end of a relationship."
+        f"{', '.join(chunk.assets) or 'none'}. Entities marked context are covered by another "
+        "request: do not propose segment or asset items for them."
     )
     body = {
         "task": task,
@@ -796,6 +810,8 @@ def check(
         c = _text(item.get("confidence"), 16).lower()
         return c if c in CONFIDENCE else "low"
 
+    done: set[tuple[str, ...]] = set()  # items already kept, to discard repeats
+
     for item in _items(parsed, "segments"):
         h = _text(item.get("segment"), 8)
         ids, problem = cited(item)
@@ -805,12 +821,16 @@ def check(
                     {"segment": h}, [], ids, conf(item), problem)  # fmt: skip
         if not c.problem and h not in covers_s:
             c.problem = f"{h or 'The segment'} is not one this request covered."
+        elif not c.problem and ("segment", h) in done:
+            c.problem = f"It repeats an earlier proposal for {h}."
         elif not c.problem and not mentioned(ids, h):
             c.problem = f"None of the cited facts mention {h}."
         if role not in SEGMENT_ROLES:
             c.payload["role"] = "unknown"
         if not c.problem and not c.payload["name"] and c.payload["role"] == "unknown":
             c.problem = "It proposes neither a name nor a role."
+        if not c.problem:
+            done.add(("segment", h))
         out.append(c)
 
     for item in _items(parsed, "assets"):
@@ -824,10 +844,14 @@ def check(
                     {"asset": h}, [], ids, conf(item), problem)  # fmt: skip
         if not c.problem and h not in covers_a:
             c.problem = f"{h or 'The asset'} is not one this request covered."
+        elif not c.problem and ("asset", h) in done:
+            c.problem = f"It repeats an earlier proposal for {h}."
         elif not c.problem and not mentioned(ids, h):
             c.problem = f"None of the cited facts mention {h}."
         elif not c.problem and not (c.payload["role"] or c.payload["asset_type"]):
             c.problem = "It proposes neither a role nor a type."
+        if not c.problem:
+            done.add(("asset", h))
         out.append(c)
 
     for item in _items(parsed, "groups"):
@@ -848,10 +872,14 @@ def check(
                 c.problem = "None of its assets are ones this request covered."
             elif not c.payload["name"]:
                 c.problem = "It has no name."
+            elif ("group", *mem) in done:
+                c.problem = "It repeats an earlier group with the same assets."
             else:
                 missing = [m for m in mem if not mentioned(ids, m)]
                 if missing:
                     c.problem = f"The cited facts do not mention {', '.join(missing[:5])}."
+        if not c.problem:
+            done.add(("group", *mem))
         out.append(c)
 
     for item in _items(parsed, "relationships"):
@@ -883,6 +911,17 @@ def check(
             ):
                 c.problem = "That relationship is already recorded."
             else:
+                # The records say who opened the connection. For types that follow it, an
+                # answer with the ends the wrong way round is turned around, with a note.
+                opened = {tuple(facts[f]["data"]["pair"]) for f in both
+                          if facts[f]["data"].get("pair")}  # fmt: skip
+                if rel in FOLLOWS_CONNECTION and opened == {(t, s)}:
+                    s, t = t, s
+                    c.refs = {"source": s, "target": t}
+                    c.payload["direction_note"] = (
+                        "The records show the other asset opening the connection, so source "
+                        "and target were swapped."
+                    )
                 seen = {(p[0], p[1]) for f in both for p in facts[f]["data"].get("ports", [])}
                 if port is not None and seen and not any(p == port for _pr, p in seen):
                     c.payload["port_note"] = f"Port {port} was not in the cited facts; dropped."
@@ -893,6 +932,10 @@ def check(
                     c.payload["protocol"] = (
                         next(pr for pr, p in seen if p == port) if seen else proto
                     )
+                key = ("relationship", s, t, rel, str(c.payload["port"]))
+                if key in done:
+                    c.problem = "It repeats an earlier proposal."
+                done.add(key)
         out.append(c)
     return out, ""
 

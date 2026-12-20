@@ -228,6 +228,7 @@ export function AiSuggestionPanel({
         </p>
       )}
       {p.port_note && <p className="small muted" style={{ margin: 0 }}>{p.port_note}</p>}
+      {p.direction_note && <p className="small muted" style={{ margin: 0 }}>{p.direction_note}</p>}
       <div className="stack" style={{ gap: 4 }}>
         <strong className="small">Facts it cites</strong>
         <ol className="plain small ai-facts">

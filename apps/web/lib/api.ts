@@ -1758,6 +1758,7 @@ export interface AiMapSuggestion {
     protocol?: string;
     port?: number | null;
     port_note?: string;
+    direction_note?: string;
     reason?: string;
     handles?: Record<string, string>;
     members?: string[];

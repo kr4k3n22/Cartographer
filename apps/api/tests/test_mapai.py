@@ -310,3 +310,29 @@ def test_check_without_a_database() -> None:
     assert ("asset", "It cites no facts.") in got
     rel = next(c for c in items if c.kind == "relationship")
     assert rel.problem == "" and rel.payload["protocol"] == "tcp" and rel.confidence == "low"
+
+
+def test_check_turns_reversed_relationships_round_and_drops_repeats() -> None:
+    facts = {
+        "F1": {"text": "A1 ...", "refs": ["A1"], "data": {}},
+        "F2": {"text": "pair", "refs": ["A1", "A2"], "data": {"pair": ["A1", "A2"], "ports": [["tcp", 445]]}},
+    }  # fmt: skip
+    chunk = {"facts": ["F1", "F2"], "assets": ["A1", "A2"], "segments": [],
+             "entities": ["A1", "A2"]}  # fmt: skip
+    share = {"source": "A2", "target": "A1", "facts": ["F2"], "type": "accesses_share",
+             "protocol": "tcp", "port": 445, "confidence": "high"}  # fmt: skip
+    hosted = {**share, "type": "hosted_on"}
+    asset = {"asset": "A1", "facts": ["F1"], "role": "NAS", "asset_type": "storage"}
+    answer = {"segments": [], "assets": [asset, asset], "groups": [],
+              "relationships": [share, share, hosted]}  # fmt: skip
+    items, problem = mapai.check(json.dumps(answer), facts, chunk)
+    assert problem == ""
+    rels = [c for c in items if c.kind == "relationship"]
+    # A1 opened the connection in the records, so the share access is turned around.
+    assert rels[0].problem == "" and rels[0].refs == {"source": "A1", "target": "A2"}
+    assert "swapped" in rels[0].payload["direction_note"]
+    assert rels[1].problem == "It repeats an earlier proposal."
+    # hosted_on is not about who connects, so it is left as the model gave it.
+    assert rels[2].problem == "" and rels[2].refs == {"source": "A2", "target": "A1"}
+    assets = [c.problem for c in items if c.kind == "asset"]
+    assert assets == ["", "It repeats an earlier proposal for A1."]
