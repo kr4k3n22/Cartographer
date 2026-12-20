@@ -718,6 +718,7 @@ class Conversation(Base):
         Index("ix_conv_ws_orig", "workspace_id", "orig_h"),
         Index("ix_conv_ws_resp", "workspace_id", "resp_h"),
         Index("ix_conv_ev_uid", "evidence_id", "uid"),
+        Index("ix_conv_job", "job_id"),
     )
 
 
@@ -746,6 +747,7 @@ class ProtocolEvent(Base):
     __table_args__ = (
         Index("ix_pev_ws_ev_proto", "workspace_id", "evidence_id", "protocol", "ts"),
         Index("ix_pev_ev_uid", "evidence_id", "uid"),
+        Index("ix_pev_job", "job_id"),
     )
 
 
@@ -794,6 +796,7 @@ class EndpointEvent(Base):
         Index("ix_endpoint_ws_kind_ts", "workspace_id", "kind", "ts"),
         Index("ix_endpoint_ws_guid", "workspace_id", "process_guid"),
         Index("ix_endpoint_ev", "evidence_id"),
+        Index("ix_endpoint_job", "job_id"),
     )
 
 
@@ -1037,6 +1040,12 @@ class Baseline(Base):
     created_at: Mapped[datetime] = _created()
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
     computed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # A following baseline keeps learning: records from imports that finish after it was
+    # computed are added to its entries batch by batch (ADR 0035). train_end then moves forward
+    # with the newest record it has read. A fixed baseline (the default) never changes.
+    follows_new_data: Mapped[bool] = mapped_column(
+        Boolean, server_default=text("false"), nullable=False
+    )
     __table_args__ = (
         CheckConstraint("train_start < train_end", name="ck_baseline_window"),
         Index("ix_baseline_ws", "workspace_id", "created_at"),
@@ -1065,6 +1074,36 @@ class BaselineEntry(Base):
     __table_args__ = (
         UniqueConstraint("baseline_id", "facet", "subject", "value", name="uq_baseline_entry"),
         Index("ix_baseline_entry_subject", "baseline_id", "subject", "facet"),
+    )
+
+
+class BaselineUpdate(Base):
+    """One import job whose records a following baseline has read (ADR 0035). The rows
+    written when the baseline is computed have ``initial`` set; later rows record what each
+    batch changed. A job is read at most once per baseline."""
+
+    __tablename__ = "baseline_updates"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    baseline_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("baselines.id", ondelete="CASCADE"), nullable=False
+    )
+    job_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("import_jobs.id", ondelete="CASCADE"), nullable=False
+    )
+    initial: Mapped[bool] = mapped_column(Boolean, server_default=text("false"), nullable=False)
+    created_at: Mapped[datetime] = _created()
+    added: Mapped[int] = mapped_column(Integer, server_default="0", nullable=False)
+    changed: Mapped[int] = mapped_column(Integer, server_default="0", nullable=False)
+    # Entries whose count fell to zero when endpoint records already read turned out to be
+    # the same connections as this job's sensor records (ADR 0031) and were taken back out.
+    removed: Mapped[int] = mapped_column(Integer, server_default="0", nullable=False)
+    unpaired: Mapped[int] = mapped_column(Integer, server_default="0", nullable=False)
+    __table_args__ = (
+        UniqueConstraint("baseline_id", "job_id", name="uq_baseline_update_job"),
+        Index("ix_baseline_update_ws", "workspace_id", "baseline_id", "created_at"),
     )
 
 

@@ -22,7 +22,12 @@ celery_app.conf.update(
         "scan-folder-sources": {
             "task": "cartographer.scan_folder_sources",
             "schedule": float(settings.folder_scan_seconds),
-        }
+        },
+        # Following baselines read imports they have not seen yet (ADR 0035).
+        "follow-baselines": {
+            "task": "cartographer.follow_baselines",
+            "schedule": float(settings.baseline_follow_seconds),
+        },
     },
     # The worker container has a private tmpfs at /tmp; no other user can write there.
     beat_schedule_filename="/tmp/celerybeat-schedule",  # noqa: S108

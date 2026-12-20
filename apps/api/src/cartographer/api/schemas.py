@@ -1107,7 +1107,30 @@ class BaselineCreate(Model):
     name: Name
     description: Text = ""
     train_start: datetime
-    train_end: datetime
+    # Required for a fixed baseline. A following baseline starts at train_start and reads
+    # everything from there on, so its end is now (ADR 0035).
+    train_end: datetime | None = None
+    follows_new_data: bool = False
+
+
+class BaselineChange(Model):
+    """Stop or start following new data. Starting recomputes the baseline from its start."""
+
+    follows_new_data: bool
+
+
+class BaselineUpdateOut(Model):
+    """One import a following baseline read, and what it changed."""
+
+    job_id: uuid.UUID
+    evidence_id: uuid.UUID
+    filename: str
+    live_source: str
+    created_at: datetime
+    added: int
+    changed: int
+    removed: int
+    unpaired: int
 
 
 class BaselineOut(Model):
@@ -1123,6 +1146,7 @@ class BaselineOut(Model):
     created_by: uuid.UUID
     created_by_name: str = ""
     computed_at: datetime | None
+    follows_new_data: bool = False
 
 
 class BaselineEntryOut(Model):
