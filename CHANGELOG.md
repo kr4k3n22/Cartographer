@@ -3,10 +3,62 @@
 ## Unreleased
 
 ### Fixed
+- The asset panel gave the split form and the edit form the same React key, which React warned
+  about in development.
 - Editing a segment that had a CIDR failed with a server error (the audit record could not hold
   the network value). Present since M1.
 
 ### Added
+- AI map proposals (ADR 0034, migration 0026_ai_map_proposals). On the map, **Propose structure
+  with AI** sends numbered facts about the map's segments and assets (identity, device
+  identification, services, looked-up names, connections between assets, recorded relationships)
+  to the configured model in parts of up to 12 assets. The model proposes segment names and
+  roles, asset types and names, groups and likely relationships, each citing the facts it used,
+  in a fixed JSON schema. The API discards proposals that cite facts it was not sent, name assets
+  outside the part, or use ports and protocols not in the facts, and keeps the reason. The rest
+  show as a dotted amber layer on the map. Nothing changes until an analyst accepts a
+  suggestion; accepted relationships are analyst assertions with the model's confidence and a
+  provenance note. Every request is in the AI request log, and every accept and reject writes an
+  audit event.
+- The AI relay passes a JSON schema (`response_format`) to the model and allows answers up to
+  16,384 tokens. `CARTOGRAPHER_AI_REASONING_EFFORT` (for example `none`) is sent as
+  `reasoning_effort` to turn model thinking off.
+- `CARTOGRAPHER_OLLAMA_CONTEXT` sets the bundled Ollama's context window (default 16384).
+- `docs/ai-setup.md` has a model guide by hardware, with measured results on the home-lab test
+  data, and `apps/api/scripts/ai_map_eval.py` scores a model's map proposals against it.
+- The map builds itself (ADR 0032, migration 0024_auto_map). After every import, scan result, live
+  batch or folder file, new hosts are accepted (strong-identifier matches linked, address-only
+  matches left in Review), put in a segment, and placed on the workspace's "Network map" inside
+  that segment's box. Where no recorded segment holds an address, a /24 or /64 segment is created
+  and marked inferred. Where records carry MAC addresses (captures, Zeek with mac-logging), a
+  segment's gateway is inferred from the next-hop MAC its outbound traffic uses, and hosts get a
+  dashed "gateway (inferred)" routes-through link to it. Workspace admins can turn this off on the
+  Evidence or Live sources page. Map it uses the same code and now also creates segments and
+  gateways.
+- The map's observed-traffic layer is on by default; `traffic=0` in the URL turns it off.
+- The README, install guide and `.env.example` explain that the UI only answers on the server by
+  default and how to open it on the LAN with `CARTOGRAPHER_BIND_ADDRESS`, with commands to check
+  where it listens.
+- `scripts/init-env.sh` creates `.env` from `.env.example` with generated database and queue
+  passwords, and never changes a password that is already set. The README and install guide
+  quick start use it, so following them as written no longer stops with "required variable
+  CARTOGRAPHER_QUEUE_PASSWORD is missing a value".
+- Device identification (ADR 0033, migration 0025_device_identifications): each asset gets an
+  inferred operating system, OS version, device class, vendor and model (for example "Sony
+  PlayStation 5", "Samsung Q80 Series (55-inch) TV, Tizen 6.0", "Windows computer"), each with a
+  score, a level, any disagreement between sources, and the recorded values and evidence behind
+  it. Signals: MAC vendors from the IEEE registry (bundled offline through netaddr), DHCP host
+  names and vendor classes, mDNS announcements and TXT model fields, HTTP user agents, DNS and
+  TLS names, answered and scanned ports, Nmap banners, service hints, CPE names and OS guesses,
+  Sysmon events and SSH banners. Randomized MAC addresses are noted and not looked up. Shown on
+  the asset panel ("What this device is"), as a column on Assets, and on the map as a dashed
+  icon for assets with no recorded type plus an italic label line. Assets recorded as unknown get
+  a suggested type on the Review tab; accepting sets the type as the analyst's decision and is
+  audited. Identification also runs about 30 seconds after each successful import.
+- Asset types `tv`, `game_console`, `media_player` and `camera`, with icons.
+- The Nmap parser keeps each service's `ostype`, `devicetype`, `hostname` and CPE names; the Zeek
+  DHCP reader keeps `client_fqdn` and the vendor class (`client_software`). The packet analyzer
+  loads Zeek's `policy/protocols/dhcp/software` so imported captures log the vendor class.
 - Zeek and Sysmon records of the same connection are linked (ADR 0031): same protocol, addresses
   and ports, start times within `CARTOGRAPHER_FLOW_MATCH_SECONDS` (5), and only when the pair is
   unique. Traffic views across sources and the map's traffic layer count the connection once, and

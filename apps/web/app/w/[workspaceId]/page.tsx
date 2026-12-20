@@ -11,6 +11,7 @@ import { ExplainSelection, SegmentInsight } from "@/components/BlastRadius";
 import { hopTone, hops, type BlastRadius } from "@/lib/blast";
 import { MapCanvas, type MapView, type NodeMove, type Overlays } from "@/components/MapCanvas";
 import { ViewPanel } from "@/components/map/ViewPanel";
+import { AiProposalsPanel, AiSuggestionPanel, useAiSuggestions } from "@/components/map/AiProposals";
 import {
   applyFilter, cluster, filterActive, LAYOUTS, tone,
   type ColorBy, type LayoutKind, type LayoutResult, type MapFilter,
@@ -69,6 +70,7 @@ export default function MapPage() {
   const [hiddenPaths, setHiddenPaths] = useState<Set<string>>(() => new Set(initial.hiddenPaths));
   const [showTraffic, setShowTraffic] = useState(initial.traffic);
   const [showRelationships, setShowRelationships] = useState(initial.relationships);
+  const [showAi, setShowAi] = useState(true);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [activePath, setActivePath] = useState<string | null>(null);
   const [highlightedHop, setHighlightedHop] = useState<string | null>(null);
@@ -311,8 +313,11 @@ export default function MapPage() {
     return [...names].sort((a, b) => a.localeCompare(b));
   }, [annotations.data, drawLayer]);
 
+  const aiSuggestions = useAiSuggestions(ws.id, mapId, true);
+  const aiPending = useMemo(() => aiSuggestions.data ?? [], [aiSuggestions.data]);
   const overlays: Overlays = useMemo(
     () => ({
+      aiSuggestions: showAi ? aiPending : [],
       annotations: (annotations.data ?? []).filter((a) => !hiddenLayers.has(a.layer)),
       paths: (paths.data ?? []).filter((p) => !hiddenPaths.has(p.id)),
       highlightedHop,
@@ -324,7 +329,7 @@ export default function MapPage() {
       onText: (a, text) => patchAnnotation.mutate({ a, body: { body: text } }),
       onEditDone: () => setEditingId(null),
     }),
-    [annotations.data, hiddenLayers, paths.data, hiddenPaths, highlightedHop, showTraffic, activity.data, showRelationships, editingId, tool, pickFrom, patchAnnotation],
+    [annotations.data, hiddenLayers, paths.data, hiddenPaths, highlightedHop, showTraffic, activity.data, showRelationships, editingId, tool, pickFrom, patchAnnotation, showAi, aiPending],
   );
 
   const onSelect = useCallback((id: string | null) => {
@@ -496,6 +501,7 @@ export default function MapPage() {
   const selectedRel = selected?.startsWith("rel:")
     ? detail.data?.relationships.find((r) => `rel:${r.id}` === selected)
     : undefined;
+  const selectedAi = selected?.startsWith("ai:") ? aiPending.find((x) => `ai:${x.id}` === selected) : undefined;
   const selectedAnn = selected?.startsWith("ann:")
     ? annotations.data?.find((a) => `ann:${a.id}` === selected)
     : undefined;
@@ -573,6 +579,13 @@ export default function MapPage() {
               <VisibilityRow visible={showTraffic} onToggle={() => setShowTraffic((v) => !v)}>
                 <span className="legend-line traffic" aria-hidden="true" />Observed traffic
               </VisibilityRow>
+              {aiPending.length > 0 && (
+                <VisibilityRow visible={showAi} onToggle={() => setShowAi((v) => !v)}>
+                  <span className="legend-line ai" aria-hidden="true" />
+                  <span className="grow">AI suggestions</span>
+                  <span className="muted small">{aiPending.length}</span>
+                </VisibilityRow>
+              )}
               {layers.map((l) => (
                 <VisibilityRow
                   key={l}
@@ -603,6 +616,19 @@ export default function MapPage() {
               </form>
             )}
             <p className="muted small mt-1 mb-0">New drawings go on <strong>{drawLayer}</strong>. Click a layer to draw on it.</p>
+          </Section>
+        )}
+
+        {mapId && (
+          <Section title="AI proposals" open={aiPending.length > 0}>
+            <AiProposalsPanel
+              workspaceId={ws.id}
+              mapId={mapId}
+              canEdit={ws.canEdit}
+              pending={aiPending}
+              selected={selected}
+              onSelect={setSelected}
+            />
           </Section>
         )}
 
@@ -830,6 +856,15 @@ export default function MapPage() {
               onShow={(r) => setBlast(r ? { owner: selected, radius: r } : null)}
             />
           </div>
+        )}
+        {selectedAi && (
+          <AiSuggestionPanel
+            key={selectedAi.id}
+            workspaceId={ws.id}
+            suggestion={selectedAi}
+            canEdit={ws.canEdit}
+            onDone={() => setSelected(null)}
+          />
         )}
         {selectedRel && (
           <RelationshipPanel

@@ -149,6 +149,7 @@ class WorkspaceUpdate(Model):
     environment: Annotated[str, StringConstraints(max_length=100)] | None = None
     handling_marking: Annotated[str, StringConstraints(max_length=200)] | None = None
     status: Annotated[str, StringConstraints(pattern=r"^(active|archived)$")] | None = None
+    auto_map: bool | None = None
 
 
 class WorkspaceOut(Model):
@@ -163,6 +164,7 @@ class WorkspaceOut(Model):
     created_at: datetime
     updated_at: datetime
     ai_enabled: bool = False
+    auto_map: bool = True
     role: WorkspaceRole | None = None
 
 
@@ -301,6 +303,23 @@ class AssetUpdate(Model):
     segment_ids: list[uuid.UUID] | None = Field(default=None, max_length=50)
 
 
+class DeviceBrief(Model):
+    """The newest device identification of an asset, for lists and the map. Inferred by
+    rules from stored records (ADR 0033), never an analyst's statement."""
+
+    label: str
+    device_class: str
+    os: str
+    os_version: str
+    vendor: str
+    model: str
+    confidence: float
+    level: str
+    state: str
+    identified_at: datetime
+    inferred: bool = True
+
+
 class AssetSummary(Model):
     id: uuid.UUID
     name: str
@@ -314,6 +333,7 @@ class AssetSummary(Model):
     updated_at: datetime
     primary_ip: str | None = None
     segment_ids: list[uuid.UUID] = Field(default_factory=list)
+    device: DeviceBrief | None = None
 
 
 class AssetOut(AssetSummary):
@@ -408,6 +428,7 @@ class MapOut(Model):
     id: uuid.UUID
     name: str
     description: str
+    auto_built: bool = False
     version: int
     updated_at: datetime
 
@@ -1361,6 +1382,47 @@ class RoleAssessmentOut(Model):
     method: str
     server_score: float
     roles: list[dict[str, Any]]
+    basis: dict[str, Any]
+    current_type: str
+    suggested_type: str
+    state: str
+    review_note: str
+    created_at: datetime
+    created_by: uuid.UUID
+    reviewed_by: uuid.UUID | None
+    reviewed_at: datetime | None
+
+
+class DeviceIdentifyRequest(Model):
+    asset_ids: list[uuid.UUID] | None = Field(default=None, max_length=5000)
+    start: datetime | None = None
+    end: datetime | None = None
+
+
+class DeviceIdentifyResult(Model):
+    window_start: datetime
+    window_end: datetime
+    identified: int
+    pending: int
+
+
+class DeviceIdentificationOut(Model):
+    """An inference, never applied without review. Scores are heuristic, not probabilities."""
+
+    id: uuid.UUID
+    asset_id: uuid.UUID
+    asset_name: str = ""
+    window_start: datetime
+    window_end: datetime
+    method: str
+    label: str
+    device_class: str
+    os: str
+    os_version: str
+    vendor: str
+    model: str
+    confidence: float
+    attributes: dict[str, Any]
     basis: dict[str, Any]
     current_type: str
     suggested_type: str
@@ -2706,13 +2768,24 @@ class ReportOut(Model):
 class MapFromEvidence(Model):
     """Accept what one or more evidence items (or a live source) proposed and place it on a map.
 
-    Give ``map_id`` to add to an existing map, or ``map_name`` to create one.
+    Give ``map_id`` to add to an existing map, ``map_name`` to create one, or neither to use
+    the workspace's automatically built map.
     """
 
     evidence_ids: list[uuid.UUID] = Field(default_factory=list, max_length=500)
     source_id: uuid.UUID | None = None
     map_id: uuid.UUID | None = None
     map_name: Name | None = None
+
+
+class GatewayOut(Model):
+    """A gateway inferred from next-hop MAC addresses (ADR 0032)."""
+
+    segment_id: uuid.UUID
+    asset_id: uuid.UUID
+    address: str
+    mac: str
+    hosts: int
 
 
 class MapFromEvidenceResult(Model):
@@ -2724,4 +2797,88 @@ class MapFromEvidenceResult(Model):
     placed: int
     already_on_map: int
     groups: int
+    segments_created: int = 0
+    relationships_created: int = 0
+    gateways: list[GatewayOut] = Field(default_factory=list)
     truncated: bool
+
+
+# --- AI map proposals (ADR 0034) ---------------------------------------------------------------
+
+
+class AiMapProposalRequest(Model):
+    map_id: uuid.UUID | None = None
+    days: int = Field(default=30, ge=1, le=92)
+
+
+class AiMapFact(Model):
+    id: str
+    text: str
+
+
+class AiMapSuggestionOut(Model):
+    id: uuid.UUID
+    run_id: uuid.UUID
+    request_id: uuid.UUID
+    kind: str
+    state: str
+    confidence: str
+    payload: dict[str, Any]
+    problem: str
+    facts: list[AiMapFact]
+    segment_id: uuid.UUID | None
+    asset_id: uuid.UUID | None
+    source_asset_id: uuid.UUID | None
+    target_asset_id: uuid.UUID | None
+    member_ids: list[uuid.UUID]
+    # Current names of the records it is about, by record id.
+    names: dict[str, str]
+    model: str
+    location: str
+    applied: dict[str, Any]
+    review_note: str
+    created_at: datetime
+    reviewed_by_name: str = ""
+    reviewed_at: datetime | None
+
+
+class AiMapChunkOut(Model):
+    request_id: uuid.UUID
+    status: str
+    error: str
+    segments: list[str]
+    assets: list[str]
+    facts: int
+    duration_ms: int | None
+
+
+class AiMapRunOut(Model):
+    id: uuid.UUID
+    map_id: uuid.UUID | None
+    status: str
+    window_start: datetime
+    window_end: datetime
+    created_at: datetime
+    requested_by_name: str
+    model: str
+    location: str
+    chunks: list[AiMapChunkOut]
+    counts: dict[str, int]
+    facts: int
+    note: str = ""
+
+
+class AiMapRunDetail(AiMapRunOut):
+    suggestions: list[AiMapSuggestionOut]
+
+
+class AiMapAccept(Model):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)] | None = None
+    role: Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)] | None = None
+    asset_type: Slug | None = None
+    rel_type: Slug | None = None
+    note: Annotated[str, StringConstraints(max_length=2000)] | None = None
+
+
+class AiMapReject(Model):
+    note: Annotated[str, StringConstraints(max_length=2000)] = ""

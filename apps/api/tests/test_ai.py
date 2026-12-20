@@ -31,6 +31,8 @@ class Upstream:
 
     def __init__(self) -> None:
         self.calls: list[dict[str, Any]] = []
+        # Builds the answer from the request body; a fixed sentence when unset.
+        self.answer: Any = None
         upstream = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -59,7 +61,12 @@ class Upstream:
                         "model": body["model"],
                         "choices": [
                             {
-                                "message": {"role": "assistant", "content": "  It runs X.  "},
+                                "message": {
+                                    "role": "assistant",
+                                    "content": upstream.answer(body)
+                                    if upstream.answer
+                                    else "  It runs X.  ",
+                                },
                                 "finish_reason": "stop",
                             }
                         ],
@@ -164,6 +171,26 @@ def test_relay_forwards_text_only_and_keeps_the_key_off_plain_http(
     assert "sk-test-secret" not in json.dumps(relay.health())
 
 
+def test_relay_adds_reasoning_effort_only_when_the_operator_sets_it(
+    monkeypatch: pytest.MonkeyPatch, upstream: Upstream
+) -> None:
+    monkeypatch.setenv("CARTOGRAPHER_AI_ALLOWED_URLS", upstream.url)
+    body = {
+        "base_url": upstream.url,
+        "location": "local",
+        "model": "qwen3",
+        "messages": [{"role": "user", "content": "u"}],
+    }
+    _relay_module().chat(body)
+    assert "reasoning_effort" not in upstream.calls[-1]["body"]
+    monkeypatch.setenv("CARTOGRAPHER_AI_REASONING_EFFORT", "None")
+    _relay_module().chat(body)
+    assert upstream.calls[-1]["body"]["reasoning_effort"] == "none"
+    monkeypatch.setenv("CARTOGRAPHER_AI_REASONING_EFFORT", "max")
+    with pytest.raises(SystemExit):
+        _relay_module()
+
+
 # --- API --------------------------------------------------------------------------------------
 
 
@@ -172,8 +199,8 @@ def gateway(monkeypatch: pytest.MonkeyPatch, relay: Any) -> Any:
     """Turn AI on for the server and route the API's relay calls into the relay module, which
     forwards to the stand-in upstream. Requests run in-process."""
     from cartographer.core import jobs
-    from cartographer.core.db import new_session
     from cartographer.core.settings import get_settings
+    from cartographer.worker import tasks
 
     monkeypatch.setattr(get_settings(), "ai_enabled", True)
 
@@ -187,8 +214,9 @@ def gateway(monkeypatch: pytest.MonkeyPatch, relay: Any) -> Any:
     monkeypatch.setattr(ai, "relay_health", lambda timeout=3.0: relay.health())
 
     def run(request_id: uuid.UUID, user_id: uuid.UUID) -> bool:
-        with new_session(user_id) as db:
-            ai.run(db, request_id)
+        # The worker task itself, run in-process, so map runs queue their next part as in
+        # production.
+        tasks.run_ai_request(str(request_id), str(user_id))
         return True
 
     monkeypatch.setattr(jobs, "enqueue_ai", run)

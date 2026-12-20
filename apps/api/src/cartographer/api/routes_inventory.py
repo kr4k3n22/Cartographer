@@ -16,6 +16,7 @@ from cartographer.api.schemas import (
     AssetOut,
     AssetSummary,
     AssetUpdate,
+    DeviceBrief,
     DuplicateWarning,
     IdentifierIn,
     IdentifierOut,
@@ -27,7 +28,7 @@ from cartographer.api.schemas import (
     SegmentOut,
     SegmentUpdate,
 )
-from cartographer.core import audit, inventory
+from cartographer.core import audit, device_id, inventory
 from cartographer.core.identifiers import IdentifierError, normalize
 from cartographer.core.models import (
     Asset,
@@ -157,11 +158,18 @@ def _summaries(db: Session, assets: list[Asset]) -> list[AssetSummary]:
     ids = [a.id for a in assets]
     ips = inventory.primary_ips(db, ids)
     segs = inventory.segment_ids_for(db, ids)
+    devices = device_id.latest(db, ids)
     out = []
     for a in assets:
         s = AssetSummary.model_validate(a)
         s.primary_ip = ips.get(a.id)
         s.segment_ids = segs.get(a.id, [])
+        if (d := devices.get(a.id)) is not None and d.label:
+            s.device = DeviceBrief(
+                label=d.label, device_class=d.device_class, os=d.os, os_version=d.os_version,
+                vendor=d.vendor, model=d.model, confidence=d.confidence,
+                level=device_id.level(d.confidence), state=d.state, identified_at=d.created_at,
+            )  # fmt: skip
         out.append(s)
     return out
 

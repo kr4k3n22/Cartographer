@@ -29,7 +29,9 @@ ZEEK = os.environ.get("CARTOGRAPHER_ZEEK_BIN", "zeek")
 TIMEOUT = int(os.environ.get("CARTOGRAPHER_ZEEK_TIMEOUT", "3600"))
 MAX_JOBS = int(os.environ.get("CARTOGRAPHER_PACKET_JOBS", "1"))
 LOGS = ("conn", "dns", "http", "ssl", "dhcp", "smb_mapping", "smb_files", "weird")
-SCRIPTS = ("policy/protocols/conn/mac-logging",)
+# mac-logging adds MAC addresses to conn.log; dhcp/software logs the DHCP vendor class (option
+# 60) as client_software, which device identification reads (ADR 0033).
+SCRIPTS = ("policy/protocols/conn/mac-logging", "policy/protocols/dhcp/software")
 
 slots = threading.BoundedSemaphore(MAX_JOBS)
 

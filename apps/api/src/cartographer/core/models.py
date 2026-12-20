@@ -203,6 +203,8 @@ class Workspace(Base):
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
     # A workspace administrator's choice to let this workspace's data go to the AI provider.
     ai_enabled: Mapped[bool] = mapped_column(server_default=text("false"), nullable=False)
+    # Build the map automatically after each import (ADR 0032). On by default.
+    auto_map: Mapped[bool] = mapped_column(server_default=text("true"), nullable=False)
 
 
 class WorkspaceMembership(Base):
@@ -420,6 +422,8 @@ class TopologyMap(Base):
     created_at: Mapped[datetime] = _created()
     updated_at: Mapped[datetime] = _created()
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    # The map that automatic building adds to (ADR 0032).
+    auto_built: Mapped[bool] = mapped_column(server_default=text("false"), nullable=False)
     __table_args__ = (Index("ix_maps_ws", "workspace_id"),)
 
 
@@ -1127,6 +1131,51 @@ class RoleAssessment(Base):
     )
 
 
+class DeviceIdentification(Base):
+    """What kind of device an asset appears to be (operating system, device class, vendor,
+    model), inferred by fixed rules from stored records (ADR 0033). Each attribute keeps its
+    candidates, scores and the observed values behind them. It never changes the asset by
+    itself: an analyst accepts the suggested asset type, or rejects it."""
+
+    __tablename__ = "device_identifications"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    asset_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("assets.id", ondelete="CASCADE"), nullable=False
+    )
+    window_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    window_end: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    method: Mapped[str] = mapped_column(String(32), nullable=False)
+    label: Mapped[str] = mapped_column(String(300), server_default="", nullable=False)
+    device_class: Mapped[str] = mapped_column(String(32), server_default="", nullable=False)
+    os: Mapped[str] = mapped_column(String(100), server_default="", nullable=False)
+    os_version: Mapped[str] = mapped_column(String(100), server_default="", nullable=False)
+    vendor: Mapped[str] = mapped_column(String(200), server_default="", nullable=False)
+    model: Mapped[str] = mapped_column(String(200), server_default="", nullable=False)
+    confidence: Mapped[float] = mapped_column(Float, nullable=False)
+    attributes: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    basis: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}", nullable=False)
+    current_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    suggested_type: Mapped[str] = mapped_column(String(64), server_default="", nullable=False)
+    state: Mapped[str] = mapped_column(String(16), nullable=False)
+    review_note: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    created_at: Mapped[datetime] = _created()
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (
+        CheckConstraint(
+            "state IN ('pending', 'accepted', 'rejected', 'superseded', 'informational')",
+            name="ck_device_identification_state",
+        ),
+        CheckConstraint("confidence >= 0 AND confidence <= 1", name="ck_device_confidence"),
+        Index("ix_device_identification_ws", "workspace_id", "state"),
+        Index("ix_device_identification_asset", "asset_id", "created_at"),
+    )
+
+
 # --- IP reference data ----------------------------------------------------------------------
 
 
@@ -1439,6 +1488,89 @@ class AiRequest(Base):
         ),
         Index("ix_ai_request_ws", "workspace_id", "requested_at"),
         Index("ix_ai_request_subject", "workspace_id", "subject_id"),
+    )
+
+
+class AiMapRun(Base):
+    """One request for AI proposals about a map's structure (ADR 0034). The records sent are
+    split into chunks, each one AI request. `handles` maps the short names the model sees (S1,
+    A3) to records; `facts` holds every numbered fact with the handles it mentions, so the
+    answer's citations can be checked."""
+
+    __tablename__ = "ai_map_runs"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    map_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("topology_maps.id", ondelete="SET NULL")
+    )
+    window_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    window_end: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    handles: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    facts: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    # [{"request_id", "facts": [...], "entities": [...], "assets": [...], "segments": [...]}]
+    chunks: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
+    requested_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime] = _created()
+    __table_args__ = (Index("ix_ai_map_run_ws", "workspace_id", "created_at"),)
+
+
+class AiMapSuggestion(Base):
+    """One AI-suggested change to the map: a segment's name and role, an asset's role, a group
+    of assets, or a relationship. Never applied by itself. An analyst accepts it (the change is
+    then made as their decision, citing this row) or rejects it. Suggestions that failed the
+    checks are kept as "discarded" with the reason, so the analyst can see what was dropped."""
+
+    __tablename__ = "ai_map_suggestions"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    run_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("ai_map_runs.id", ondelete="CASCADE"), nullable=False
+    )
+    request_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("ai_requests.id", ondelete="CASCADE"), nullable=False
+    )
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    segment_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("segments.id", ondelete="CASCADE")
+    )
+    asset_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("assets.id", ondelete="CASCADE"))
+    source_asset_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("assets.id", ondelete="CASCADE")
+    )
+    target_asset_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("assets.id", ondelete="CASCADE")
+    )
+    member_ids: Mapped[list[uuid.UUID]] = mapped_column(
+        ARRAY(UUID(as_uuid=True)), server_default="{}", nullable=False
+    )
+    # name, role, asset_type, rel_type, protocol, port, reason: plain text from the model,
+    # cleaned and cut to length.
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    confidence: Mapped[str] = mapped_column(String(16), server_default="", nullable=False)
+    fact_ids: Mapped[list[str]] = mapped_column(
+        ARRAY(String(8)), server_default="{}", nullable=False
+    )
+    state: Mapped[str] = mapped_column(String(16), nullable=False)
+    problem: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    applied: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}", nullable=False)
+    review_note: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    created_at: Mapped[datetime] = _created()
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (
+        CheckConstraint(
+            "kind IN ('segment', 'asset', 'group', 'relationship')", name="ck_ai_map_kind"
+        ),
+        CheckConstraint(
+            "state IN ('pending', 'accepted', 'rejected', 'discarded', 'superseded')",
+            name="ck_ai_map_state",
+        ),
+        Index("ix_ai_map_suggestion_run", "run_id"),
+        Index("ix_ai_map_suggestion_ws", "workspace_id", "state"),
     )
 
 

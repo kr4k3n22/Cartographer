@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { AssetPanel, SourceBadge } from "@/components/DetailPanels";
 import { api, label, type AssetSummary, type CsvResult, type Page, type Segment } from "@/lib/api";
+import { DeviceTag } from "@/components/DeviceIdentity";
 import { useWorkspace } from "@/lib/workspace";
 
 const PAGE = 100;
@@ -68,6 +69,7 @@ export default function AssetsPage() {
             <tr>
               <th><button onClick={() => sortBy("name")} style={{ border: 0, background: "none", padding: 0, fontWeight: 600 }}>Name</button></th>
               <th><button onClick={() => sortBy("asset_type")} style={{ border: 0, background: "none", padding: 0, fontWeight: 600 }}>Type</button></th>
+              <th title="Inferred from records, not confirmed">Device (inferred)</th>
               <th>IP</th><th>Segments</th><th>Assessment</th>
               <th><button onClick={() => sortBy("criticality")} style={{ border: 0, background: "none", padding: 0, fontWeight: 600 }}>Criticality</button></th>
               <th>Source</th>
@@ -78,6 +80,7 @@ export default function AssetsPage() {
               <tr key={a.id} className={selected === a.id ? "selected" : ""} onClick={() => setSelected(a.id)} style={{ cursor: "pointer" }}>
                 <td>{a.name}</td>
                 <td>{label(a.asset_type)}</td>
+                <td><DeviceTag device={a.device} /></td>
                 <td className="mono">{a.primary_ip ?? ""}</td>
                 <td>{a.segment_ids.map((id) => segName.get(id)).filter(Boolean).join(", ")}</td>
                 <td>{label(a.assessment_state)}</td>

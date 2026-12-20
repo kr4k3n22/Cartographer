@@ -13,7 +13,7 @@ const rel = (id: string, s: string, t: string, kind: Relationship["source_kind"]
 });
 
 const detail: MapDetail = {
-  map: { id: "m", name: "Plant", description: "", version: 1 },
+  map: { id: "m", name: "Plant", description: "", auto_built: false, version: 1 },
   nodes: [
     { id: "1", asset_id: "a", segment_id: null, x: 0, y: 0, width: null, height: null },
     { id: "2", asset_id: "b", segment_id: null, x: 400, y: 0, width: null, height: null },

@@ -65,6 +65,9 @@ def _host(el: Element, scan_start: datetime | None, warnings: list[str]) -> Pars
         for m in el.findall("os/osmatch")[:5]
     ]
     services: list[ParsedService] = []
+    # What Nmap's version detection said about the device itself, kept for device
+    # identification (ADR 0033): os type, device type, host name and CPE names per port.
+    hints: list[dict[str, Any]] = []
     counts: dict[str, int] = {}
     for port in el.findall("ports/port"):
         st = port.find("state")
@@ -77,6 +80,17 @@ def _host(el: Element, scan_start: datetime | None, warnings: list[str]) -> Pars
             warnings.append("A host listed more ports than the limit; extra ports were skipped.")
             break
         svc = port.find("service")
+        if svc is not None:
+            hint = {
+                "port": number,
+                "protocol": cap(port.get("protocol"), 16),
+                "ostype": cap(svc.get("ostype"), 64),
+                "devicetype": cap(svc.get("devicetype"), 64),
+                "hostname": cap(svc.get("hostname"), 253),
+                "cpe": [cap(c.text, 200) for c in svc.findall("cpe")[:5] if c.text],
+            }
+            if hint["ostype"] or hint["devicetype"] or hint["hostname"] or hint["cpe"]:
+                hints.append(hint)
         services.append(
             ParsedService(
                 protocol=cap(port.get("protocol"), 16),
@@ -103,6 +117,8 @@ def _host(el: Element, scan_start: datetime | None, warnings: list[str]) -> Pars
         "status_reason": cap(status.get("reason") if status is not None else "", 64),
         "port_state_counts": counts,
     }
+    if hints:
+        data["service_hints"] = hints[:200]
     return ParsedHost(
         label=label,
         observed_at=_time(el.get("starttime")) or scan_start,

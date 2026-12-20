@@ -64,7 +64,8 @@ api POST "/workspaces/$ws/assets" \
 echo "ok: first-run setup, login session, workspace and asset"
 
 # Evidence: upload an Nmap XML file through the web proxy, let the worker parse it, and check
-# that observations wait for review instead of changing the inventory.
+# that automatic map building (ADR 0032, on by default) accepted the new hosts and placed them
+# in an inferred segment on the workspace's Network map.
 upload() { curl -s --noproxy '*' -b "$jar" -c "$jar" -X POST -H "X-CSRF-Token: $csrf" \
   -H 'Content-Type: application/octet-stream' --data-binary "@$1" \
   "$base/api/v1/workspaces/$ws/evidence?filename=$(basename "$1")"; }
@@ -77,9 +78,21 @@ for _ in $(seq 1 30); do
   sleep 1
 done
 [ "$st" = "succeeded" ] || fail "import job did not finish (status $st)"
-[ "$(api GET "/workspaces/$ws/observations" | python3 -c 'import json,sys; print(json.load(sys.stdin)["total"])')" = "2" ] \
-  || fail "expected 2 pending observations"
-echo "ok: evidence stored, parsed by the worker, observations pending review"
+[ "$(api GET "/workspaces/$ws/observations?state=accepted" | python3 -c 'import json,sys; print(json.load(sys.stdin)["total"])')" = "2" ] \
+  || fail "expected 2 accepted observations"
+[ "$(api GET "/workspaces/$ws/observations?state=pending" | python3 -c 'import json,sys; print(json.load(sys.stdin)["total"])')" = "0" ] \
+  || fail "automatic map building left new hosts pending"
+auto_map="$(api GET "/workspaces/$ws/maps" | python3 -c 'import json,sys; print(next(m["id"] for m in json.load(sys.stdin) if m["auto_built"]))')" \
+  || fail "no automatically built map"
+api GET "/workspaces/$ws/maps/$auto_map" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+boxes = [n for n in d["nodes"] if n["segment_id"]]
+hosts = [n for n in d["nodes"] if n["asset_id"]]
+assert len(boxes) == 1 and len(hosts) == 2, d["nodes"]
+assert d["segments"][0]["source_kind"] == "inference", d["segments"]
+' || fail "unexpected automatically built map"
+echo "ok: evidence stored, parsed by the worker, hosts placed in an inferred segment on the map"
 
 # Packet capture: the worker hands it to the Zeek analyzer container and stores what it reports.
 pc="$(upload apps/api/tests/fixtures/synthetic.pcap | python3 -c 'import json,sys; print(json.load(sys.stdin)["evidence"]["id"])')" \

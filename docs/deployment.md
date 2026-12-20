@@ -10,11 +10,15 @@ of free memory. No other host software.
 
 ## First run
 
-1. `cp .env.example .env` and set `CARTOGRAPHER_DB_PASSWORD` and `CARTOGRAPHER_QUEUE_PASSWORD`.
+1. `scripts/init-env.sh` creates `.env` with generated `CARTOGRAPHER_DB_PASSWORD` and
+   `CARTOGRAPHER_QUEUE_PASSWORD` (it never changes a password that is already set).
 2. `docker compose up -d --build`.
 3. Read the one-time setup token: `docker compose logs cartographer-migrate | grep "setup token"`.
    It is valid for 24 hours and works once.
-4. Open `http://127.0.0.1:8080` (change with `CARTOGRAPHER_BIND_ADDRESS` and `CARTOGRAPHER_HTTP_PORT`).
+4. Open `http://127.0.0.1:8080` on the server (change with `CARTOGRAPHER_BIND_ADDRESS` and
+   `CARTOGRAPHER_HTTP_PORT`). The default address only answers on the server itself; to open it
+   from another machine, set `CARTOGRAPHER_BIND_ADDRESS` to the server's LAN address and run
+   `docker compose up -d` (install guide section 6).
    With no administrator yet, the UI goes to the setup page. Enter the token, a username and a
    password of at least 12 characters.
 
@@ -137,7 +141,10 @@ evidence records point at files by hash.
   `Content-Length`, 413 too large, 415 unknown encoding, 422 empty or not gzip.
 - Zeek must write JSON logs (`redef LogAscii::use_json = T;`). conn, dns, http, ssl, dhcp, smb,
   kerberos, dce_rpc, rdp and ssh records are read. Records wrapped in a `message` field, as
-  Vector and Fluent Bit send them, are unwrapped.
+  Vector and Fluent Bit send them, are unwrapped. For device identification (ADR 0033), also
+  load `policy/protocols/dhcp/software` (logs the DHCP vendor class, such as `MSFT 5.0` or
+  `android-dhcp-14`) and `policy/protocols/conn/mac-logging` on the sensor. Zeek already logs
+  mDNS in dns.log.
 - Sysmon events are read from Winlogbeat, Fluent Bit `winevtlog`, NXLog JSON or Windows event JSON.
   Winlogbeat users can send through Logstash with an `http` output (`format => "json_batch"`).
   Events 1, 3, 10, 11, 13 and 22 are kept; others are counted and skipped. A batch with nothing
@@ -244,7 +251,8 @@ API keys and the request log are covered in [ai-setup.md](ai-setup.md) and ADR 0
 
 ## Troubleshooting
 
-- `set CARTOGRAPHER_DB_PASSWORD in .env`: the `.env` file is missing a required value.
+- `set CARTOGRAPHER_DB_PASSWORD in .env`: the `.env` file is missing a required value. Run
+  `scripts/init-env.sh` to fill in the missing passwords.
 - Web page shows "API unreachable": run `docker compose ps` and `docker compose logs cartographer-api`.
 - Changing `CARTOGRAPHER_DB_PASSWORD` after first start does not change the password stored in the
   existing database volume. Change it in Postgres first, or recreate the volume.

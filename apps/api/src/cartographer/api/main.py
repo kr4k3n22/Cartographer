@@ -11,6 +11,7 @@ from cartographer.api import (
     routes_baselines,
     routes_blast,
     routes_detections,
+    routes_devices,
     routes_discovery,
     routes_evidence,
     routes_findings,
@@ -21,6 +22,7 @@ from cartographer.api import (
     routes_imports,
     routes_ingest,
     routes_inventory,
+    routes_mapai,
     routes_maps,
     routes_notes,
     routes_overlays,
@@ -71,6 +73,7 @@ def create_app() -> FastAPI:
         routes_reference,
         routes_detections,
         routes_roles,
+        routes_devices,
         routes_hunting,
         routes_hunts,
         routes_discovery,
@@ -83,6 +86,7 @@ def create_app() -> FastAPI:
         routes_identity,
         routes_reports,
         routes_ai,
+        routes_mapai,
         routes_overlays,
     ):
         app.include_router(module.router, prefix="/api/v1")

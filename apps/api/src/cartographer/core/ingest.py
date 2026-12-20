@@ -5,10 +5,10 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
-from sqlalchemy import insert, select
+from sqlalchemy import func, insert, select
 from sqlalchemy.orm import Session
 
-from cartographer.core import audit, evidence, flows, inventory
+from cartographer.core import audit, automap, evidence, flows, inventory, review
 from cartographer.core.identifiers import IdentifierError, normalize
 from cartographer.core.models import (
     EvidenceFormat,
@@ -21,6 +21,9 @@ from cartographer.core.models import (
     JobStatus,
     ServiceObservation,
     SourceKind,
+    User,
+    Workspace,
+    WorkspaceMembership,
 )
 from cartographer.core.parsers import (
     ParseError,
@@ -33,6 +36,7 @@ from cartographer.core.parsers import (
     zeek_capture,
     zeek_log,
 )
+from cartographer.core.permissions import Permission, allows
 
 PARSERS: dict[EvidenceFormat, tuple[str, Callable[[Path], ParseResult] | None, SourceKind]] = {
     # Traffic sources are stored as conversations and events by zeek_capture.ingest; captures
@@ -197,7 +201,65 @@ def run_job(db: Session, job_id: uuid.UUID) -> ImportJob:
     if job.parser == EvidenceFormat.SYSMON or job.parser in flows.NETWORK:
         db.flush()
         stats["matched_flows"] = flows.match_evidence(db, item, job.parser)
-    return _finish(db, job, JobStatus.SUCCEEDED, stats=stats, warnings=warnings)
+    job = _finish(db, job, JobStatus.SUCCEEDED, stats=stats, warnings=warnings)
+    if stats["observations"] or job.parser in flows.NETWORK:
+        _auto_build(db, job)
+    return job
+
+
+def _auto_build(db: Session, job: ImportJob) -> None:
+    """Put what the import proposed on the workspace's automatically built map (ADR 0032).
+
+    Runs after the import has been committed, in its own transaction, as the user (or live
+    source service account) that created the job, and only while that account may still edit
+    the workspace. A failure here is recorded on the job and never fails the import.
+    """
+    row = db.execute(
+        select(Workspace.auto_map, WorkspaceMembership.role, User)
+        .join(WorkspaceMembership, WorkspaceMembership.workspace_id == Workspace.id)
+        .join(User, User.id == WorkspaceMembership.user_id)
+        .where(Workspace.id == job.workspace_id, User.id == job.created_by)
+    ).first()
+    if row is None:
+        return
+    enabled, role, user = row
+    if not enabled or not user.is_active or not allows(role, Permission.EDIT):
+        return
+    actor = review.Reviewer(job.workspace_id, user.id, user.username)
+    try:
+        # One build at a time per workspace, so parallel batches don't create the same
+        # inferred segment twice.
+        db.execute(select(func.pg_advisory_xact_lock(func.hashtext(f"automap:{job.workspace_id}"))))
+        result = automap.build(db, actor, evidence_ids=[job.evidence_id])
+        summary: dict[str, object] = {
+            "map_id": str(result.map_id),
+            "accepted": result.accepted,
+            "linked": result.linked,
+            "left_for_review": result.left_for_review,
+            "placed": result.placed,
+            "segments_created": result.segments_created,
+            "gateways": len(result.gateways),
+            "relationships_created": result.relationships_created,
+        }
+        job.stats = {**job.stats, "auto_map": summary}
+        if result.truncated:
+            job.warnings = [
+                *job.warnings,
+                f"Automatic map building handled the first {automap.MAX_OBSERVATIONS} hosts; "
+                "use Map it on this evidence to continue.",
+            ]
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        fresh = db.get(ImportJob, job.id)
+        if fresh is None:
+            return
+        fresh.warnings = [
+            *fresh.warnings,
+            f"Automatic map building failed ({type(exc).__name__}); the import itself is "
+            "complete. Use Map it to try again.",
+        ]
+        db.commit()
 
 
 def _bloodhound(db: Session, job: ImportJob, item: EvidenceItem) -> ParseResult:

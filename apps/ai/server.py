@@ -7,7 +7,8 @@ to an OpenAI-compatible endpoint (Ollama, vLLM, LM Studio, llama.cpp, or a paid 
     GET  /health                      -> {"status": "ok", "allowed": [...], "allow_remote": bool,
                                           "key_set": bool}
     POST /models {base_url, location}  -> {"models": [...], "addresses": [...], "external": bool}
-    POST /chat   {base_url, location, model, messages, max_tokens, temperature}
+    POST /chat   {base_url, location, model, messages, max_tokens, temperature,
+                  response_format?}
                                        -> {"content", "model", "finish_reason", "usage"}
 
 The relay does not trust its caller:
@@ -21,7 +22,9 @@ The relay does not trust its caller:
 - The API key comes from CARTOGRAPHER_AI_API_KEY (or _FILE) and is only sent over HTTPS. It is
   never returned and never stored in the database.
 - Redirects are not followed, replies are size-capped, and only "system" and "user" messages
-  with plain text are forwarded (no tools, no images).
+  with plain text are forwarded (no tools, no images). A JSON schema for the answer's shape may
+  be passed on as response_format. CARTOGRAPHER_AI_REASONING_EFFORT, when set, is added as
+  reasoning_effort.
 
 Standard library only.
 """
@@ -44,7 +47,13 @@ ALLOW_REMOTE = os.environ.get("CARTOGRAPHER_AI_ALLOW_REMOTE", "false").lower() =
 MAX_REQUEST = 256 * 1024
 MAX_REPLY = 2 * 1024 * 1024
 MAX_MESSAGES = 8
-MAX_TOKENS = 4096
+MAX_TOKENS = 16384
+MAX_SCHEMA = 64 * 1024
+# Optional: sent as "reasoning_effort" with every chat request. "none" turns thinking off for
+# Ollama's Qwen 3.5/3.6 and Gemma 4 models. Leave unset for servers that reject the field.
+REASONING_EFFORT = os.environ.get("CARTOGRAPHER_AI_REASONING_EFFORT", "").strip().lower()
+if REASONING_EFFORT not in ("", "none", "low", "medium", "high"):
+    raise SystemExit("CARTOGRAPHER_AI_REASONING_EFFORT must be none, low, medium or high.")
 
 
 class Refused(Exception):  # noqa: N818 - mirrors the scanner
@@ -245,21 +254,23 @@ def chat(body: dict[str, Any]) -> dict[str, Any]:
     max_tokens = body.get("max_tokens", 800)
     temperature = body.get("temperature", 0.2)
     if not isinstance(max_tokens, int) or not 1 <= max_tokens <= MAX_TOKENS:
-        raise Refused("max_tokens must be between 1 and 4096.")
+        raise Refused(f"max_tokens must be between 1 and {MAX_TOKENS}.")
     if not isinstance(temperature, (int, float)) or not 0 <= temperature <= 2:
         raise Refused("temperature must be between 0 and 2.")
+    payload: dict[str, Any] = {
+        "model": model,
+        "messages": clean,
+        "max_tokens": max_tokens,
+        "temperature": temperature,
+        "stream": False,
+    }
+    response_format = body.get("response_format")
+    if response_format is not None:
+        payload["response_format"] = check_response_format(response_format)
+    if REASONING_EFFORT:
+        payload["reasoning_effort"] = REASONING_EFFORT
     started = time.monotonic()
-    reply = target.request(
-        "POST",
-        "/chat/completions",
-        {
-            "model": model,
-            "messages": clean,
-            "max_tokens": max_tokens,
-            "temperature": temperature,
-            "stream": False,
-        },
-    )
+    reply = target.request("POST", "/chat/completions", payload)
     choices = reply.get("choices")
     if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
         raise Refused("The provider's reply had no answer in it.", HTTPStatus.BAD_GATEWAY)
@@ -278,6 +289,26 @@ def chat(body: dict[str, Any]) -> dict[str, Any]:
         },
         "duration_ms": int((time.monotonic() - started) * 1000),
         "external": target.external,
+    }
+
+
+def check_response_format(value: Any) -> dict[str, Any]:
+    """Only a JSON schema answer format is forwarded: {"type": "json_schema", "json_schema":
+    {"name", "schema", "strict"}}. It asks the provider to constrain the answer's shape and
+    carries no data from the workspace."""
+    if not isinstance(value, dict) or value.get("type") != "json_schema":
+        raise Refused("response_format must be a json_schema format.")
+    spec = value.get("json_schema")
+    if not isinstance(spec, dict) or not isinstance(spec.get("schema"), dict):
+        raise Refused("response_format.json_schema.schema must be an object.")
+    name = spec.get("name", "answer")
+    if not isinstance(name, str) or not name.replace("_", "").isalnum() or len(name) > 64:
+        raise Refused("response_format.json_schema.name must be a short identifier.")
+    if len(json.dumps(spec["schema"])) > MAX_SCHEMA:
+        raise Refused("The answer schema is too large.")
+    return {
+        "type": "json_schema",
+        "json_schema": {"name": name, "schema": spec["schema"], "strict": True},
     }
 
 

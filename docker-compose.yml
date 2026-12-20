@@ -250,6 +250,7 @@ services:
       CARTOGRAPHER_AI_ALLOWED_URLS: ${CARTOGRAPHER_AI_ALLOWED_URLS:-}
       CARTOGRAPHER_AI_ALLOW_REMOTE: ${CARTOGRAPHER_AI_ALLOW_REMOTE:-false}
       CARTOGRAPHER_AI_API_KEY: ${CARTOGRAPHER_AI_API_KEY:-}
+      CARTOGRAPHER_AI_REASONING_EFFORT: ${CARTOGRAPHER_AI_REASONING_EFFORT:-}
       CARTOGRAPHER_AI_TIMEOUT: ${CARTOGRAPHER_AI_TIMEOUT:-300}
     tmpfs: [/tmp]
     networks: [backend, ai]
@@ -278,6 +279,9 @@ services:
     environment:
       # No Ollama cloud features: inference stays on this server.
       OLLAMA_NO_CLOUD: "1"
+      # Context window per request. Map proposals (ADR 0034) send up to about 8,000 tokens of
+      # facts and need room for the answer; smaller windows cut the facts off.
+      OLLAMA_CONTEXT_LENGTH: "${CARTOGRAPHER_OLLAMA_CONTEXT:-16384}"
     tmpfs: [/tmp]
     volumes:
       - ${CARTOGRAPHER_OLLAMA_MODELS:-ollama-models}:/models

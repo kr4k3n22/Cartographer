@@ -7,7 +7,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
 from fastapi.responses import FileResponse
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from starlette.requests import ClientDisconnect
 
@@ -27,19 +27,16 @@ from cartographer.api.schemas import (
     UploadSessionOut,
     UploadStart,
 )
-from cartographer.core import audit, evidence, imports, ingest, inventory, jobs
+from cartographer.core import audit, evidence, imports, ingest, jobs, review
 from cartographer.core.models import (
     Asset,
-    Criticality,
     EvidenceFormat,
     EvidenceItem,
     HostObservation,
-    IdentifierKind,
     ImportJob,
     Investigation,
     JobStatus,
     ReviewState,
-    Segment,
     ServiceObservation,
     UploadSession,
     User,
@@ -575,8 +572,10 @@ def list_observations(
     return Page(items=_observations_out(db, rows), total=total, offset=offset, limit=limit)
 
 
-def _identifiers(obs: HostObservation) -> list[tuple[IdentifierKind, str]]:
-    return [(IdentifierKind(i["kind"]), i["value"]) for i in obs.data.get("identifiers", [])]
+def _reviewer(access: WorkspaceAccess) -> review.Reviewer:
+    return review.Reviewer(
+        access.id, access.actor.id, access.actor.name, access.actor.correlation_id
+    )
 
 
 def _apply(
@@ -589,70 +588,12 @@ def _apply(
     asset_type: str | None = None,
 ) -> str:
     """Record an analyst's review decision. Returns accepted, linked or rejected."""
-    if obs.review_state != ReviewState.PENDING:
-        raise HTTPException(status.HTTP_409_CONFLICT, "This observation was already reviewed.")
-    prior = audit.snapshot(obs)
-    now = datetime.now(UTC)
-    outcome = "rejected"
-    if action == "reject":
-        obs.review_state = ReviewState.REJECTED
-    else:
-        if action == "link":
-            if asset_id is None:
-                raise HTTPException(
-                    status.HTTP_422_UNPROCESSABLE_CONTENT, "Choose the asset to link to."
-                )
-            asset = db.get(Asset, asset_id)
-            if asset is None or asset.workspace_id != access.id:
-                raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown asset.")
-            outcome = "linked"
-        else:
-            reported = obs.data.get("reported_type") or "unknown"
-            crit = obs.data.get("reported_criticality") or "unknown"
-            asset = Asset(
-                workspace_id=access.id,
-                name=(name or obs.label)[:300],
-                asset_type=(asset_type or reported)[:64],
-                description=str(obs.data.get("description", ""))[:20000],
-                criticality=Criticality(crit)
-                if crit in {c.value for c in Criticality}
-                else Criticality.UNKNOWN,
-                tags=list(obs.data.get("reported_tags", []))[:50],
-                source_kind=obs.source_kind,
-                created_by=access.actor.id,
-                updated_by=access.actor.id,
-            )
-            db.add(asset)
-            db.flush()
-            seg_names = {s.lower() for s in obs.data.get("reported_segments", [])}
-            if seg_names:
-                segs = db.scalars(select(Segment).where(Segment.workspace_id == access.id))
-                inventory.set_segments(
-                    db, asset, [s.id for s in segs if s.name.lower() in seg_names]
-                )
-            _log(db, access, "asset.created", "asset", asset.id, new=audit.snapshot(asset))
-            outcome = "accepted"
-        created = inventory.add_identifiers(
-            db,
-            asset,
-            _identifiers(obs),
-            access.actor.id,
-            source_kind=obs.source_kind,
-            source_ref=f"evidence:{obs.evidence_id}",
-        )
-        for ident in created:
-            ident.valid_from = obs.observed_at
-        db.execute(
-            update(ServiceObservation)
-            .where(ServiceObservation.host_observation_id == obs.id)
-            .values(asset_id=asset.id)
-        )
-        obs.asset_id = asset.id
-        obs.review_state = ReviewState.ACCEPTED
-    obs.reviewed_by = access.actor.id
-    obs.reviewed_at = now
-    _log(db, access, f"observation.{outcome}", "observation", obs.id, prior, audit.snapshot(obs))
-    return outcome
+    try:
+        return review.apply(db, _reviewer(access), obs, action, asset_id, name, asset_type)
+    except review.ReviewConflictError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    except review.ReviewInvalidError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
 
 
 def _get_observation(db: Session, workspace_id: uuid.UUID, obs_id: uuid.UUID) -> HostObservation:

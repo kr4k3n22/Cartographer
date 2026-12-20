@@ -19,7 +19,7 @@ import {
   type NodeProps,
 } from "@xyflow/react";
 import { useCallback, useEffect, useMemo, useRef } from "react";
-import { AssetTypeIcon } from "@/components/assetIcons";
+import { AssetTypeIcon, DeviceClassIcon } from "@/components/assetIcons";
 import { DrawLayer } from "@/components/map/DrawLayer";
 import {
   AnnotationNode,
@@ -35,8 +35,10 @@ import {
 import type { Tool } from "@/components/map/Toolbar";
 import type { Band, ClusterEdge, LayoutResult } from "@/components/map/views";
 import {
+  DEVICE_CLASSES,
   label,
   type AdversaryPath,
+  type AiMapSuggestion,
   type Annotation,
   type AnnotationGeometry,
   type AnnotationKind,
@@ -49,13 +51,22 @@ import {
 } from "@/lib/api";
 
 type Tone = "danger" | "warn" | "ok" | "accent" | "muted" | "faint" | null;
-type AssetNodeData = { asset: AssetSummary; activity: number | null; picked: boolean; tone: Tone };
+/** A pending AI suggestion about a node, shown apart from recorded values until reviewed. */
+type AiHint = { id: string; text: string };
+type AssetNodeData = {
+  asset: AssetSummary;
+  activity: number | null;
+  picked: boolean;
+  tone: Tone;
+  ai: AiHint | null;
+};
 type SegmentNodeData = {
   segment: Segment;
   canEdit: boolean;
   onResized: (id: string, w: number, h: number) => void;
   /** Number of member assets folded into this segment, or null when it is expanded. */
   folded: number | null;
+  ai: AiHint | null;
 };
 type BandNodeData = { band: Band };
 type AssetFlowNode = Node<AssetNodeData, "asset">;
@@ -80,6 +91,11 @@ function AssetNode({ data, selected }: NodeProps<AssetFlowNode>) {
   const detail = useViewportStore(zoomLevel);
   const state = STATE_TEXT[a.assessment_state];
   const critical = a.criticality === "critical" || a.criticality === "high";
+  const dev = a.device?.label ? a.device : null;
+  const inferred = Boolean(dev?.device_class) && (a.asset_type === "unknown" || a.asset_type === "");
+  const inferredText = dev
+    ? `Inferred: ${DEVICE_CLASSES[dev.device_class] ?? dev.device_class}, ${dev.level} confidence. Not confirmed.`
+    : "";
   const cls = `asset-node ${selected ? "selected" : ""} ${data.picked ? "picked" : ""} ${data.tone ? `tone-${data.tone}` : ""}`;
   const handles = (
     <>
@@ -100,11 +116,28 @@ function AssetNode({ data, selected }: NodeProps<AssetFlowNode>) {
   return (
     <div className={`${cls} ${detail === 1 ? "compact" : ""}`} data-state={a.assessment_state}>
       {handles}
-      <span className="glyph" role="img" aria-label={label(a.asset_type)} title={label(a.asset_type)}>
-        <AssetTypeIcon type={a.asset_type} />
-      </span>
+      {inferred ? (
+        // No recorded type: show the inferred device class, styled apart from recorded types.
+        <span className="glyph inferred-glyph" role="img" aria-label={inferredText} title={inferredText}>
+          <DeviceClassIcon cls={dev!.device_class} />
+        </span>
+      ) : (
+        <span className="glyph" role="img" aria-label={label(a.asset_type)} title={label(a.asset_type)}>
+          <AssetTypeIcon type={a.asset_type} />
+        </span>
+      )}
       <div className="name">{a.name}</div>
       {detail === 0 && <div className="meta">{a.primary_ip ?? label(a.asset_type)}</div>}
+      {detail === 0 && data.ai && (
+        <div className="ai-line" title="AI suggestion, not verified. Select it in AI proposals to review.">
+          <span className="ai-tag">AI</span> {data.ai.text}
+        </div>
+      )}
+      {detail === 0 && dev?.label && (
+        <div className="device-line" title={`Inferred from records, ${dev.level} confidence (${Math.round(dev.confidence * 100)}%). Not confirmed.`}>
+          {dev.label}
+        </div>
+      )}
       {data.activity !== null && data.activity > 0 && (
         <span className="activity" title={`${data.activity} connection records in the time window`}>
           {compact(data.activity)}
@@ -135,8 +168,19 @@ function SegmentNode({ id, data, selected }: NodeProps<SegmentFlowNode>) {
         onResizeEnd={(_, p) => data.onResized(id, p.width, p.height)}
       />
       <div className={`segment-node ${data.folded !== null ? "folded" : ""}`}>
-        <strong>{s.name}</strong> <span className="mono">{s.cidr ?? label(s.kind)}{s.vlan_id ? ` · VLAN ${s.vlan_id}` : ""}</span>
+        <strong>{s.name}</strong>{" "}
+        {s.cidr !== s.name && <span className="mono">{s.cidr ?? label(s.kind)}{s.vlan_id ? ` · VLAN ${s.vlan_id}` : ""}</span>}
         {s.purdue_level && <span className="badge">L{s.purdue_level}</span>}
+        {s.source_kind === "inference" && (
+          <span className="badge" title="Created by Cartographer from addresses in imported evidence. Edit the segment to confirm or correct it.">
+            inferred
+          </span>
+        )}
+        {data.ai && (
+          <span className="badge ai-tag" title="AI suggestion, not verified. Select it in AI proposals to review.">
+            AI: {data.ai.text}
+          </span>
+        )}
         {data.folded !== null && (
           <div className="folded-count">{data.folded} asset{data.folded === 1 ? "" : "s"} folded in</div>
         )}
@@ -165,6 +209,7 @@ function edgeStyle(r: Relationship): React.CSSProperties {
 }
 
 export type Overlays = {
+  aiSuggestions: AiMapSuggestion[];
   annotations: Annotation[];
   paths: AdversaryPath[];
   highlightedHop: string | null;
@@ -202,6 +247,23 @@ function toFlow(
   const activityByAsset = o.activity ? new Map(o.activity.nodes.map((n) => [n.asset_id, n.connections])) : null;
   const nodes: FlowNode[] = [];
   const onMap = new Set<string>();
+  const aiAsset = new Map<string, AiHint>();
+  const aiSegment = new Map<string, AiHint>();
+  for (const x of o.aiSuggestions) {
+    if (x.kind === "asset" && x.asset_id) {
+      aiAsset.set(x.asset_id, {
+        id: x.id,
+        text: [x.payload.role, x.payload.asset_type ? label(x.payload.asset_type) : ""].filter(Boolean).join(", "),
+      });
+    } else if (x.kind === "segment" && x.segment_id) {
+      aiSegment.set(x.segment_id, {
+        id: x.id,
+        text: [x.payload.name, x.payload.role && x.payload.role !== "unknown" ? label(x.payload.role) : ""]
+          .filter(Boolean)
+          .join(", "),
+      });
+    }
+  }
   for (const n of detail.nodes) {
     if (n.segment_id) {
       const segment = segments.get(n.segment_id);
@@ -216,7 +278,13 @@ function toFlow(
           ? { width: 220, height: 74 }
           : { width: box?.width ?? n.width ?? 320, height: box?.height ?? n.height ?? 220 },
         zIndex: folded !== null ? 1 : -2,
-        data: { segment, canEdit: canEdit && folded === null && !v.preview, onResized, folded },
+        data: {
+          segment,
+          canEdit: canEdit && folded === null && !v.preview,
+          onResized,
+          folded,
+          ai: aiSegment.get(n.segment_id) ?? null,
+        },
       });
     } else if (n.asset_id) {
       const asset = assets.get(n.asset_id);
@@ -234,6 +302,7 @@ function toFlow(
           activity: activityByAsset ? (activityByAsset.get(asset.id) ?? 0) : null,
           picked: o.pickedAsset === asset.id,
           tone: v.tones.get(asset.id) ?? null,
+          ai: aiAsset.get(asset.id) ?? null,
         },
       });
     }
@@ -310,6 +379,24 @@ function toFlow(
         style: { strokeWidth: Math.min(4, 1 + Math.log2(e.count)) },
       });
     }
+  }
+  for (const x of o.aiSuggestions) {
+    if (x.kind !== "relationship" || !x.source_asset_id || !x.target_asset_id) continue;
+    if (!onMap.has(x.source_asset_id) || !onMap.has(x.target_asset_id)) continue;
+    const p = x.payload;
+    edges.push({
+      id: `ai:${x.id}`,
+      type: "relation",
+      source: `asset:${x.source_asset_id}`,
+      target: `asset:${x.target_asset_id}`,
+      className: "ai-edge",
+      zIndex: 2,
+      data: {
+        text: `AI: ${label(p.rel_type ?? "")}${p.port ? ` ${p.protocol ? `${p.protocol}/` : ""}${p.port}` : ""}`,
+      },
+      style: { strokeDasharray: "2 5", stroke: "var(--ai)", strokeWidth: 1.5 },
+      markerEnd: { type: MarkerType.ArrowClosed, color: "var(--ai)" },
+    });
   }
   if (o.activity) {
     const max = Math.max(1, ...o.activity.edges.map((e) => e.connections));

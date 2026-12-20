@@ -34,7 +34,10 @@ with light and dark palettes, chosen under Appearance and kept in the browser. T
 in the time zone chosen on the account (the browser's by default) and stored in UTC. Optional
 active discovery runs Nmap from a scanner image the operator builds, only inside ranges a
 workspace administrator authorized, for people granted scanning, with an authorization reference;
-results go to Review like an uploaded scan. AI features are optional and off by default: an
+results are handled like an uploaded scan. Every import builds the map on its own by default:
+hosts are placed in segment boxes (inferred /24s where none is recorded), gateways are inferred
+from next-hop MAC addresses when the records carry them, and observed connections are drawn,
+with everything inferred marked as such (ADR 0032). AI features are optional and off by default: an
 operator-run relay forwards to an OpenAI-compatible model (Ollama or another self-hosted server,
 or a paid provider with an explicit opt-in), and the first feature explains Sysmon command lines
 as labelled, logged suggestions (ADR 0015). See [ROADMAP.md](ROADMAP.md).
@@ -46,11 +49,14 @@ Requires Docker Engine 24+ with the Compose plugin. Nothing else is installed on
 ```sh
 git clone https://github.com/kr4k3n22/Cartographer.git
 cd Cartographer
-cp .env.example .env      # then set CARTOGRAPHER_DB_PASSWORD and CARTOGRAPHER_QUEUE_PASSWORD
+scripts/init-env.sh       # creates .env with generated database and queue passwords
 docker compose up -d --build
 ```
 
-Compose refuses to start until both passwords in `.env` are set; there are no default passwords.
+There are no default passwords. `scripts/init-env.sh` copies `.env.example` to `.env` and fills in
+the two required passwords with random values. It never changes a password that is already set,
+so it is safe to run again. If you write `.env` by hand instead, Compose refuses to start until
+`CARTOGRAPHER_DB_PASSWORD` and `CARTOGRAPHER_QUEUE_PASSWORD` are set.
 
 On first start, get the one-time setup token and create the administrator account:
 
@@ -60,6 +66,11 @@ docker compose logs cartographer-migrate | grep "setup token"
 
 Open <http://127.0.0.1:8080>, which redirects to the setup page, and enter the token. Service
 health is at <http://127.0.0.1:8080/status>.
+
+The UI only listens on `127.0.0.1` by default, so it opens on the server itself but not from your
+laptop. To reach it over the LAN, set `CARTOGRAPHER_BIND_ADDRESS` in `.env` to the server's LAN
+address (for example `192.168.0.114`) and run `docker compose up -d`. See the install guide,
+section 6, before anyone else uses it.
 
 To check the stack end to end (health, first-run setup, sign-in, workspace and asset creation,
 worker round trip, no outbound network, persistence across restart) in a throwaway compose project:

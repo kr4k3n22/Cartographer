@@ -13,7 +13,7 @@ describe("map view URL", () => {
   it("round-trips a full view", () => {
     const s: MapUrlState = {
       map: id, selected: `asset:${id2}`, hiddenLayers: ["Notes", "Phase, 2"], hiddenPaths: [id2],
-      relationships: false, traffic: true, window: { start: 1765540800000, end: 1765627200000 },
+      relationships: false, traffic: false, window: { start: 1765540800000, end: 1765627200000 },
       colorBy: "purdue", hiddenTypes: ["printer"], minCriticality: 3, tag: "ot", hiddenRelTypes: ["member_of"],
       hideIsolated: true, folded: [id], viewport: { x: -120, y: 48, zoom: 0.75 },
     };
@@ -35,6 +35,12 @@ describe("map view URL", () => {
     expect(s.folded).toEqual([]);
     expect(s.viewport).toBeNull();
     expect(s.tag).toBe("");
+  });
+
+  it("shows observed traffic by default and keeps an explicit off", () => {
+    expect(readMapUrl(new URLSearchParams()).traffic).toBe(true);
+    expect(readMapUrl(new URLSearchParams("traffic=0")).traffic).toBe(false);
+    expect(writeMapUrl({ ...DEFAULT_MAP_URL_STATE, traffic: false }).toString()).toBe("traffic=0");
   });
 
   it("caps list lengths", () => {

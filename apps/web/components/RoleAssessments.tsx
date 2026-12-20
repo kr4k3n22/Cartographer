@@ -24,7 +24,7 @@ function plural(n: number, word: string): string {
 
 /** Asset type names in words, keeping acronyms. */
 export function typeName(t: string): string {
-  return label(t).replace(/\bvoip\b/, "VoIP").replace(/\bntp\b/, "NTP").replace(/\bot\b/, "OT");
+  return label(t).replace(/\btv\b/, "TV").replace(/\bvoip\b/, "VoIP").replace(/\bntp\b/, "NTP").replace(/\bot\b/, "OT");
 }
 
 export function RoleDetail({ a, workspaceId }: { a: RoleAssessment; workspaceId: string }) {

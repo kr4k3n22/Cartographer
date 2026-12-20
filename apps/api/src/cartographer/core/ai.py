@@ -22,13 +22,14 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from cartographer.core import mapai
 from cartographer.core.models import AiRequest, AiSettings, EndpointEvent, Workspace
 from cartographer.core.settings import get_settings
 
 log = logging.getLogger(__name__)
 
 MAX_FIELD = 4000
-MAX_OUTPUT = 20000
+MAX_OUTPUT = 60000
 
 
 class RelayError(Exception):
@@ -85,20 +86,22 @@ def list_models(base_url: str, location: str) -> dict[str, Any]:
 
 
 def chat(
-    cfg: AiSettings, messages: list[dict[str, str]], max_tokens: int | None = None
+    cfg: AiSettings,
+    messages: list[dict[str, str]],
+    max_tokens: int | None = None,
+    response_format: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    return _post(
-        "/chat",
-        {
-            "base_url": cfg.base_url,
-            "location": cfg.location,
-            "model": cfg.model,
-            "messages": messages,
-            "max_tokens": max_tokens or cfg.max_output_tokens,
-            "temperature": cfg.temperature,
-        },
-        timeout=get_settings().ai_timeout,
-    )
+    body: dict[str, Any] = {
+        "base_url": cfg.base_url,
+        "location": cfg.location,
+        "model": cfg.model,
+        "messages": messages,
+        "max_tokens": max_tokens or cfg.max_output_tokens,
+        "temperature": cfg.temperature,
+    }
+    if response_format is not None:
+        body["response_format"] = response_format
+    return _post("/chat", body, timeout=get_settings().ai_timeout)
 
 
 def load_settings(db: Session) -> AiSettings:
@@ -179,6 +182,7 @@ EXPLAIN_SELECTION_SYSTEM = (
 FEATURES = {
     "explain_command": EXPLAIN_COMMAND_SYSTEM,
     "explain_selection": EXPLAIN_SELECTION_SYSTEM,
+    mapai.FEATURE: mapai.SYSTEM,
 }
 MAX_FACTS = 120
 
@@ -253,8 +257,18 @@ def run(db: Session, request_id: uuid.UUID) -> AiRequest:
         {"role": "system", "content": req.system_prompt},
         {"role": "user", "content": req.input_text},
     ]
+    structured = req.feature == mapai.FEATURE
     try:
-        reply = chat(cfg, messages)
+        reply = chat(
+            cfg,
+            messages,
+            max_tokens=max(cfg.max_output_tokens, mapai.MAX_OUTPUT_TOKENS) if structured else None,
+            response_format=(
+                {"type": "json_schema",
+                 "json_schema": {"name": "map_proposals", "schema": mapai.schema(), "strict": True}}
+                if structured else None
+            ),
+        )  # fmt: skip
     except RelayError as exc:
         return _fail(db, req, str(exc))
     content = reply.get("content")
@@ -270,6 +284,8 @@ def run(db: Session, request_id: uuid.UUID) -> AiRequest:
     req.duration_ms = _count(reply.get("duration_ms"))
     req.status = "succeeded"
     req.finished_at = datetime.now(UTC)
+    if structured:
+        mapai.ingest(db, req)
     db.commit()
     return req
 

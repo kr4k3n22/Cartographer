@@ -253,6 +253,34 @@
   }
   .asset-node .name { font-weight: 600; line-height: 1.3; }
   .asset-node .meta { color: var(--muted); font-size: 11px; font-family: var(--font-mono); line-height: 1.3; }
+  /* Inferred device class and label (ADR 0033): dashed, so it never reads as a recorded type. */
+  .asset-node .glyph.inferred-glyph, .glyph.inferred-glyph {
+    background: transparent; border: 1px dashed color-mix(in srgb, var(--muted) 70%, var(--border)); color: var(--muted);
+  }
+  .glyph.inferred-glyph { width: 26px; height: 26px; border-radius: var(--radius); display: inline-grid; place-items: center; }
+  .asset-node .device-line {
+    grid-column: 2; color: var(--muted); font-size: 11px; font-style: italic; line-height: 1.3;
+    max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  /* AI suggestions (ADR 0034): the same warning colour as the "AI suggestion, not verified"
+     label, dotted and tagged, so they never read as recorded or observed values. */
+  .asset-node, .segment-node, .react-flow, .ai-list, .legend-line.ai { --ai: var(--warn); }
+  .asset-node .ai-line {
+    grid-column: 1 / -1; color: var(--ai); font-size: 11px; line-height: 1.3; margin-top: 2px;
+    max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .ai-tag {
+    font-size: 10px; font-weight: 600; letter-spacing: 0.02em; color: var(--ai);
+    border: 1px dotted var(--ai); border-radius: 3px; padding: 0 3px;
+  }
+  .segment-node .badge.ai-tag { background: transparent; }
+  .legend-line.ai { border-top: 2px dotted var(--ai); }
+  .ai-list li { margin: 0; }
+  .ai-row { display: flex; gap: 6px; width: 100%; text-align: left; padding: 2px 4px; border-radius: var(--radius); }
+  .ai-row.active { background: var(--line-soft); }
+  .ai-facts li { margin: 0 0 4px; }
+  .device-tag { display: inline-flex; align-items: center; gap: 4px; }
+  .device-tag .inferred-icon { color: var(--muted); }
   .asset-node .badges { grid-column: 1 / -1; display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
   .asset-node[data-state="suspected_compromise"] .glyph { background: var(--warn-soft); color: var(--warn); }
   .asset-node[data-state="confirmed_compromise"] .glyph { background: var(--danger-soft); color: var(--danger); }

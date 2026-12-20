@@ -120,22 +120,20 @@ and start the stack from the new folder.
 ## 3. Configure `.env`
 
 ```sh
-cp .env.example .env
+scripts/init-env.sh
 ```
 
-Generate the two required passwords and put them in `.env`:
-
-```sh
-openssl rand -base64 32 | tr -d '/+=' | cut -c1-32
-```
-
-There are no default passwords; Compose refuses to start until both are set.
+This copies `.env.example` to `.env` (if there is no `.env` yet), makes it readable only by you,
+and fills in `CARTOGRAPHER_DB_PASSWORD` and `CARTOGRAPHER_QUEUE_PASSWORD` with random 32-character
+values. A password that is already set is left alone, because the database keeps the password from
+its first start. There are no default passwords; if you write `.env` yourself, Compose refuses to
+start until both are set.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `CARTOGRAPHER_DB_PASSWORD` | required | Postgres password. Set it before the first start. Changing it later means changing it inside Postgres too. |
 | `CARTOGRAPHER_QUEUE_PASSWORD` | required | Password for the job queue (Valkey). |
-| `CARTOGRAPHER_BIND_ADDRESS` | `127.0.0.1` | Interface the web UI listens on. Keep it local and put an HTTPS proxy in front ([section 6](#6-serve-it-over-https)). |
+| `CARTOGRAPHER_BIND_ADDRESS` | `127.0.0.1` | Interface the web UI listens on. The default only answers on the server itself. Set the server's LAN address to open it from other machines, and put an HTTPS proxy in front before others use it ([section 6](#6-serve-it-over-https)). |
 | `CARTOGRAPHER_HTTP_PORT` | `8080` | Port the web UI listens on. |
 | `CARTOGRAPHER_ENVIRONMENT` | `production` | `development` shows the interactive API docs. Use it only on a workstation. |
 | `CARTOGRAPHER_COOKIE_SECURE` | `false` | Set `true` once users reach Cartographer over HTTPS. |
@@ -203,9 +201,53 @@ docker compose run --rm cartographer-migrate
 5. **Appearance.** Ten color themes and light, dark or system mode, saved per browser.
 
 From here you can upload evidence (Nmap XML, inventory CSV, packet captures, Zeek logs, flow
-CSV exports) on the Evidence page. Parsed hosts wait on Review until an analyst accepts them.
+CSV exports) on the Evidence page. By default each import builds the workspace's "Network map"
+on its own: new hosts are added and placed inside a segment box (an inferred /24 or /64 when you
+have not recorded the real segment), gateways are inferred where the records carry MAC addresses,
+and observed connections are drawn. Hosts that only match an existing asset by IP address or name
+wait on Review. A workspace admin can turn automatic building off on the Evidence page, and then
+every parsed host waits on Review until an analyst accepts it. See ADR 0032 for the rules.
 
 ## 6. Serve it over HTTPS
+
+### Reaching it from another machine
+
+By default the web UI only listens on `127.0.0.1`, so it opens on the server itself
+(`curl http://127.0.0.1:8080/healthz`) but not from other machines. Browsing to
+`http://<server-address>:8080` from a laptop then fails with "connection refused" or times out.
+This is on purpose: nothing is exposed until you choose to.
+
+For a quick look from a trusted LAN, bind it to the server's LAN address in `.env` and recreate
+the web container:
+
+```sh
+CARTOGRAPHER_BIND_ADDRESS=192.168.0.114   # the server's own LAN address
+```
+
+```sh
+docker compose up -d
+```
+
+Prefer the LAN address over `0.0.0.0`, which also listens on every other interface (VPNs, a
+second NIC, Docker's bridges). Docker publishes ports with its own firewall rules, which are
+applied ahead of `ufw`, so `ufw` does not block a published port. Use the bind address, or an
+upstream firewall, to decide who can reach it. Over plain HTTP the session cookie and every live
+source token cross the network unencrypted, so use HTTPS as below before anyone else signs in or
+any forwarder sends logs.
+
+If it still does not open, run these on the server:
+
+```sh
+docker compose ps                                  # cartographer-web should be "healthy"
+ss -tlnp | grep 8080                               # shows the address it listens on
+curl -sS http://127.0.0.1:8080/healthz             # works on the server itself?
+curl -sS http://192.168.0.114:8080/healthz         # works on the LAN address?
+sudo ufw status; sudo iptables -L DOCKER-USER -n   # any rules of your own in the way?
+```
+
+If the port is taken by something else, change `CARTOGRAPHER_HTTP_PORT` instead.
+
+### HTTPS with a reverse proxy
 
 Anyone else who uses Cartographer, and any forwarder that sends logs to it, should reach it over
 HTTPS. Live source tokens travel with every batch. Keep Cartographer listening on 127.0.0.1 and
@@ -241,7 +283,8 @@ rest of the stack.
 - Upload `.pcap` or `.pcapng` files on the Evidence page. Large files are sent in chunks, so
   multi-gigabyte captures work.
 - Zeek reconstructs sessions, DNS, HTTP, TLS, DHCP, SMB, Kerberos, DCE-RPC, RDP and SSH. You see
-  them on the Traffic page, and hosts go to Review.
+  them on the Traffic page, and hosts are added to the Network map (or go to Review when
+  automatic map building is off). Captures carry MAC addresses, so gateways can be inferred.
 - One capture is analysed at a time. A capture that takes longer than
   `CARTOGRAPHER_ZEEK_TIMEOUT` (one hour by default) fails with a message.
 - The bundled Zeek does not add JA3 or JA4 fingerprints. For those, see
@@ -295,7 +338,11 @@ scanner is left out.
    hostnames are refused), gives an authorization reference such as a change ticket, and
    confirms they are authorized.
 
-The results are stored as evidence and parsed like an uploaded Nmap file, so hosts go to Review.
+The results are stored as evidence and parsed like an uploaded Nmap file, so hosts are placed on
+the Network map in their segment (or go to Review when automatic map building is off). A scan
+alone gives no connections and no gateway: it runs behind Docker's NAT, so it sees no MAC
+addresses, and the profiles do not run traceroute. Upload a capture or Zeek conn.log of the same
+network to get edges and gateways.
 
 ### 8.4 What the profiles do
 
@@ -636,7 +683,8 @@ they are unreferenced and take only disk space.
 
 | Symptom | What to check |
 | --- | --- |
-| `set CARTOGRAPHER_DB_PASSWORD in .env` | `.env` is missing a required value, or you ran Compose from another folder. |
+| The UI opens on the server but not from another machine | `CARTOGRAPHER_BIND_ADDRESS` is `127.0.0.1` (the default). See [section 6](#6-serve-it-over-https), "Reaching it from another machine". |
+| `set CARTOGRAPHER_DB_PASSWORD in .env` | `.env` is missing a required value (run `scripts/init-env.sh`), or you ran Compose from another folder. |
 | A container stays `unhealthy` | `docker compose logs <service>`. `cartographer-migrate` must show `exited (0)` before the API starts. |
 | Web page says the API is unreachable | `docker compose ps` and `docker compose logs cartographer-api`. |
 | No setup token in the logs | An administrator already exists. If you never finished setup, `docker compose run --rm cartographer-migrate` prints a new token. |
