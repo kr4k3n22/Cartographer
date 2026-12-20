@@ -31,6 +31,8 @@ class Upstream:
 
     def __init__(self) -> None:
         self.calls: list[dict[str, Any]] = []
+        # Builds the answer from the request body; a fixed sentence when unset.
+        self.answer: Any = None
         upstream = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -59,7 +61,12 @@ class Upstream:
                         "model": body["model"],
                         "choices": [
                             {
-                                "message": {"role": "assistant", "content": "  It runs X.  "},
+                                "message": {
+                                    "role": "assistant",
+                                    "content": upstream.answer(body)
+                                    if upstream.answer
+                                    else "  It runs X.  ",
+                                },
                                 "finish_reason": "stop",
                             }
                         ],

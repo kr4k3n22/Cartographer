@@ -2801,3 +2801,84 @@ class MapFromEvidenceResult(Model):
     relationships_created: int = 0
     gateways: list[GatewayOut] = Field(default_factory=list)
     truncated: bool
+
+
+# --- AI map proposals (ADR 0034) ---------------------------------------------------------------
+
+
+class AiMapProposalRequest(Model):
+    map_id: uuid.UUID | None = None
+    days: int = Field(default=30, ge=1, le=92)
+
+
+class AiMapFact(Model):
+    id: str
+    text: str
+
+
+class AiMapSuggestionOut(Model):
+    id: uuid.UUID
+    run_id: uuid.UUID
+    request_id: uuid.UUID
+    kind: str
+    state: str
+    confidence: str
+    payload: dict[str, Any]
+    problem: str
+    facts: list[AiMapFact]
+    segment_id: uuid.UUID | None
+    asset_id: uuid.UUID | None
+    source_asset_id: uuid.UUID | None
+    target_asset_id: uuid.UUID | None
+    member_ids: list[uuid.UUID]
+    # Current names of the records it is about, by record id.
+    names: dict[str, str]
+    model: str
+    location: str
+    applied: dict[str, Any]
+    review_note: str
+    created_at: datetime
+    reviewed_by_name: str = ""
+    reviewed_at: datetime | None
+
+
+class AiMapChunkOut(Model):
+    request_id: uuid.UUID
+    status: str
+    error: str
+    segments: list[str]
+    assets: list[str]
+    facts: int
+    duration_ms: int | None
+
+
+class AiMapRunOut(Model):
+    id: uuid.UUID
+    map_id: uuid.UUID | None
+    status: str
+    window_start: datetime
+    window_end: datetime
+    created_at: datetime
+    requested_by_name: str
+    model: str
+    location: str
+    chunks: list[AiMapChunkOut]
+    counts: dict[str, int]
+    facts: int
+    note: str = ""
+
+
+class AiMapRunDetail(AiMapRunOut):
+    suggestions: list[AiMapSuggestionOut]
+
+
+class AiMapAccept(Model):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)] | None = None
+    role: Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)] | None = None
+    asset_type: Slug | None = None
+    rel_type: Slug | None = None
+    note: Annotated[str, StringConstraints(max_length=2000)] | None = None
+
+
+class AiMapReject(Model):
+    note: Annotated[str, StringConstraints(max_length=2000)] = ""
