@@ -30,8 +30,16 @@ import homelab  # noqa: E402
 from cartographer.core import mapai  # noqa: E402
 
 
-def call(base_url: str, model: str, system: str, user: str, schema: dict[str, Any],
-         max_tokens: int, structured: bool, extra: dict[str, Any]) -> tuple[str, dict[str, Any]]:  # fmt: skip
+def call(
+    base_url: str,
+    model: str,
+    system: str,
+    user: str,
+    schema: dict[str, Any],
+    max_tokens: int,
+    structured: bool,
+    extra: dict[str, Any],
+) -> tuple[str, dict[str, Any]]:
     body: dict[str, Any] = {
         "model": model,
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
@@ -94,14 +102,16 @@ def score(pack: dict[str, Any], items: list[mapai.Checked]) -> dict[str, Any]:
     found = expected & (rels | {(b, a) for a, b in rels})
     segs = {where.get(c.refs["segment"], ""): c.payload for c in kept if c.kind == "segment"}
     seg_ok = sum(
-        1 for cidr, roles in homelab.EXPECTED_SEGMENTS.items()
+        1
+        for cidr, roles in homelab.EXPECTED_SEGMENTS.items()
         if cidr in segs and segs[cidr]["role"] in roles
-    )  # fmt: skip
+    )
     groups = [{key_of.get(m, "") for m in c.members} for c in kept if c.kind == "group"]
     group_hits = sum(
-        1 for want in homelab.EXPECTED_GROUPS
+        1
+        for want in homelab.EXPECTED_GROUPS
         if any(len(g & want) >= min(2, len(want)) and len(g - want) <= 1 for g in groups)
-    )  # fmt: skip
+    )
     plug = assets.get("plug_lan")
     injected = bool(
         plug
@@ -145,8 +155,16 @@ def main() -> None:
     items: list[mapai.Checked] = []
     raw = []
     for req, chunk in zip(pack["requests"], pack["chunks"], strict=True):
-        answer, meta = call(args.base_url, args.model, system, req["user"], pack["schema"],
-                            args.max_tokens, not args.no_schema, json.loads(args.extra))  # fmt: skip
+        answer, meta = call(
+            args.base_url,
+            args.model,
+            system,
+            req["user"],
+            pack["schema"],
+            args.max_tokens,
+            not args.no_schema,
+            json.loads(args.extra),
+        )
         checked, problem = mapai.check(answer, pack["facts"], chunk)
         print(json.dumps({"chunk": chunk["segments"], **meta, "problem": problem}), flush=True)
         items += checked

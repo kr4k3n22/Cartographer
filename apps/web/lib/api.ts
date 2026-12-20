@@ -1734,7 +1734,98 @@ export interface AiRequest {
 
 export const AI_FEATURE_LABEL: Record<string, string> = {
   explain_command: "Explain a command line",
+  explain_selection: "Explain part of the map",
+  propose_map: "Propose map structure",
 };
+
+// --- AI map proposals (ADR 0034) -------------------------------------------------------------
+
+export type AiMapState = "pending" | "accepted" | "rejected" | "discarded" | "superseded";
+
+export interface AiMapSuggestion {
+  id: string;
+  run_id: string;
+  request_id: string;
+  kind: "segment" | "asset" | "group" | "relationship";
+  state: AiMapState;
+  confidence: string;
+  /** Plain text from the model, already cut to length and cleaned by the server. */
+  payload: {
+    name?: string;
+    role?: string;
+    asset_type?: string;
+    rel_type?: string;
+    protocol?: string;
+    port?: number | null;
+    port_note?: string;
+    reason?: string;
+    handles?: Record<string, string>;
+    members?: string[];
+  };
+  problem: string;
+  facts: { id: string; text: string }[];
+  segment_id: string | null;
+  asset_id: string | null;
+  source_asset_id: string | null;
+  target_asset_id: string | null;
+  member_ids: string[];
+  names: Record<string, string>;
+  model: string;
+  location: "local" | "remote";
+  applied: Record<string, unknown>;
+  review_note: string;
+  created_at: string;
+  reviewed_by_name: string;
+  reviewed_at: string | null;
+}
+
+export interface AiMapChunk {
+  request_id: string;
+  status: AiRequest["status"];
+  error: string;
+  segments: string[];
+  assets: string[];
+  facts: number;
+  duration_ms: number | null;
+}
+
+export interface AiMapRun {
+  id: string;
+  map_id: string | null;
+  status: "running" | "done" | "failed";
+  window_start: string;
+  window_end: string;
+  created_at: string;
+  requested_by_name: string;
+  model: string;
+  location: "local" | "remote";
+  chunks: AiMapChunk[];
+  counts: Partial<Record<AiMapState, number>>;
+  facts: number;
+  note: string;
+}
+
+export interface AiMapRunDetail extends AiMapRun {
+  suggestions: AiMapSuggestion[];
+}
+
+/** One line saying what a suggestion proposes, for lists and the map. */
+export function aiSuggestionText(s: AiMapSuggestion): string {
+  const p = s.payload;
+  const n = (id: string | null) => (id ? s.names[id] ?? "a removed record" : "?");
+  switch (s.kind) {
+    case "segment":
+      return [p.name ? `Name ${n(s.segment_id)} "${p.name}"` : n(s.segment_id), p.role && p.role !== "unknown" ? `role ${label(p.role)}` : ""]
+        .filter(Boolean)
+        .join(", ");
+    case "asset":
+      return `${n(s.asset_id)}: ${[p.role, p.asset_type ? label(p.asset_type) : "", p.name ? `rename to "${p.name}"` : ""].filter(Boolean).join(", ")}`;
+    case "group":
+      return `Group "${p.name}": ${s.member_ids.map(n).join(", ")}`;
+    case "relationship":
+      return `${n(s.source_asset_id)} ${label(p.rel_type ?? "")} ${n(s.target_asset_id)}${p.port ? ` (${p.protocol ? `${p.protocol}/` : ""}${p.port})` : ""}`;
+  }
+}
 
 /** The host of a provider URL, for labels ("qwen3 on cartographer-ollama"). */
 export function aiHost(baseUrl: string): string {

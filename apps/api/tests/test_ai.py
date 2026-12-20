@@ -171,6 +171,26 @@ def test_relay_forwards_text_only_and_keeps_the_key_off_plain_http(
     assert "sk-test-secret" not in json.dumps(relay.health())
 
 
+def test_relay_adds_reasoning_effort_only_when_the_operator_sets_it(
+    monkeypatch: pytest.MonkeyPatch, upstream: Upstream
+) -> None:
+    monkeypatch.setenv("CARTOGRAPHER_AI_ALLOWED_URLS", upstream.url)
+    body = {
+        "base_url": upstream.url,
+        "location": "local",
+        "model": "qwen3",
+        "messages": [{"role": "user", "content": "u"}],
+    }
+    _relay_module().chat(body)
+    assert "reasoning_effort" not in upstream.calls[-1]["body"]
+    monkeypatch.setenv("CARTOGRAPHER_AI_REASONING_EFFORT", "None")
+    _relay_module().chat(body)
+    assert upstream.calls[-1]["body"]["reasoning_effort"] == "none"
+    monkeypatch.setenv("CARTOGRAPHER_AI_REASONING_EFFORT", "max")
+    with pytest.raises(SystemExit):
+        _relay_module()
+
+
 # --- API --------------------------------------------------------------------------------------
 
 

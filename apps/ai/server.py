@@ -23,7 +23,8 @@ The relay does not trust its caller:
   never returned and never stored in the database.
 - Redirects are not followed, replies are size-capped, and only "system" and "user" messages
   with plain text are forwarded (no tools, no images). A JSON schema for the answer's shape may
-  be passed on as response_format.
+  be passed on as response_format. CARTOGRAPHER_AI_REASONING_EFFORT, when set, is added as
+  reasoning_effort.
 
 Standard library only.
 """
@@ -48,6 +49,11 @@ MAX_REPLY = 2 * 1024 * 1024
 MAX_MESSAGES = 8
 MAX_TOKENS = 16384
 MAX_SCHEMA = 64 * 1024
+# Optional: sent as "reasoning_effort" with every chat request. "none" turns thinking off for
+# Ollama's Qwen 3.5/3.6 and Gemma 4 models. Leave unset for servers that reject the field.
+REASONING_EFFORT = os.environ.get("CARTOGRAPHER_AI_REASONING_EFFORT", "").strip().lower()
+if REASONING_EFFORT not in ("", "none", "low", "medium", "high"):
+    raise SystemExit("CARTOGRAPHER_AI_REASONING_EFFORT must be none, low, medium or high.")
 
 
 class Refused(Exception):  # noqa: N818 - mirrors the scanner
@@ -261,6 +267,8 @@ def chat(body: dict[str, Any]) -> dict[str, Any]:
     response_format = body.get("response_format")
     if response_format is not None:
         payload["response_format"] = check_response_format(response_format)
+    if REASONING_EFFORT:
+        payload["reasoning_effort"] = REASONING_EFFORT
     started = time.monotonic()
     reply = target.request("POST", "/chat/completions", payload)
     choices = reply.get("choices")
