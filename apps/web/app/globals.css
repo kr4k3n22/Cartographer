@@ -276,7 +276,8 @@
   .segment-node .badge.ai-tag { background: transparent; }
   .legend-line.ai { border-top: 2px dotted var(--ai); }
   .ai-list li { margin: 0; }
-  .ai-row { display: flex; gap: 6px; width: 100%; text-align: left; padding: 2px 4px; border-radius: var(--radius); }
+  button.link.ai-row { display: flex; align-items: baseline; gap: 8px; width: 100%; text-align: left; padding: 2px 4px; border-radius: var(--radius); }
+  .ai-row > .muted { flex: none; text-decoration: none; }
   .ai-row.active { background: var(--line-soft); }
   .ai-facts li { margin: 0 0 4px; }
   .device-tag { display: inline-flex; align-items: center; gap: 4px; }
