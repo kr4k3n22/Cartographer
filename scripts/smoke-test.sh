@@ -109,9 +109,10 @@ printf '%s' "$summary" | python3 -c '
 import json, sys
 s = json.load(sys.stdin)
 assert s["conversations"] == 4, s
-assert s["events_by_protocol"] == {"dns": 1, "http": 1, "tls": 1}, s
+# tcp_syn: the SYN and SYN-ACK header values from tcp-syn.zeek (ADR 0037).
+assert s["events_by_protocol"] == {"dns": 1, "http": 1, "tls": 1, "tcp_syn": 2}, s
 ' || fail "unexpected traffic summary: $summary"
-echo "ok: packet capture reconstructed by Zeek (4 sessions, DNS, HTTP and TLS events)"
+echo "ok: packet capture reconstructed by Zeek (4 sessions, DNS, HTTP, TLS and TCP SYN events)"
 
 # Historical imports: a Zeek conn.log and a Splunk tstats export, then a two-window comparison.
 wait_job() {
