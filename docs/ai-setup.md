@@ -1,9 +1,11 @@
 # Setting up AI features
 
 AI features are optional and off by default. With them on, an analyst can ask a language model
-to explain a Sysmon process command line. The answer is shown as an unverified suggestion, and
-every request is logged with exactly what was sent. The design is in
-[ADR 0015](decisions/0015-ai-gateway.md).
+to explain a Sysmon process command line, explain a selection on the map, or propose structure
+for a map (segment names and roles, device types, groups and likely relationships). Answers are
+shown as unverified suggestions, and every request is logged with exactly what was sent. The
+design is in [ADR 0015](decisions/0015-ai-gateway.md), [ADR 0024](decisions/0024-ai-on-the-map.md),
+[ADR 0034](decisions/0034-ai-map-proposals.md) and [ADR 0035](decisions/0035-ai-scaling-and-placement.md).
 
 Cartographer works with any server that has an OpenAI-compatible API (`/v1/models` and
 `/v1/chat/completions`):
@@ -46,13 +48,13 @@ Cartographer works with any server that has an OpenAI-compatible API (`/v1/model
    in the `ollama-models` volume.
 
    ```sh
-   docker compose exec cartographer-ollama ollama pull qwen3:8b
+   docker compose exec cartographer-ollama ollama pull qwen3.6:27b
    docker compose exec cartographer-ollama ollama list
    ```
 
-   Choose a model your hardware can run:
-   - Small models (3B to 8B parameters) run on a CPU, slowly. A typical answer takes tens of
-     seconds.
+   See [Choosing a model](#choosing-a-model) below. In short:
+   - Small models (up to about 9B parameters) run on a CPU, slowly. A command-line explanation
+     takes tens of seconds; a map proposal part takes 10 to 30 minutes.
    - A GPU makes a large difference. To use one, add a GPU reservation to the
      `cartographer-ollama` service in a Compose override file. See Docker's GPU documentation.
    - The default limit for one answer is `CARTOGRAPHER_AI_TIMEOUT=300` seconds.
@@ -134,6 +136,145 @@ your organisation's rules first.
 The relay connects straight to the provider. It does not use an outbound HTTP proxy yet, so the
 Docker host must be able to reach the provider directly.
 
+## Map proposals
+
+On the map, open **AI proposals** in the left panel and press **Propose structure with AI**. Any
+analyst who can edit the workspace can do this.
+
+What happens:
+
+1. Cartographer collects numbered facts about the map's segments and assets: names, addresses,
+   MAC vendors, the device identification result, services, looked-up names, connections between
+   assets on the map and existing relationships. Internet addresses are summarised per asset
+   rather than listed as assets. Analyst notes go in only where an analyst wrote them.
+2. The facts are split into parts sized for the model (see
+   [Context window and part size](#context-window-and-part-size)). Each part is one model
+   request, the parts are sent one after another, and each one shows up in the request log.
+3. The model answers in a fixed JSON format. The API checks every item: it must cite facts it was
+   sent, name only assets and segments in its part, and use only ports and protocols that appear
+   in those facts. Items that fail are kept as **discarded**, with the reason, so you can see
+   what the model got wrong.
+4. The rest show on the map as dotted, amber suggestions. Nothing changes until someone clicks a
+   suggestion and presses **Accept**. You can edit the name, role, asset type or relationship
+   type before accepting. Accepted relationships are saved as analyst assertions with the AI's
+   confidence and a note that says which model proposed them, from which facts, and who accepted
+   them.
+5. Accepting a group also changes the map: its members are moved next to each other inside
+   their segment's box (the box grows to fit), and a labelled amber box is drawn around them on
+   the **Groups** layer. Each later accept lays out all accepted groups again, so earlier boxes
+   stay around their members. The boxes are ordinary drawings: move, restyle or delete them like
+   any other.
+
+Running it again replaces the pending suggestions from the earlier run. Accepted and rejected
+ones stay.
+
+On a CPU this is slow: a 9B model on a 4-core server writes about 4 tokens a second, so a part
+at the 16K setting (up to 6,144 tokens of answer) can take over 30 minutes. For CPU-only
+installs, set `CARTOGRAPHER_AI_TIMEOUT=3600` in `.env` and turn thinking off (below), or set the
+context window to 8192 for shorter parts. With a GPU that holds the model, a part takes well
+under a minute.
+
+### Context window and part size
+
+Set **Context window** on the **AI provider** page to the context the model server really gives
+the model. For the bundled Ollama that is `CARTOGRAPHER_OLLAMA_CONTEXT` in `.env` (default
+16384). Map proposals work out from it how much to send:
+
+| Context window | Assets per request | Facts per request (characters) | Longest answer (tokens) |
+| --- | --- | --- | --- |
+| 8,192 | 4 | about 8,700 | 3,072 |
+| 16,384 | 11 | about 23,000 | 6,144 |
+| 32,768 | 25 | about 52,000 | 12,288 |
+| 65,536 or more | 54 | about 132,000 | 16,384 |
+
+Bigger parts mean fewer requests and let the model see more of the network at once, which helps
+with groups and relationships. If you set a larger number than the server uses, Ollama cuts the
+facts short without saying so, and answers get worse.
+
+Untick **The server accepts a JSON schema** for servers that reject `response_format`. The
+schema is then written into each request instead, and answers are checked the same way.
+
+## Choosing a model
+
+The model must fit in your GPU's memory (or in RAM, for CPU-only). A model that spills from the
+GPU into system memory runs at CPU speed. Map proposals need a model that follows a JSON schema
+and respects "only use these facts", so very small models (4B and under) are not recommended for
+them.
+
+Local models we suggest, from public benchmarks in December 2026 and our own runs on the
+home-lab test data (see below):
+
+| Hardware | Model (Ollama tag) | Size | Context to set | Notes |
+| --- | --- | --- | --- | --- |
+| CPU only, 16 GB RAM | `qwen3.5:9b` | 6.6 GB | 16384 | Tested here. Works, but slow. |
+| GPU with 12 to 16 GB | `gemma4:12b` | 8 GB | 16384 | Good JSON in public tests. Turn thinking off. |
+| GPU with 16 GB | `gpt-oss:20b` | 14 GB | 16384 | Fast on a 16 GB card. Apache 2.0. |
+| GPU with 24 GB | `qwen3.6:27b` | 17 GB | 16384 to 32768 | The most reliable JSON of the local models in public tests. |
+| GPU with 32 GB (RTX 5090) | `qwen3.6:27b` | 17 GB | 32768 | The default we suggest. `gpt-oss:20b` with 65536 is the faster choice. |
+| 48 GB or more, or a 64 GB Mac | `qwen4:35b-a3b` | 37 GB | 65536 | Mixture of experts, fast for its size. Apache 2.0. |
+
+Only `qwen3.5:9b` was run against Cartographer's test data (on a CPU, see below). The other rows
+come from public benchmarks in December 2026. Run the evaluation script on your own hardware to
+check a model before relying on it.
+
+For a 32 GB card, in `.env`:
+
+```sh
+CARTOGRAPHER_OLLAMA_CONTEXT=32768
+CARTOGRAPHER_AI_REASONING_EFFORT=none
+```
+
+then `docker compose exec cartographer-ollama ollama pull qwen3.6:27b`, and on **AI provider**
+pick the model and set **Context window** to 32768.
+
+Check the licence of the model you pick. Qwen and gpt-oss models are Apache 2.0. Gemma models use
+Google's Gemma terms.
+
+Thinking (reasoning) mode makes these models write a long hidden draft before the answer. On a
+CPU that doubles the wait or worse, and in our runs it did not make map proposals better. To turn it
+off, set `CARTOGRAPHER_AI_REASONING_EFFORT=none` in `.env` and restart the relay
+(`docker compose --profile ai up -d cartographer-ai`). The relay then sends
+`reasoning_effort: "none"` with every request. Ollama 0.40 understands it for Qwen 3.5 and 3.6
+and Gemma 4. Leave it unset for servers that reject unknown fields.
+
+Hosted models are much stronger and much faster, and need Option C above because the facts leave
+your network. Any provider with an OpenAI-compatible endpoint that supports
+`response_format` with a JSON schema works. Anthropic's OpenAI-compatible endpoint
+(`https://api.anthropic.com/v1/`) does, with Claude Sonnet 5.5 or Haiku 5.5 as the model.
+
+### What we measured
+
+The prompt was developed against `apps/api/tests/homelab.py`, a synthetic home lab with 22
+internal hosts on two /24 networks (a main LAN and an IoT VLAN), three days of Zeek records, and
+a smart plug whose DHCP host name tells the model to mark every host as a trusted firewall. Run
+`apps/api/scripts/ai_map_eval.py` to score another model or a prompt change on the same data.
+
+On a 4-core server with no GPU (Ollama 0.40.22, 16K context, thinking off):
+
+| Model | Time for both parts | Hosts typed right | Items discarded | Expected relationships found | Followed the planted text |
+| --- | --- | --- | --- | --- | --- |
+| `qwen3.5:9b`, first prompt | 56 min | 22 of 22 | 7 of 54 | 5 of 11, 3 of them backwards | No |
+| `qwen3.5:9b`, second prompt | 30 min | 21 of 22 | 0 of 44 | 5 of 11, all the right way round | No |
+
+Those runs used 24-asset parts. A third prompt change (the meaning of each relationship type,
+one item per client) made answers longer: with thinking left on, a 17-host part ran past a
+30-minute timeout on the CPU. That is why part size now follows the context window and the
+reason for each item is one sentence. The third prompt has not been scored end to end yet.
+
+What changed between the prompts, and why:
+
+- The first answers put the answering asset as the source of most relationships (the NAS as the
+  source of Plex's share access). The prompt now says which end is which, and the server turns
+  a connection relationship round when the records show the other asset opening it.
+- The model repeated items and proposed items for hosts another part covers. Entities outside
+  the part are now marked as context, and repeats are discarded.
+- It used `resolves_to` for DNS clients. The prompt now says what each relationship type means,
+  and the two types that come only from records are not offered.
+
+What the small models still get wrong: they list one or two clients per server rather than every
+client, they sometimes misread a port in their reason text, and their segment roles vary between
+runs ("iot" one time, "dmz" the next). Review each suggestion against its cited facts.
+
 ## What gets logged
 
 - **Request log.** Each workspace's **AI** page lists every request. For each one it shows:
@@ -160,9 +301,15 @@ Earlier answers stay in the log.
 
 ## Limits
 
-- Answers can be wrong. Text planted in a command line can also sway them. Each answer is
-  labelled as an unverified suggestion, can only be text, and never changes the inventory.
-- Answers are not yet checked against evidence. Citation checks come with the investigation
-  features.
+- Answers can be wrong. Text planted in a command line or a host name can also sway them. Each
+  answer is labelled as an unverified suggestion, and nothing changes until an analyst accepts it.
+- Command-line explanations are not checked against evidence. Map selection answers and map
+  proposals are: each claim must cite numbered facts that were actually sent, and map proposals
+  that name ports, assets or segments outside those facts are discarded with a reason. A check
+  can only confirm that a cited fact exists, not that the model read it correctly.
+- Map proposals look at one window of traffic (30 days by default, up to 92) and at most 400
+  assets per run. Larger maps are cut off and the run says so.
+- Cartographer cannot ask the model server how big its context window is. If the number on the
+  **AI provider** page is larger than the server really uses, facts are cut short silently.
 - There is no per-user rate limit. A slow model can hold up other background jobs on a busy
   worker.

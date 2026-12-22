@@ -108,7 +108,7 @@ def load_settings(db: Session) -> AiSettings:
     """The settings row, or an unsaved default when no administrator has set one up."""
     return db.get(AiSettings, 1) or AiSettings(
         id=1, enabled=False, base_url="", model="", location="local", max_output_tokens=700,
-        temperature=0.2,
+        temperature=0.2, context_window=16384, structured_output=True,
     )  # fmt: skip
 
 
@@ -258,15 +258,16 @@ def run(db: Session, request_id: uuid.UUID) -> AiRequest:
         {"role": "user", "content": req.input_text},
     ]
     structured = req.feature == mapai.FEATURE
+    budget = mapai.Budget.for_context(cfg.context_window)
     try:
         reply = chat(
             cfg,
             messages,
-            max_tokens=max(cfg.max_output_tokens, mapai.MAX_OUTPUT_TOKENS) if structured else None,
+            max_tokens=max(cfg.max_output_tokens, budget.output_tokens) if structured else None,
             response_format=(
                 {"type": "json_schema",
                  "json_schema": {"name": "map_proposals", "schema": mapai.schema(), "strict": True}}
-                if structured else None
+                if structured and cfg.structured_output else None
             ),
         )  # fmt: skip
     except RelayError as exc:

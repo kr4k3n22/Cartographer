@@ -1483,10 +1483,21 @@ class AiSettings(Base):
         Integer, server_default=text("700"), nullable=False
     )
     temperature: Mapped[float] = mapped_column(Float, server_default=text("0.2"), nullable=False)
+    # The model's context window in tokens, as the model server is set up to use it. Map
+    # proposals size their parts and answers from it (ADR 0034).
+    context_window: Mapped[int] = mapped_column(
+        Integer, server_default=text("16384"), nullable=False
+    )
+    # Send a JSON schema (response_format) with structured requests. Off for servers that
+    # reject it; the schema is then described in the request instead.
+    structured_output: Mapped[bool] = mapped_column(server_default=text("true"), nullable=False)
     updated_at: Mapped[datetime] = _created()
     updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     __table_args__ = (
         CheckConstraint("id = 1", name="ck_ai_settings_single"),
+        CheckConstraint(
+            "context_window BETWEEN 8192 AND 1048576", name="ck_ai_settings_context_window"
+        ),
         CheckConstraint("location IN ('local', 'remote')", name="ck_ai_settings_location"),
     )
 

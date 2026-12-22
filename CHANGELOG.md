@@ -24,6 +24,17 @@
   baselines again to get counts without the duplicates.
 
 ### Added
+- Map proposals scale with the model (ADR 0035, migration 0027_ai_context_window). The AI
+  provider page has a context window setting; parts, facts per request and the answer limit are
+  worked out from it (4 assets per request at 8K, 11 at 16K, 25 at 32K, 54 at 64K and more). A
+  switch turns off `response_format` for servers that reject it; the schema is then sent in the
+  request instead.
+- Accepting an AI-proposed group moves its members next to each other inside their segment's box
+  and draws a labelled box around them on a "Groups" layer. Later accepts keep earlier groups'
+  boxes around their members.
+- `docs/ai-setup.md` has the map proposals guide: how proposals work, part sizes by context
+  window, a model table by GPU size (Qwen 3.6 27B with a 32K context for a 32 GB card) and the
+  results of the prompt runs on the home-lab test data.
 - Live traffic (ADR 0038). The Traffic page has a **Live** tab: the newest 5 minutes to 24 hours
   of connection records, refreshed every 5 seconds, as device pairs (asset names, services,
   counts, bytes, activity over the window) and as individual connections, newest first. Click a

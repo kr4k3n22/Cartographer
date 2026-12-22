@@ -1861,6 +1861,8 @@ class AiSettingsOut(Model):
     remote_acknowledged_by: str
     max_output_tokens: int
     temperature: float
+    context_window: int
+    structured_output: bool
     updated_at: datetime | None
     updated_by: str
 
@@ -1881,6 +1883,9 @@ class AiSettingsUpdate(Model):
     remote_acknowledged: bool = False
     max_output_tokens: int = Field(default=700, ge=50, le=4096)
     temperature: float = Field(default=0.2, ge=0, le=2)
+    # The context window the model server gives the model (Ollama: OLLAMA_CONTEXT_LENGTH).
+    context_window: int = Field(default=16384, ge=8192, le=1048576)
+    structured_output: bool = True
 
 
 class AiModelsQuery(Model):

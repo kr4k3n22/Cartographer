@@ -190,6 +190,7 @@ export function AiSuggestionPanel({
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ["ai-map-suggestions", workspaceId] });
     void qc.invalidateQueries({ queryKey: ["map", workspaceId] });
+    void qc.invalidateQueries({ queryKey: ["annotations", workspaceId] });
     void qc.invalidateQueries({ queryKey: ["assets", workspaceId] });
     void qc.invalidateQueries({ queryKey: ["segments", workspaceId] });
     void qc.invalidateQueries({ queryKey: ["ai-map-run", workspaceId] });
@@ -295,7 +296,7 @@ export function AiSuggestionPanel({
           </label>
           <p className="small muted" style={{ margin: 0 }}>
             {x.kind === "group"
-              ? "Accepting tags each asset with the group's name."
+              ? "Accepting tags each asset with the group's name, moves them next to each other inside their segment on this map, and draws a labelled box around them on the Groups layer."
               : x.kind === "relationship"
                 ? "Accepting records the relationship as your assertion, with this suggestion noted in its description."
                 : "Accepting makes the change as your decision, noted in the description and the audit log."}
