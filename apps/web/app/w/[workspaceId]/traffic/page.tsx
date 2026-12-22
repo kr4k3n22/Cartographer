@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useState, type FormEvent } from "react";
 import { TrafficCompare } from "@/components/TrafficCompare";
 import { TrafficGraph } from "@/components/TrafficGraph";
+import { LiveTrafficView } from "@/components/LiveTraffic";
 import {
   api,
   baseName,
@@ -32,8 +33,9 @@ import { useWorkspace } from "@/lib/workspace";
 import { Time } from "@/components/Time";
 import { useTime } from "@/lib/timezone";
 
-type View = "hosts" | "communications" | "sessions" | "events" | "endpoint" | "graph" | "compare";
+type View = "live" | "hosts" | "communications" | "sessions" | "events" | "endpoint" | "graph" | "compare";
 const VIEWS: [View, string][] = [
+  ["live", "Live"],
   ["hosts", "Hosts"],
   ["communications", "Communications"],
   ["sessions", "Sessions"],
@@ -220,7 +222,7 @@ function Traffic() {
   const [eventProtocol, setEventProtocol] = useState("");
   const [search, setSearch] = useState("");
   const [offset, setOffset] = useState(0);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(params.get("conversation"));
   const [range, setRange] = useState({ start: "", end: "" });
   const [rangeInput, setRangeInput] = useState({ start: "", end: "" });
   const [includeDerived, setIncludeDerived] = useState(false);
@@ -352,6 +354,8 @@ function Traffic() {
           <button>Filter</button>
           {host && <button type="button" onClick={() => { setHost(""); setHostInput(""); setOffset(0); }}>Clear</button>}
         </form>
+{view !== "live" && (
+          <>
         <form
           className="row"
           onSubmit={(e) => { e.preventDefault(); setRange(rangeInput); setOffset(0); setSelected(null); }}
@@ -372,6 +376,8 @@ function Traffic() {
           <input type="checkbox" checked={includeDerived} onChange={(e) => setIncludeDerived(e.target.checked)} />
           Include derived evidence
         </label>
+          </>
+        )}
       </div>
 
       {s && (
@@ -600,6 +606,21 @@ function Traffic() {
           </span>
           <button disabled={offset + PAGE >= page.total} onClick={() => setOffset(offset + PAGE)}>Next</button>
         </div>
+      )}
+
+      {view === "live" && (
+        <>
+          <LiveTrafficView
+            base={base}
+            workspaceId={ws.id}
+            evidenceId={evidenceId}
+            ingestSourceId={ingestSourceId}
+            host={host}
+            selected={selected}
+            onOpen={setSelected}
+          />
+          {selected && <SessionDetail base={base} id={selected} onClose={() => setSelected(null)} onOpen={(id) => setSelected(id)} />}
+        </>
       )}
 
       {view === "compare" && (

@@ -110,6 +110,8 @@ def conversations(
                 Conversation.workspace_id == ws,
                 Conversation.ts >= start,
                 Conversation.ts < end,
+                # A connection Sysmon and the sensor both recorded counts once (ADR 0031).
+                Conversation.matched_conversation_id.is_(None),
                 *where,
             )
             .order_by(Conversation.ts)

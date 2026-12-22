@@ -49,6 +49,7 @@ import {
   type Relationship,
   type Segment,
 } from "@/lib/api";
+import { isRecent } from "@/lib/live";
 
 type Tone = "danger" | "warn" | "ok" | "accent" | "muted" | "faint" | null;
 /** A pending AI suggestion about a node, shown apart from recorded values until reviewed. */
@@ -214,6 +215,8 @@ export type Overlays = {
   paths: AdversaryPath[];
   highlightedHop: string | null;
   activity: MapActivity | null;
+  /** Live view: only pairs active in the last two minutes of the window keep moving. */
+  live: boolean;
   showRelationships: boolean;
   editingId: string | null;
   pickedAsset: string | null;
@@ -408,7 +411,13 @@ function toFlow(
         source: `asset:${e.source_asset_id}`,
         target: `asset:${e.target_asset_id}`,
         zIndex: 0,
-        data: { connections: e.connections, bytes: e.bytes, services: e.services, max },
+        data: {
+          connections: e.connections,
+          bytes: e.bytes,
+          services: e.services,
+          max,
+          quiet: o.live && !isRecent(e.last_seen, o.activity.range_end),
+        },
       });
     }
   }
