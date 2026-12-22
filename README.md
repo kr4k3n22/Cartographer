@@ -18,9 +18,11 @@ evidence for and against, and lets an analyst merge, mark as not the same, split
 sensors and Windows hosts running Sysmon can push logs as they are written, each with its own
 token, and Sysmon process, connection, credential-access and DNS events appear on the Traffic tab
 (see [docs/deployment.md](docs/deployment.md)). Analysts can keep notes on each device, with
-author, time and edit history. The Baselines tab learns what normal looked like over a training
-window and lists what a later window does differently, labelled as inference and linked to the
-evidence. The Detections tab runs ATT&CK-mapped rules for living-off-the-land and credential
+author, time and edit history. The Traffic tab's Live view shows the newest connections between
+devices as live and folder sources deliver them, pair by pair and one by one, and the map can
+follow along. The Baselines tab learns what normal looked like over a training window, or keeps
+learning from each new batch, and lists what a later window does differently, labelled as
+inference and linked to the evidence. The Detections tab runs ATT&CK-mapped rules for living-off-the-land and credential
 access activity over the stored Sysmon and Zeek records and shows the process chain behind each
 match. Operators can load their own ASN or country database to add networks and countries to
 baselines; none is shipped or downloaded. Each device gets a

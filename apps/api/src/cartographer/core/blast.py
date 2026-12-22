@@ -7,6 +7,9 @@ This is an inference built from three kinds of evidence, each kept apart and cit
 - ``relationship``: relationships an analyst or import recorded between assets.
 - ``account``: an account seen in Sysmon records on a reached asset was also seen on another
   asset. Possible reuse of that account, not observed movement.
+- ``directory``: an account with a session or processes on a reached asset holds a right on
+  another computer in directory collector output (BloodHound): local admin, remote desktop,
+  PowerShell remoting or DCOM, directly or through a group. Potential access, not use.
 
 Reach is computed hop by hop from the starting assets. It describes paths the records show, not
 what an attacker did, and every edge says which records it rests on.
@@ -22,16 +25,28 @@ from sqlalchemy.orm import Session
 
 from cartographer.core.graph import Node, _Builder
 from cartographer.core.hunting import ADMIN_PORTS
+from cartographer.core.identity import RIGHT_TEXT, RIGHTS, split_name
 from cartographer.core.models import (
     Asset,
     AssetIdentifier,
     Conversation,
     EndpointEvent,
     IdentifierKind,
+    IdentityEdge,
+    IdentityObject,
     Relationship,
     Verification,
 )
 
+KINDS = ("admin", "relationship", "account", "directory")
+# The technique a directory right gives the holder, for the first step it enables.
+RIGHT_TECHNIQUE = {
+    "AdminTo": "T1021.002",
+    "CanRDP": "T1021.001",
+    "CanPSRemote": "T1021.006",
+    "ExecuteDCOM": "T1021.003",
+}
+MAX_GROUP_DEPTH = 10
 MAX_DEPTH = 3
 MAX_ASSETS = 300
 EDGES_PER_HOP = 400
@@ -99,7 +114,7 @@ def compute(
     end: datetime,
     kinds: set[str] | None = None,
 ) -> Reach:
-    kinds = kinds or {"admin", "relationship", "account"}
+    kinds = kinds or set(KINDS)
     found = set(db.scalars(select(Asset.id).where(Asset.workspace_id == ws, Asset.id.in_(seeds))))
     reach = Reach(seeds=[s for s in seeds if s in found])
     reach.hops = {s: 0 for s in reach.seeds}
@@ -248,12 +263,17 @@ def compute(
                                     "basis": "inferred",
                                     "detail": f"account {u} also seen on {c}",
                                     "technique": "T1078",
+                                    "account": u,
                                     "count": int(n),
                                     "first_seen": None,
                                     "last_seen": last,
                                     "evidence_ids": _ev(ev),
                                 },
                             )
+
+        if "directory" in kinds:
+            for src, dst, edge in _directory(db, ws, frontier, builder, start, end):
+                add(src, dst, edge)
 
         room = MAX_ASSETS - len(reach.hops)
         for a in sorted(new)[:room]:
@@ -269,3 +289,126 @@ def compute(
             "and are left out."
         )
     return reach
+
+
+def _directory(
+    db: Session,
+    ws: uuid.UUID,
+    frontier: set[uuid.UUID],
+    builder: _Builder,
+    start: datetime,
+    end: datetime,
+) -> list[tuple[uuid.UUID, uuid.UUID, dict[str, Any]]]:
+    """Rights on other computers held by accounts present on the frontier, from BloodHound.
+
+    An account is present on a host when the collector saw a session there or Sysmon saw it
+    run processes there in the window. Its rights, held directly or through groups, point at
+    computers that are resolved to assets by name."""
+    objects = {
+        o.sid: o
+        for o in db.scalars(select(IdentityObject).where(IdentityObject.workspace_id == ws))
+    }
+    if not objects:
+        return []
+    edges = list(db.scalars(select(IdentityEdge).where(IdentityEdge.workspace_id == ws)))
+    computers = {sid: o.name.lower() for sid, o in objects.items() if o.object_type == "computer"}
+    names = _names(db, ws, frontier)
+
+    def on_frontier(name: str) -> uuid.UUID | None:
+        return names.get(name) or names.get(name.split(".")[0])
+
+    users_by_key: dict[str, str] = {}
+    for sid, o in objects.items():
+        if o.object_type != "user":
+            continue
+        raw = o.name if "@" in o.name or not (o.sam and o.domain) else f"{o.sam}@{o.domain}"
+        parts = split_name(raw)
+        if parts:
+            users_by_key[f"{parts[1]}\\{parts[0]}" if parts[1] else parts[0]] = sid
+
+    # (user SID, frontier asset) -> how the account was seen there, and the records.
+    present: dict[tuple[str, uuid.UUID], tuple[str, list[str]]] = {}
+    for e in edges:
+        if e.kind == "HasSession" and e.source_sid in computers and e.target_sid in objects:
+            host = on_frontier(computers[e.source_sid])
+            if host is not None:
+                present.setdefault((e.target_sid, host), ("session seen by the collector", []))[
+                    1
+                ].append(str(e.evidence_id))
+    if names:
+        computer = func.lower(EndpointEvent.computer)
+        for raw, c, ev in db.execute(
+            select(EndpointEvent.user_name, computer,
+                   func.array_agg(func.distinct(EndpointEvent.evidence_id)))
+            .where(EndpointEvent.workspace_id == ws, EndpointEvent.user_name != "",
+                   EndpointEvent.ts >= start, EndpointEvent.ts < end,
+                   or_(computer.in_(list(names)),
+                       func.split_part(computer, ".", 1).in_(list(names))))
+            .group_by(EndpointEvent.user_name, computer)
+        ):  # fmt: skip
+            parts = split_name(raw)
+            host = on_frontier(c)
+            if parts is None or host is None:
+                continue
+            found_sid = users_by_key.get(f"{parts[1]}\\{parts[0]}" if parts[1] else parts[0])
+            if found_sid is not None:
+                present.setdefault((found_sid, host), ("ran processes (Sysmon)", _ev(ev)))
+    if not present:
+        return []
+
+    member_of: dict[str, set[str]] = {}
+    rights: dict[str, list[IdentityEdge]] = {}
+    for e in edges:
+        if e.kind == "MemberOf":
+            member_of.setdefault(e.source_sid, set()).add(e.target_sid)
+        elif e.kind in RIGHTS:
+            rights.setdefault(e.source_sid, []).append(e)
+
+    def holders(sid: str) -> list[tuple[str, str]]:
+        """The SID itself and every group it is in, with the group's name for the text."""
+        out, seen, frontier_g = [(sid, "")], {sid}, list(member_of.get(sid, ()))
+        for _ in range(MAX_GROUP_DEPTH):
+            nxt: list[str] = []
+            for g in frontier_g:
+                if g in seen:
+                    continue
+                seen.add(g)
+                o = objects.get(g)
+                out.append((g, o.name if o else g))
+                nxt.extend(member_of.get(g, ()))
+            frontier_g = nxt
+        return out
+
+    found: list[tuple[uuid.UUID, str, str, str, str, IdentityEdge, list[str]]] = []
+    for (sid, host), (how, ev) in sorted(present.items(), key=lambda x: (x[0][0], str(x[0][1]))):
+        for holder, via in holders(sid):
+            for r in rights.get(holder, ()):
+                if r.target_sid in computers:
+                    found.append((host, sid, how, via, computers[r.target_sid], r, ev))
+    targets = builder.assets_for_hosts({f[4] for f in found})
+    out: list[tuple[uuid.UUID, uuid.UUID, dict[str, Any]]] = []
+    for host, sid, how, via, comp, r, ev in found:
+        dst = targets.get(comp)
+        if dst is None:
+            continue
+        account = objects[sid].name
+        out.append(
+            (
+                host,
+                dst,
+                {
+                    "kind": "directory",
+                    "basis": "inferred",
+                    "detail": f"{account} ({how}) {RIGHT_TEXT[r.kind]} on {comp}"
+                    + (f" through group {via}" if via else ""),
+                    "technique": RIGHT_TECHNIQUE[r.kind],
+                    "account": account,
+                    "right": r.kind,
+                    "count": 1,
+                    "first_seen": None,
+                    "last_seen": None,
+                    "evidence_ids": list(dict.fromkeys([str(r.evidence_id), *ev]))[:3],
+                },
+            )
+        )
+    return out

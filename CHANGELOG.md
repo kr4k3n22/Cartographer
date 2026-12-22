@@ -2,34 +2,72 @@
 
 ## Unreleased
 
+### Changed
+- Rewrote copy that read as terse or machine-written. The README's status paragraph is now a
+  "What it does today" section split by area, the roadmap states are brought up to date, and the
+  install guide's troubleshooting table uses full sentences. In the app, empty states and short
+  messages now say what is missing (for example "No ASN or country file is loaded" instead of
+  "Nothing loaded", and "The API is not answering" instead of "API unreachable"). The map's AI
+  button reads **Ask the model to suggest structure** and uses a plain grid icon instead of the
+  sparkles icon. A few short API error messages were written out in full ("The start time must
+  be before the end time."). No behavior changed.
+
 ### Fixed
 - The asset panel gave the split form and the edit form the same React key, which React warned
   about in development.
 - Editing a segment that had a CIDR failed with a server error (the audit record could not hold
   the network value). Present since M1.
 
+### Changed
+- Baselines, hunting views, the overview and server role inference count a connection that both
+  Sysmon and the network sensor recorded once, from the sensor (the gap left by ADR 0031). Build
+  baselines again to get counts without the duplicates.
+
 ### Added
-- Known vulnerabilities by version (ADR 0037, migration 0029_vulnerabilities). A system
-  administrator loads NVD CVE JSON 2.0 feeds and the CISA KEV catalog from the reference folder
-  ("Vulnerability data" on the reference admin page). Large feeds are read in a stream. A new
-  Vulnerabilities page and a section on the asset panel list the CVEs whose affected versions
-  include a version recorded for the asset. Versions come from scan banners and CPEs, Zeek SSH
-  banners, and an identified iOS or iPadOS version, which is marked inferred. KEV entries come
-  first, with CISA's due date and required action. Each match says how it matched. Banners from
-  distribution packages carry a backport caveat, and CVEs that need another product or platform
-  are marked. Results are labelled "matched by version". The NVD notice appears wherever NVD data
-  does. No exploit links.
-- TCP stack fingerprints for device identification. `apps/packets/tcp-syn.zeek` logs SYN and
-  SYN-ACK header values to a new `tcp_syn` log, which uploaded captures use and sensors can
-  load. Nmap XML imports keep reply TTLs (`reply_ttls`). Initial TTL 128 suggests Windows,
-  window scale 7 with timestamps suggests Linux, window 65535 with scale 6 suggests the BSD
-  family (Apple, FreeBSD, PlayStation), and 255 suggests a network device. These are weak
-  hints.
-- JA4 TLS client fingerprints matched against an operator-supplied list (`ja4db.json` or
-  `ja4.csv` in the reference folder). No list ships with Cartographer. JA4+ methods under the
-  FoxIO licence are not read.
-- About 60 more MAC vendor rules that map registry names to device classes (cameras, routers
-  and access points, printers, smart home devices, phone makers, virtualisation).
+- Likely lateral movement paths in the blast radius (ADR 0036, migration
+  0028_blast_assessments). For each reached asset the panel shows the strongest route from the
+  starting assets, each step mapped by a fixed playbook to the ATT&CK techniques it would need
+  first, the move itself and what usually follows, with the record that would confirm each one.
+  Steps cite the connections, relationships, shared accounts or directory rights behind them,
+  process starts on the target that fit a technique (WMI, WinRM, service and RDP patterns) and
+  detection matches on either end, and carry a rule-based confidence with the reasons in words.
+  Paths can be kept for review and, with AI on, sent to the model as numbered facts for a second
+  opinion in a fixed JSON schema; answers that cite facts not sent, name unknown techniques or
+  steps, or cite facts from another path are dropped with the reason. Accepting a path saves it
+  as an adversary path with status "hypothesis" and inferred hops; rejecting keeps a note. Every
+  step is audited.
+- Blast radius follows directory rights from BloodHound files (`kind=directory`): an account
+  with a session or processes on a reached host carries its local admin, remote desktop,
+  PowerShell remoting and DCOM rights, directly or through groups.
+- Map proposals scale with the model (ADR 0035, migration 0027_ai_context_window). The AI
+  provider page has a context window setting; parts, facts per request and the answer limit are
+  worked out from it (4 assets per request at 8K, 11 at 16K, 25 at 32K, 54 at 64K and more). A
+  switch turns off `response_format` for servers that reject it; the schema is then sent in the
+  request instead.
+- Accepting an AI-proposed group moves its members next to each other inside their segment's box
+  and draws a labelled box around them on a "Groups" layer. Later accepts keep earlier groups'
+  boxes around their members.
+- `docs/ai-setup.md` has the map proposals guide: how proposals work, part sizes by context
+  window, a model table by GPU size (Qwen 3.6 27B with a 32K context for a 32 GB card) and the
+  results of the prompt runs on the home-lab test data.
+- Live traffic (ADR 0038). The Traffic page has a **Live** tab: the newest 5 minutes to 24 hours
+  of connection records, refreshed every 5 seconds, as device pairs (asset names, services,
+  counts, bytes, activity over the window) and as individual connections, newest first. Click a
+  pair for its connections and a connection for its detail. Rows that arrived since the last
+  refresh are marked; updates can be paused. The header says how old the newest record and the
+  last batch are. Each pair can be marked new or known against a chosen baseline. API:
+  `GET /workspaces/{id}/traffic/live`.
+- The map's Observed traffic layer has a **Live** switch (last 5, 15 or 60 minutes, refreshed
+  every 10 seconds; only recently active pairs keep moving). Selecting a traffic line lists its
+  individual connections, linked to the session detail. The activity endpoint takes
+  `last_minutes`; `traffic/conversations` takes `newest_first`.
+- Baselines that keep learning (ADR 0038, migration 0030_following_baselines). Tick **Keep
+  learning from new data** when building a baseline, or use **Follow new data** on an existing
+  one (it is recomputed from its start). Each import that finishes is then read into the
+  baseline within about a minute, and the baseline page lists what each one added. Compared with
+  a window, only what it had seen before the window counts as known. Entries of fixed baselines
+  can no longer be changed in the database at all. New setting
+  `CARTOGRAPHER_BASELINE_FOLLOW_SECONDS` (60).
 - AI map proposals (ADR 0034, migration 0026_ai_map_proposals). On the map, **Propose structure
   with AI** sends numbered facts about the map's segments and assets (identity, device
   identification, services, looked-up names, connections between assets, recorded relationships)

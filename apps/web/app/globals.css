@@ -201,6 +201,10 @@
   label.field.inline { flex-direction: row; align-items: center; gap: 6px; }
   .blast-hop { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; font-size: 12px; font-weight: 600; }
   .blast-edge { padding-left: 10px; border-left: 1px solid var(--border); margin-top: 2px; }
+  .blast-path { border-top: 1px solid var(--border); padding-top: 4px; }
+  .blast-path > summary { cursor: pointer; list-style-position: outside; }
+  .blast-roles { line-height: 1.5; }
+  .blast-ai { padding-left: 10px; border-left: 2px solid var(--warn); }
   .cited .cite { font-family: var(--font-mono, ui-monospace, monospace); font-size: 11px; padding: 0 3px; margin: 0 1px; border-radius: 3px; background: var(--accent-soft); color: var(--accent); text-decoration: none; vertical-align: 1px; }
   .cited .cite.unknown { background: var(--danger-soft); color: var(--danger); }
   tr.ev-row:target td { background: var(--accent-soft); }
@@ -276,7 +280,8 @@
   .segment-node .badge.ai-tag { background: transparent; }
   .legend-line.ai { border-top: 2px dotted var(--ai); }
   .ai-list li { margin: 0; }
-  .ai-row { display: flex; gap: 6px; width: 100%; text-align: left; padding: 2px 4px; border-radius: var(--radius); }
+  button.link.ai-row { display: flex; align-items: baseline; gap: 8px; width: 100%; text-align: left; padding: 2px 4px; border-radius: var(--radius); }
+  .ai-row > .muted { flex: none; text-decoration: none; }
   .ai-row.active { background: var(--line-soft); }
   .ai-facts li { margin: 0 0 4px; }
   .device-tag { display: inline-flex; align-items: center; gap: 4px; }
@@ -755,3 +760,16 @@
   .rep-figure { break-inside: avoid; }
   @page { margin: 16mm 14mm; }
 }
+
+/* Live traffic (ADR 0038) */
+@layer components {
+  .spark { display: inline-flex; align-items: flex-end; gap: 1px; height: 18px; vertical-align: middle; }
+  .spark span { width: 3px; min-height: 0; background: var(--accent); opacity: 0.75; border-radius: 1px 1px 0 0; }
+  .spark span.zero { height: 1px !important; background: var(--border); opacity: 1; }
+  table.data tr.arrived td { animation: row-arrived 2.4s ease-out; }
+  table.data tr.arrived td:first-child { box-shadow: inset 2px 0 0 var(--accent); }
+  .live-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); margin-right: 6px; vertical-align: middle; }
+  .live-dot.stale { background: var(--muted); }
+  .traffic-edge.quiet { animation: none; }
+}
+@keyframes row-arrived { from { background: var(--accent-soft); } to { background: transparent; } }

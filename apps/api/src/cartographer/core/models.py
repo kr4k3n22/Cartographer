@@ -718,6 +718,7 @@ class Conversation(Base):
         Index("ix_conv_ws_orig", "workspace_id", "orig_h"),
         Index("ix_conv_ws_resp", "workspace_id", "resp_h"),
         Index("ix_conv_ev_uid", "evidence_id", "uid"),
+        Index("ix_conv_job", "job_id"),
     )
 
 
@@ -746,6 +747,7 @@ class ProtocolEvent(Base):
     __table_args__ = (
         Index("ix_pev_ws_ev_proto", "workspace_id", "evidence_id", "protocol", "ts"),
         Index("ix_pev_ev_uid", "evidence_id", "uid"),
+        Index("ix_pev_job", "job_id"),
     )
 
 
@@ -794,6 +796,7 @@ class EndpointEvent(Base):
         Index("ix_endpoint_ws_kind_ts", "workspace_id", "kind", "ts"),
         Index("ix_endpoint_ws_guid", "workspace_id", "process_guid"),
         Index("ix_endpoint_ev", "evidence_id"),
+        Index("ix_endpoint_job", "job_id"),
     )
 
 
@@ -1037,6 +1040,12 @@ class Baseline(Base):
     created_at: Mapped[datetime] = _created()
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
     computed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # A following baseline keeps learning: records from imports that finish after it was
+    # computed are added to its entries batch by batch (ADR 0038). train_end then moves forward
+    # with the newest record it has read. A fixed baseline (the default) never changes.
+    follows_new_data: Mapped[bool] = mapped_column(
+        Boolean, server_default=text("false"), nullable=False
+    )
     __table_args__ = (
         CheckConstraint("train_start < train_end", name="ck_baseline_window"),
         Index("ix_baseline_ws", "workspace_id", "created_at"),
@@ -1065,6 +1074,36 @@ class BaselineEntry(Base):
     __table_args__ = (
         UniqueConstraint("baseline_id", "facet", "subject", "value", name="uq_baseline_entry"),
         Index("ix_baseline_entry_subject", "baseline_id", "subject", "facet"),
+    )
+
+
+class BaselineUpdate(Base):
+    """One import job whose records a following baseline has read (ADR 0038). The rows
+    written when the baseline is computed have ``initial`` set; later rows record what each
+    batch changed. A job is read at most once per baseline."""
+
+    __tablename__ = "baseline_updates"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    baseline_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("baselines.id", ondelete="CASCADE"), nullable=False
+    )
+    job_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("import_jobs.id", ondelete="CASCADE"), nullable=False
+    )
+    initial: Mapped[bool] = mapped_column(Boolean, server_default=text("false"), nullable=False)
+    created_at: Mapped[datetime] = _created()
+    added: Mapped[int] = mapped_column(Integer, server_default="0", nullable=False)
+    changed: Mapped[int] = mapped_column(Integer, server_default="0", nullable=False)
+    # Entries whose count fell to zero when endpoint records already read turned out to be
+    # the same connections as this job's sensor records (ADR 0031) and were taken back out.
+    removed: Mapped[int] = mapped_column(Integer, server_default="0", nullable=False)
+    unpaired: Mapped[int] = mapped_column(Integer, server_default="0", nullable=False)
+    __table_args__ = (
+        UniqueConstraint("baseline_id", "job_id", name="uq_baseline_update_job"),
+        Index("ix_baseline_update_ws", "workspace_id", "baseline_id", "created_at"),
     )
 
 
@@ -1531,10 +1570,21 @@ class AiSettings(Base):
         Integer, server_default=text("700"), nullable=False
     )
     temperature: Mapped[float] = mapped_column(Float, server_default=text("0.2"), nullable=False)
+    # The model's context window in tokens, as the model server is set up to use it. Map
+    # proposals size their parts and answers from it (ADR 0034).
+    context_window: Mapped[int] = mapped_column(
+        Integer, server_default=text("16384"), nullable=False
+    )
+    # Send a JSON schema (response_format) with structured requests. Off for servers that
+    # reject it; the schema is then described in the request instead.
+    structured_output: Mapped[bool] = mapped_column(server_default=text("true"), nullable=False)
     updated_at: Mapped[datetime] = _created()
     updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     __table_args__ = (
         CheckConstraint("id = 1", name="ck_ai_settings_single"),
+        CheckConstraint(
+            "context_window BETWEEN 8192 AND 1048576", name="ck_ai_settings_context_window"
+        ),
         CheckConstraint("location IN ('local', 'remote')", name="ck_ai_settings_location"),
     )
 
@@ -1658,6 +1708,72 @@ class AiMapSuggestion(Base):
         ),
         Index("ix_ai_map_suggestion_run", "run_id"),
         Index("ix_ai_map_suggestion_ws", "workspace_id", "state"),
+    )
+
+
+class BlastAssessment(Base):
+    """Lateral movement paths worked out from a blast radius at one moment (ADR 0036): the
+    starting assets, the window, the paths with their techniques, evidence and rule confidence,
+    and, when asked, the facts sent to the model and its checked answer. A snapshot, so what an
+    analyst reviewed stays readable after new records arrive."""
+
+    __tablename__ = "blast_assessments"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    seeds: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(UUID(as_uuid=True)), nullable=False)
+    depth: Mapped[int] = mapped_column(Integer, nullable=False)
+    days: Mapped[int] = mapped_column(Integer, nullable=False)
+    kinds: Mapped[list[str]] = mapped_column(ARRAY(String(16)), nullable=False)
+    window_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    window_end: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # Reached assets with name, type, criticality, assessment state and hop, by id.
+    assets: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    paths: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
+    notes: Mapped[list[str]] = mapped_column(JSONB, server_default="[]", nullable=False)
+    facts: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, server_default="[]", nullable=False)
+    request_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("ai_requests.id", ondelete="SET NULL")
+    )
+    # {"paths": {key: {...}}, "summary": {...} | null, "discarded": [...], "problem": ""}
+    ai_result: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}", nullable=False)
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime] = _created()
+    __table_args__ = (
+        CheckConstraint("depth BETWEEN 1 AND 3", name="ck_blast_assessment_depth"),
+        CheckConstraint("days BETWEEN 1 AND 92", name="ck_blast_assessment_days"),
+        Index("ix_blast_assessment_ws", "workspace_id", "created_at"),
+    )
+
+
+class BlastPathReview(Base):
+    """An analyst's decision on one path of an assessment. Accepting saves the path as an
+    adversary path with status "hypothesis"; rejecting keeps the note."""
+
+    __tablename__ = "blast_path_reviews"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    assessment_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("blast_assessments.id", ondelete="CASCADE"), nullable=False
+    )
+    path_key: Mapped[str] = mapped_column(String(8), nullable=False)
+    state: Mapped[str] = mapped_column(String(16), nullable=False)
+    adversary_path_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("adversary_paths.id", ondelete="SET NULL")
+    )
+    note: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    reviewed_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    reviewed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    __table_args__ = (
+        CheckConstraint("state IN ('accepted', 'rejected')", name="ck_blast_review_state"),
+        CheckConstraint("length(note) <= 2000", name="ck_blast_review_note"),
+        UniqueConstraint("assessment_id", "path_key", name="uq_blast_review_path"),
+        Index("ix_blast_review_ws", "workspace_id"),
     )
 
 

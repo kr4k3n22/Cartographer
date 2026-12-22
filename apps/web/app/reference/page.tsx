@@ -103,7 +103,7 @@ function Reference() {
           <table className="data">
             <thead><tr><th>File</th><th>Provides</th><th>Networks</th><th>Status</th><th>Loaded</th><th>In use</th><th /></tr></thead>
             <tbody>
-              {o?.sets.length === 0 && <tr><td colSpan={7} className="muted">Nothing loaded. Baselines leave out networks and countries.</td></tr>}
+              {o?.sets.length === 0 && <tr><td colSpan={7} className="muted">No ASN or country file is loaded, so baselines leave out networks and countries.</td></tr>}
               {o?.sets.map((s) => (
                 <tr key={s.id}>
                   <td>
@@ -191,7 +191,7 @@ function AttackData() {
       <table className="data">
         <thead><tr><th>Loaded set</th><th>Domain</th><th>Tactics</th><th>Techniques</th><th>Loaded</th><th>In use</th><th /></tr></thead>
         <tbody>
-          {o?.sets.length === 0 && <tr><td colSpan={7} className="muted">Nothing loaded.</td></tr>}
+          {o?.sets.length === 0 && <tr><td colSpan={7} className="muted">No ATT&amp;CK data is loaded yet.</td></tr>}
           {o?.sets.map((s) => (
             <tr key={s.id}>
               <td>

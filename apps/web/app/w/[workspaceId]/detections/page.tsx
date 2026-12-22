@@ -139,7 +139,7 @@ function RuleSuppressions({ base, wsId, rules, canEdit }: { base: string; wsId: 
       <table className="data small">
         <thead><tr><th>Rule</th><th>Host</th><th>Process</th><th>Reason</th><th>By</th><th>Expires</th><th /></tr></thead>
         <tbody>
-          {rows.data?.length === 0 && <tr><td colSpan={7} className="muted">None.</td></tr>}
+          {rows.data?.length === 0 && <tr><td colSpan={7} className="muted">Nothing has been marked as expected.</td></tr>}
           {rows.data?.map((s) => (
             <tr key={s.id}>
               <td>{title(s.facet)}</td>

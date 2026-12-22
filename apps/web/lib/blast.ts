@@ -3,7 +3,7 @@
  * without the browser.
  */
 
-export type BlastKind = "admin" | "relationship" | "account";
+export type BlastKind = "admin" | "relationship" | "account" | "directory";
 export type BlastBasis = "observed" | "asserted" | "inferred";
 
 export type BlastAsset = {
@@ -28,6 +28,8 @@ export type BlastEdge = {
   last_seen: string | null;
   evidence_ids: string[];
   relationship_id: string | null;
+  account?: string;
+  right?: string;
 };
 
 export type BlastRadius = {
@@ -44,6 +46,7 @@ export const BLAST_KINDS: { kind: BlastKind; text: string }[] = [
   { kind: "admin", text: "Admin connections" },
   { kind: "relationship", text: "Relationships" },
   { kind: "account", text: "Shared accounts" },
+  { kind: "directory", text: "Directory rights" },
 ];
 
 export type HopTone = "danger" | "warn" | "accent" | "faint";

@@ -117,3 +117,26 @@ def enqueue_device_identification(workspace_id: uuid.UUID, user_id: uuid.UUID) -
         log.warning("Could not queue device identification for %s", workspace_id, exc_info=True)
         return False
     return True
+
+
+BASELINE_FOLLOW_DELAY = 5
+
+
+def enqueue_baseline_follow(workspace_id: uuid.UUID) -> bool:
+    """Let following baselines read an import shortly after it finishes (ADR 0038). Imports
+    that finish close together share one run, as with device identification."""
+    try:
+        client = redis.Redis.from_url(str(get_settings().queue_url), socket_timeout=2)
+        if not client.set(f"cartographer:baseline-follow:{workspace_id}", "1", nx=True,
+                          ex=BASELINE_FOLLOW_DELAY):  # fmt: skip
+            return False
+        celery_app.send_task(
+            "cartographer.follow_baselines",
+            args=[str(workspace_id)],
+            countdown=BASELINE_FOLLOW_DELAY,
+            retry=False,
+        )
+    except Exception:
+        log.warning("Could not queue a baseline update for %s", workspace_id, exc_info=True)
+        return False
+    return True

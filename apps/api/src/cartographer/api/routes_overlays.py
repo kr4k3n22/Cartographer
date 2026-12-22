@@ -402,7 +402,9 @@ def add_hop(path_id: uuid.UUID, body: HopCreate, access: CanEdit, db: Db) -> Pat
     for asset_id in (body.source_asset_id, body.target_asset_id):
         a = db.get(Asset, asset_id)
         if a is None or a.workspace_id != access.id:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown asset.")
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT, "That asset is not in this workspace."
+            )
     last = db.scalar(select(func.max(AdversaryPathHop.seq)).where(AdversaryPathHop.path_id == p.id))
     if (last or 0) >= MAX_HOPS_PER_PATH:
         raise HTTPException(
@@ -517,12 +519,17 @@ def map_activity(
     start: datetime | None = None,
     end: datetime | None = None,
     buckets: Annotated[int, Query(ge=10, le=240)] = 96,
+    last_minutes: Annotated[int | None, Query(ge=1, le=1440)] = None,
 ) -> MapActivity:
     """Connection records between the assets on a map. The histogram covers every stored record
-    that touches a map asset; edges and node counts cover the [start, end) window."""
+    that touches a map asset; edges and node counts cover the [start, end) window. With
+    ``last_minutes`` (the live view) the window is the newest stretch of that length, ending at
+    the newest record, and start and end are ignored."""
     _map(db, access.id, map_id)
     if start is not None and end is not None and start >= end:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "start must be before end.")
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "The start time must be before the end time."
+        )
     addresses, ambiguous = _map_addresses(db, access.id, map_id)
     empty = MapActivity(
         range_start=None,
@@ -572,6 +579,9 @@ def map_activity(
 
     w_start = start or lo
     w_end = end or (hi + timedelta(microseconds=1))
+    if last_minutes is not None:
+        w_end = hi + timedelta(microseconds=1)
+        w_start = max(lo, w_end - timedelta(minutes=last_minutes))
     in_window = touches & (Conversation.ts < w_end) & (seen_end >= w_start)
     rows = db.execute(
         select(

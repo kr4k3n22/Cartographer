@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Sparkles, X } from "lucide-react";
+import { Check, LayoutGrid, X } from "lucide-react";
 import { useState } from "react";
 import { Time } from "@/components/Time";
 import {
@@ -101,7 +101,7 @@ export function AiProposalsPanel({
       {s?.available && canEdit && (
         <div className="stack" style={{ gap: 4 }}>
           <button type="button" disabled={ask.isPending || wasRunning} onClick={() => ask.mutate()}>
-            <Sparkles size={14} /> {wasRunning ? "The model is working…" : "Propose structure with AI"}
+            <LayoutGrid size={14} /> {wasRunning ? "The model is working…" : "Ask the model to suggest structure"}
           </button>
           <span className="small muted">
             Sends numbered facts about this map&apos;s segments and assets (names, addresses, device identification,
@@ -190,6 +190,7 @@ export function AiSuggestionPanel({
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ["ai-map-suggestions", workspaceId] });
     void qc.invalidateQueries({ queryKey: ["map", workspaceId] });
+    void qc.invalidateQueries({ queryKey: ["annotations", workspaceId] });
     void qc.invalidateQueries({ queryKey: ["assets", workspaceId] });
     void qc.invalidateQueries({ queryKey: ["segments", workspaceId] });
     void qc.invalidateQueries({ queryKey: ["ai-map-run", workspaceId] });
@@ -295,7 +296,7 @@ export function AiSuggestionPanel({
           </label>
           <p className="small muted" style={{ margin: 0 }}>
             {x.kind === "group"
-              ? "Accepting tags each asset with the group's name."
+              ? "Accepting tags each asset with the group's name, moves them next to each other inside their segment on this map, and draws a labelled box around them on the Groups layer."
               : x.kind === "relationship"
                 ? "Accepting records the relationship as your assertion, with this suggestion noted in its description."
                 : "Accepting makes the change as your decision, noted in the description and the audit log."}

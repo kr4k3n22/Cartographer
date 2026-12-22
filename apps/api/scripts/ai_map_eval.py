@@ -147,7 +147,7 @@ def main() -> None:
     ap.add_argument("--base-url", default="")
     ap.add_argument("--model", default="")
     ap.add_argument("--rescore", help="score answers saved with --save instead of asking a model")
-    ap.add_argument("--max-tokens", type=int, default=mapai.MAX_OUTPUT_TOKENS)
+    ap.add_argument("--max-tokens", type=int, default=mapai.Budget.for_context(16384).output_tokens)
     ap.add_argument("--no-schema", action="store_true", help="do not send response_format")
     ap.add_argument("--extra", default="{}", help="extra JSON fields for the request body")
     ap.add_argument("--system", help="file with a system prompt to try instead of the product's")

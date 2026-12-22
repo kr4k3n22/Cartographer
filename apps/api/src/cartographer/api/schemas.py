@@ -794,6 +794,63 @@ class TrafficSource(Model):
     batches: int = 1
 
 
+class LivePair(Model):
+    """Connections from one address to another in the live window, as the sources recorded
+    them. ``known`` compares the pair with a chosen baseline: true when the baseline had the
+    originator talk to the responder before the window, false when it did not, null when no
+    baseline was chosen."""
+
+    orig_h: str
+    resp_h: str
+    orig_asset_id: uuid.UUID | None
+    orig_asset_name: str
+    resp_asset_id: uuid.UUID | None
+    resp_asset_name: str
+    connections: int
+    answered: int
+    bytes: int
+    services: list[str]
+    first_seen: datetime
+    last_seen: datetime
+    # Connections per slice of the window, oldest first.
+    activity: list[int]
+    known: bool | None = None
+
+
+class LiveBatch(Model):
+    """One finished import in scope that brought connection records."""
+
+    job_id: uuid.UUID
+    evidence_id: uuid.UUID
+    filename: str
+    live_source: str
+    folder: bool
+    finished_at: datetime
+    records: int
+
+
+class LiveTraffic(Model):
+    """The newest stretch of connection records. The window ends at the newest record in
+    scope, which can be well before now when nothing new has arrived; ``newest_record`` and
+    ``newest_batch`` say how fresh the data is."""
+
+    now: datetime
+    newest_record: datetime | None
+    newest_batch: datetime | None
+    window_start: datetime | None
+    window_end: datetime | None
+    slice_seconds: float
+    pairs: list[LivePair]
+    pairs_total: int
+    connections: list[ConversationOut]
+    connections_total: int
+    batches: list[LiveBatch]
+    matched_records: int
+    baseline_id: uuid.UUID | None = None
+    baseline_name: str = ""
+    baseline_follows: bool = False
+
+
 class TrafficSummary(Model):
     """Counts over the selected sources and time range. `conversations` counts source records
     (an aggregated export row counts as many records as it stands for); `rows` counts stored
@@ -1107,7 +1164,30 @@ class BaselineCreate(Model):
     name: Name
     description: Text = ""
     train_start: datetime
-    train_end: datetime
+    # Required for a fixed baseline. A following baseline starts at train_start and reads
+    # everything from there on, so its end is now (ADR 0038).
+    train_end: datetime | None = None
+    follows_new_data: bool = False
+
+
+class BaselineChange(Model):
+    """Stop or start following new data. Starting recomputes the baseline from its start."""
+
+    follows_new_data: bool
+
+
+class BaselineUpdateOut(Model):
+    """One import a following baseline read, and what it changed."""
+
+    job_id: uuid.UUID
+    evidence_id: uuid.UUID
+    filename: str
+    live_source: str
+    created_at: datetime
+    added: int
+    changed: int
+    removed: int
+    unpaired: int
 
 
 class BaselineOut(Model):
@@ -1123,6 +1203,7 @@ class BaselineOut(Model):
     created_by: uuid.UUID
     created_by_name: str = ""
     computed_at: datetime | None
+    follows_new_data: bool = False
 
 
 class BaselineEntryOut(Model):
@@ -1780,6 +1861,8 @@ class AiSettingsOut(Model):
     remote_acknowledged_by: str
     max_output_tokens: int
     temperature: float
+    context_window: int
+    structured_output: bool
     updated_at: datetime | None
     updated_by: str
 
@@ -1800,6 +1883,9 @@ class AiSettingsUpdate(Model):
     remote_acknowledged: bool = False
     max_output_tokens: int = Field(default=700, ge=50, le=4096)
     temperature: float = Field(default=0.2, ge=0, le=2)
+    # The context window the model server gives the model (Ollama: OLLAMA_CONTEXT_LENGTH).
+    context_window: int = Field(default=16384, ge=8192, le=1048576)
+    structured_output: bool = True
 
 
 class AiModelsQuery(Model):
@@ -2524,7 +2610,7 @@ class Overview(Model):
 
 # Blast radius: assets reachable from a starting set according to records. An inference; every
 # edge carries its basis and the records it rests on.
-BlastKind = Literal["admin", "relationship", "account"]
+BlastKind = Literal["admin", "relationship", "account", "directory"]
 
 
 class BlastAsset(Model):
@@ -2549,6 +2635,9 @@ class BlastEdge(Model):
     last_seen: datetime | None
     evidence_ids: list[uuid.UUID]
     relationship_id: uuid.UUID | None = None
+    # Shared-account and directory edges: the account, and for directory edges the right.
+    account: str = ""
+    right: str = ""
 
 
 class BlastRadius(Model):
@@ -2559,6 +2648,173 @@ class BlastRadius(Model):
     assets: list[BlastAsset]
     edges: list[BlastEdge]
     notes: list[str]
+
+
+# Lateral movement paths through a blast radius (ADR 0036). Techniques come from a fixed
+# playbook; confidence is worked out by rules and says how well records support the step.
+PathConfidence = Literal["low", "moderate", "high"]
+
+
+class BlastTechnique(Model):
+    id: str
+    name: str
+    tactic: str
+    role: Literal["precondition", "primary", "follow_on"]
+    why: str
+    check: str
+
+
+class BlastSign(Model):
+    technique: str
+    detail: str
+    count: int
+    first_seen: datetime
+    last_seen: datetime
+    evidence_ids: list[uuid.UUID]
+
+
+class BlastDetection(Model):
+    on: Literal["source", "target"]
+    rule: str
+    title: str
+    techniques: list[str]
+    count: int
+    last_seen: datetime
+    evidence_ids: list[uuid.UUID]
+
+
+class BlastStep(Model):
+    source: uuid.UUID
+    target: uuid.UUID
+    source_name: str
+    target_name: str
+    edges: list[BlastEdge]
+    techniques: list[BlastTechnique]
+    signs: list[BlastSign]
+    detections: list[BlastDetection]
+    confidence: PathConfidence
+    reasons: list[str]
+
+
+class BlastPath(Model):
+    key: str
+    target: uuid.UUID
+    target_name: str
+    target_criticality: str
+    confidence: PathConfidence
+    reasons: list[str]
+    techniques: list[str]
+    steps: list[BlastStep]
+
+
+class BlastPaths(Model):
+    seeds: list[uuid.UUID]
+    depth: int
+    start: datetime
+    end: datetime
+    assets: list[BlastAsset]
+    paths: list[BlastPath]
+    notes: list[str]
+
+
+class BlastFact(Model):
+    id: str
+    text: str
+    paths: list[str]
+
+
+class BlastAiTechnique(Model):
+    step: int
+    technique: str
+    name: str
+    facts: list[str]
+    reason: str
+    from_playbook: bool
+
+
+class BlastAiPath(Model):
+    likelihood: PathConfidence
+    reason: str
+    facts: list[str]
+    techniques: list[BlastAiTechnique]
+    checks: list[str]
+
+
+class BlastAiSummary(Model):
+    text: str
+    facts: list[str]
+
+
+class BlastAiDiscarded(Model):
+    item: str
+    reason: str
+
+
+class BlastAiResult(Model):
+    paths: dict[str, BlastAiPath] = Field(default_factory=dict)
+    summary: BlastAiSummary | None = None
+    discarded: list[BlastAiDiscarded] = Field(default_factory=list)
+    problem: str = ""
+
+
+class BlastReviewOut(Model):
+    path_key: str
+    state: Literal["accepted", "rejected"]
+    adversary_path_id: uuid.UUID | None
+    note: str
+    reviewed_by_name: str
+    reviewed_at: datetime
+
+
+class BlastAssessmentCreate(Model):
+    asset_ids: list[uuid.UUID] = Field(min_length=1, max_length=40)
+    depth: int = Field(default=2, ge=1, le=3)
+    days: int = Field(default=7, ge=1, le=92)
+    kinds: list[BlastKind] | None = None
+    ask_ai: bool = False
+
+
+class BlastAssessmentSummary(Model):
+    id: uuid.UUID
+    seeds: list[uuid.UUID]
+    seed_names: list[str]
+    depth: int
+    days: int
+    path_count: int
+    ai_status: str
+    accepted: int
+    rejected: int
+    created_by_name: str
+    created_at: datetime
+
+
+class BlastAssessmentOut(Model):
+    id: uuid.UUID
+    seeds: list[uuid.UUID]
+    depth: int
+    days: int
+    kinds: list[BlastKind]
+    start: datetime
+    end: datetime
+    assets: list[BlastAsset]
+    paths: list[BlastPath]
+    notes: list[str]
+    facts: list[BlastFact]
+    request: AiRequestOut | None
+    ai: BlastAiResult | None
+    reviews: list[BlastReviewOut]
+    created_by_name: str
+    created_at: datetime
+
+
+class BlastPathAccept(Model):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] = ""
+    # Use the checked AI assessment's techniques and likelihood where it gave them.
+    use_ai: bool = True
+
+
+class BlastPathReject(Model):
+    note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)] = ""
 
 
 class AiExplainSelection(Model):

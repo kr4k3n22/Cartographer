@@ -22,7 +22,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from cartographer.core import mapai
+from cartographer.core import blast_paths, mapai
 from cartographer.core.models import AiRequest, AiSettings, EndpointEvent, Workspace
 from cartographer.core.settings import get_settings
 
@@ -108,7 +108,7 @@ def load_settings(db: Session) -> AiSettings:
     """The settings row, or an unsaved default when no administrator has set one up."""
     return db.get(AiSettings, 1) or AiSettings(
         id=1, enabled=False, base_url="", model="", location="local", max_output_tokens=700,
-        temperature=0.2,
+        temperature=0.2, context_window=16384, structured_output=True,
     )  # fmt: skip
 
 
@@ -183,6 +183,19 @@ FEATURES = {
     "explain_command": EXPLAIN_COMMAND_SYSTEM,
     "explain_selection": EXPLAIN_SELECTION_SYSTEM,
     mapai.FEATURE: mapai.SYSTEM,
+    blast_paths.FEATURE: blast_paths.SYSTEM,
+}
+# Features whose answer is JSON in a fixed schema, checked by the feature's own code:
+# (schema name, schema, smallest output budget, ingest).
+STRUCTURED: dict[str, tuple[str, Any, int, Any]] = {
+    # Map proposals size their answer from the model's context window (ADR 0035).
+    mapai.FEATURE: ("map_proposals", mapai.schema, 0, mapai.ingest),
+    blast_paths.FEATURE: (
+        "path_assessment",
+        blast_paths.schema,
+        blast_paths.MAX_OUTPUT_TOKENS,
+        blast_paths.ingest,
+    ),
 }
 MAX_FACTS = 120
 
@@ -257,16 +270,20 @@ def run(db: Session, request_id: uuid.UUID) -> AiRequest:
         {"role": "system", "content": req.system_prompt},
         {"role": "user", "content": req.input_text},
     ]
-    structured = req.feature == mapai.FEATURE
+    structured = STRUCTURED.get(req.feature)
+    output_tokens = structured[2] if structured else 0
+    if req.feature == mapai.FEATURE:
+        output_tokens = mapai.Budget.for_context(cfg.context_window).output_tokens
     try:
         reply = chat(
             cfg,
             messages,
-            max_tokens=max(cfg.max_output_tokens, mapai.MAX_OUTPUT_TOKENS) if structured else None,
+            max_tokens=max(cfg.max_output_tokens, output_tokens) if structured else None,
             response_format=(
                 {"type": "json_schema",
-                 "json_schema": {"name": "map_proposals", "schema": mapai.schema(), "strict": True}}
-                if structured else None
+                 "json_schema": {"name": structured[0], "schema": structured[1](),
+                                 "strict": True}}
+                if structured and cfg.structured_output else None
             ),
         )  # fmt: skip
     except RelayError as exc:
@@ -285,7 +302,7 @@ def run(db: Session, request_id: uuid.UUID) -> AiRequest:
     req.status = "succeeded"
     req.finished_at = datetime.now(UTC)
     if structured:
-        mapai.ingest(db, req)
+        structured[3](db, req)
     db.commit()
     return req
 

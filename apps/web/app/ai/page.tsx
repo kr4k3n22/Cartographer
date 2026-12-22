@@ -15,6 +15,8 @@ interface Form {
   remote_acknowledged: boolean;
   max_output_tokens: number;
   temperature: number;
+  context_window: number;
+  structured_output: boolean;
 }
 
 function formFrom(s: AiSettings): Form {
@@ -26,6 +28,8 @@ function formFrom(s: AiSettings): Form {
     remote_acknowledged: s.location === "remote" && s.remote_acknowledged_at !== null,
     max_output_tokens: s.max_output_tokens,
     temperature: s.temperature,
+    context_window: s.context_window,
+    structured_output: s.structured_output,
   };
 }
 
@@ -192,7 +196,18 @@ function Provider() {
                 <span>Temperature</span>
                 <input type="number" min={0} max={2} step={0.1} value={form.temperature} onChange={(e) => set({ temperature: Number(e.target.value) })} />
               </label>
+              <label className="stack">
+                <span>Context window (tokens)</span>
+                <input type="number" min={8192} max={1048576} step={1024} value={form.context_window} onChange={(e) => set({ context_window: Number(e.target.value) })} />
+              </label>
             </div>
+            <p className="small muted" style={{ margin: 0 }}>
+              Set the context window to what the model server gives the model (for the bundled Ollama, <code>CARTOGRAPHER_OLLAMA_CONTEXT</code>). Map proposals size their parts from it: about 11 assets per request at 16,384, 25 at 32,768 and 54 at 65,536 or more. A larger number than the server really uses makes it cut the facts short without saying so.
+            </p>
+            <label className="row">
+              <input type="checkbox" checked={form.structured_output} onChange={(e) => set({ structured_output: e.target.checked })} />
+              The server accepts a JSON schema for answers (response_format). Untick for servers that reject it; the schema is then written into the request instead.
+            </label>
             <label className="row">
               <input type="checkbox" checked={form.enabled} onChange={(e) => set({ enabled: e.target.checked })} />
               Use this provider. Each workspace administrator still decides whether their workspace uses AI.

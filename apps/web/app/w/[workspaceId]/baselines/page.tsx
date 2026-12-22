@@ -20,6 +20,7 @@ import {
   type Page,
   type SummaryFacet,
   type Suppression,
+  type BaselineUpdate,
 } from "@/lib/api";
 import { useWorkspace } from "@/lib/workspace";
 import { Time } from "@/components/Time";
@@ -137,6 +138,8 @@ function Deviations({ base, wsId, baseline, canEdit }: { base: string; wsId: str
       <p className="small muted" style={{ margin: 0 }}>
         Lists what happened in the window that the baseline does not contain. That something is new is read straight
         from the stored records; the attention level and the peer-group note are heuristics, not findings.
+        {baseline.follows_new_data &&
+          " This baseline keeps learning, so it has read the window too. Only what it had first seen before the window starts counts as known."}
       </p>
       <form className="row" onSubmit={submit} aria-label="Comparison window">
         <label className="field">From ({t.short})
@@ -146,6 +149,16 @@ function Deviations({ base, wsId, baseline, canEdit }: { base: string; wsId: str
           <input type="datetime-local" required value={form.end} onChange={(e) => setForm({ ...form, end: e.target.value })} />
         </label>
         <button className="primary">Compare</button>
+        <button
+          type="button"
+          onClick={() => {
+            const end = new Date();
+            setRange({ start: new Date(end.getTime() - 24 * 3600 * 1000).toISOString(), end: end.toISOString() });
+            setOffset(0);
+          }}
+        >
+          Last 24 hours
+        </button>
         <label className="field">Kind
           <select value={facet} onChange={(e) => { setFacet(e.target.value); setOffset(0); }}>
             <option value="">all</option>
@@ -410,7 +423,7 @@ function Suppressions({ base, wsId, canEdit }: { base: string; wsId: string; can
       <table className="data small">
         <thead><tr><th>Kind</th><th>Subject</th><th>Value</th><th>Reason</th><th>By</th><th>Expires</th><th /></tr></thead>
         <tbody>
-          {rows.data?.length === 0 && <tr><td colSpan={7} className="muted">None.</td></tr>}
+          {rows.data?.length === 0 && <tr><td colSpan={7} className="muted">Nothing has been marked as expected.</td></tr>}
           {rows.data?.map((s) => (
             <tr key={s.id}>
               <td>{facetName(s.facet)}</td>
@@ -428,6 +441,44 @@ function Suppressions({ base, wsId, canEdit }: { base: string; wsId: string; can
   );
 }
 
+/** What a following baseline read after it was computed, newest first. */
+function Updates({ base, baseline }: { base: string; baseline: Baseline }) {
+  const updates = useQuery({
+    queryKey: ["baseline-updates", baseline.id],
+    queryFn: () => api<BaselineUpdate[]>(`${base}/baselines/${baseline.id}/updates`, { query: { limit: 20 } }),
+    refetchInterval: 15000,
+  });
+  const n = baseline.stats.updates ?? 0;
+  return (
+    <section className="stack" aria-label="Learning from new data">
+      <h3 style={{ marginBottom: 0 }}>Learning from new data</h3>
+      <p className="small muted" style={{ margin: 0 }}>
+        Each import that finishes is read into this baseline within about a minute: new values are added, known ones
+        counted again. {n.toLocaleString()} imports read since it was computed
+        {baseline.stats.last_update_at ? <>, the last at <Time value={baseline.stats.last_update_at} /></> : ""}.
+        A Sysmon connection that turns out to be the same as a sensor record is taken back out, so each connection
+        counts once.
+      </p>
+      {updates.data && updates.data.length > 0 && (
+        <table className="data">
+          <thead><tr><th>Read at</th><th>Import</th><th>New values</th><th>Counted again</th><th>Paired Sysmon records taken out</th></tr></thead>
+          <tbody>
+            {updates.data.map((u) => (
+              <tr key={u.job_id}>
+                <td className="small"><Time value={u.created_at} /></td>
+                <td className="small">{u.live_source ? `${u.live_source} (live)` : u.filename}</td>
+                <td>{u.added.toLocaleString()}</td>
+                <td>{u.changed.toLocaleString()}</td>
+                <td>{u.unpaired ? `${u.unpaired.toLocaleString()} (${u.removed.toLocaleString()} values dropped to zero)` : ""}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  );
+}
+
 export default function BaselinesPage() {
   const t = useTime();
   const ws = useWorkspace();
@@ -435,7 +486,7 @@ export default function BaselinesPage() {
   const base = `/workspaces/${ws.id}`;
   const [selected, setSelected] = useState<string | null>(null);
   const [error, setError] = useState("");
-  const [form, setForm] = useState({ name: "", start: "", end: "" });
+  const [form, setForm] = useState({ name: "", start: "", end: "", follow: false });
   const baselines = useQuery({
     queryKey: ["baselines", ws.id],
     queryFn: () => api<Baseline[]>(`${base}/baselines`),
@@ -446,9 +497,11 @@ export default function BaselinesPage() {
     mutationFn: () =>
       api<Baseline>(`${base}/baselines`, {
         method: "POST",
-        body: { name: form.name.trim(), train_start: t.toUtc(form.start), train_end: t.toUtc(form.end) },
+        body: form.follow
+          ? { name: form.name.trim(), train_start: t.toUtc(form.start), follows_new_data: true }
+          : { name: form.name.trim(), train_start: t.toUtc(form.start), train_end: t.toUtc(form.end) },
       }),
-    onSuccess: (b) => { setSelected(b.id); setForm({ name: "", start: "", end: "" }); setError(""); void done(); },
+    onSuccess: (b) => { setSelected(b.id); setForm({ name: "", start: "", end: "", follow: false }); setError(""); void done(); },
     onError: (e) => setError(e.message),
   });
   const remove = useMutation({
@@ -458,6 +511,12 @@ export default function BaselinesPage() {
   });
   const retry = useMutation({
     mutationFn: (id: string) => api(`${base}/baselines/${id}/retry`, { method: "POST" }),
+    onSuccess: done,
+    onError: (e) => setError(e.message),
+  });
+  const follow = useMutation({
+    mutationFn: ({ id, on }: { id: string; on: boolean }) =>
+      api(`${base}/baselines/${id}`, { method: "PATCH", body: { follows_new_data: on } }),
     onSuccess: done,
     onError: (e) => setError(e.message),
   });
@@ -480,12 +539,29 @@ export default function BaselinesPage() {
           {baselines.data?.map((b) => (
             <tr key={b.id} className={selected === b.id ? "selected" : ""}>
               <td><button className="link" onClick={() => setSelected(b.id)}>{b.name}</button></td>
-              <td className="small"><Time value={b.train_start} /> to <Time value={b.train_end} /></td>
-              <td>{b.status}{b.error && <div className="error small">{b.error}</div>}</td>
+              <td className="small">
+                <Time value={b.train_start} />{" "}
+                {b.follows_new_data ? <>onward, through <Time value={b.train_end} /></> : <>to <Time value={b.train_end} /></>}
+              </td>
+              <td>
+                {b.status}
+                {b.follows_new_data && <span className="badge ok" title="Reads each new import as it finishes">following</span>}
+                {b.error && <div className="error small">{b.error}</div>}
+              </td>
               <td>{b.stats.addresses ?? ""}</td>
               <td className="small">{b.created_by_name} <Time value={b.created_at} /></td>
               <td className="row">
                 {ws.canEdit && b.status === "failed" && <button onClick={() => retry.mutate(b.id)}>Retry</button>}
+                {ws.canEdit && b.status !== "running" && (
+                  <button
+                    onClick={() => follow.mutate({ id: b.id, on: !b.follows_new_data })}
+                    title={b.follows_new_data
+                      ? "Keep what it has learned and stop reading new imports"
+                      : "Recompute from its start and keep reading new imports"}
+                  >
+                    {b.follows_new_data ? "Stop following" : "Follow new data"}
+                  </button>
+                )}
                 {ws.canEdit && <button className="danger" onClick={() => remove.mutate(b.id)}>Delete</button>}
               </td>
             </tr>
@@ -500,8 +576,14 @@ export default function BaselinesPage() {
           <label className="field">Training from ({t.short})
             <input type="datetime-local" required value={form.start} onChange={(e) => setForm({ ...form, start: e.target.value })} />
           </label>
-          <label className="field">to ({t.short})
-            <input type="datetime-local" required value={form.end} onChange={(e) => setForm({ ...form, end: e.target.value })} />
+          {!form.follow && (
+            <label className="field">to ({t.short})
+              <input type="datetime-local" required value={form.end} onChange={(e) => setForm({ ...form, end: e.target.value })} />
+            </label>
+          )}
+          <label className="row small" title="Read every import that finishes after it is built, batch by batch">
+            <input type="checkbox" checked={form.follow} onChange={(e) => setForm({ ...form, follow: e.target.checked })} />
+            Keep learning from new data
           </label>
           <button className="primary" disabled={create.isPending}>Build baseline</button>
         </form>
@@ -519,6 +601,7 @@ export default function BaselinesPage() {
             {current.stats.truncated_facets && current.stats.truncated_facets.length > 0 &&
               ` Too many values to keep all of: ${current.stats.truncated_facets.map(facetName).join(", ")}; rarer values were left out and may show up as new.`}
           </p>
+          {current.follows_new_data && <Updates key={`u-${current.id}`} base={base} baseline={current} />}
           <NetworkSummary key={`s-${current.id}`} base={base} baseline={current} />
           <Deviations key={current.id} base={base} wsId={ws.id} baseline={current} canEdit={ws.canEdit} />
           <Entries key={`e-${current.id}`} base={base} baseline={current} />
