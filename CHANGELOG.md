@@ -2,11 +2,26 @@
 
 ## Unreleased
 
+### Changed
+- Rewrote copy that read as terse or machine-written. The README's status paragraph is now a
+  "What it does today" section split by area, the roadmap states are brought up to date, and the
+  install guide's troubleshooting table uses full sentences. In the app, empty states and short
+  messages now say what is missing (for example "No ASN or country file is loaded" instead of
+  "Nothing loaded", and "The API is not answering" instead of "API unreachable"). The map's AI
+  button reads **Ask the model to suggest structure** and uses a plain grid icon instead of the
+  sparkles icon. A few short API error messages were written out in full ("The start time must
+  be before the end time."). No behavior changed.
+
 ### Fixed
 - The asset panel gave the split form and the edit form the same React key, which React warned
   about in development.
 - Editing a segment that had a CIDR failed with a server error (the audit record could not hold
   the network value). Present since M1.
+
+### Changed
+- Baselines, hunting views, the overview and server role inference count a connection that both
+  Sysmon and the network sensor recorded once, from the sensor (the gap left by ADR 0031). Build
+  baselines again to get counts without the duplicates.
 
 ### Added
 - Likely lateral movement paths in the blast radius (ADR 0036, migration
@@ -35,6 +50,24 @@
 - `docs/ai-setup.md` has the map proposals guide: how proposals work, part sizes by context
   window, a model table by GPU size (Qwen 3.6 27B with a 32K context for a 32 GB card) and the
   results of the prompt runs on the home-lab test data.
+- Live traffic (ADR 0038). The Traffic page has a **Live** tab: the newest 5 minutes to 24 hours
+  of connection records, refreshed every 5 seconds, as device pairs (asset names, services,
+  counts, bytes, activity over the window) and as individual connections, newest first. Click a
+  pair for its connections and a connection for its detail. Rows that arrived since the last
+  refresh are marked; updates can be paused. The header says how old the newest record and the
+  last batch are. Each pair can be marked new or known against a chosen baseline. API:
+  `GET /workspaces/{id}/traffic/live`.
+- The map's Observed traffic layer has a **Live** switch (last 5, 15 or 60 minutes, refreshed
+  every 10 seconds; only recently active pairs keep moving). Selecting a traffic line lists its
+  individual connections, linked to the session detail. The activity endpoint takes
+  `last_minutes`; `traffic/conversations` takes `newest_first`.
+- Baselines that keep learning (ADR 0038, migration 0030_following_baselines). Tick **Keep
+  learning from new data** when building a baseline, or use **Follow new data** on an existing
+  one (it is recomputed from its start). Each import that finishes is then read into the
+  baseline within about a minute, and the baseline page lists what each one added. Compared with
+  a window, only what it had seen before the window counts as known. Entries of fixed baselines
+  can no longer be changed in the database at all. New setting
+  `CARTOGRAPHER_BASELINE_FOLLOW_SECONDS` (60).
 - AI map proposals (ADR 0034, migration 0026_ai_map_proposals). On the map, **Propose structure
   with AI** sends numbered facts about the map's segments and assets (identity, device
   identification, services, looked-up names, connections between assets, recorded relationships)

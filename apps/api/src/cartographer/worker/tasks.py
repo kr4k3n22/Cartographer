@@ -35,6 +35,7 @@ def ingest_evidence(job_id: str, user_id: str) -> str:
         status, workspace_id = job.status.value, job.workspace_id
     if status == "succeeded":
         jobs.enqueue_device_identification(workspace_id, uuid.UUID(user_id))
+        jobs.enqueue_baseline_follow(workspace_id)
     return status
 
 
@@ -57,6 +58,25 @@ def compute_baseline(baseline_id: str, user_id: str) -> str:
     """Compute a baseline as the analyst who asked for it, so row-level security applies."""
     with new_session(uuid.UUID(user_id)) as db:
         return baseline.compute(db, uuid.UUID(baseline_id)).status.value
+
+
+@celery_app.task(name="cartographer.follow_baselines")  # type: ignore[untyped-decorator]
+def follow_baselines(workspace_id: str | None = None) -> int:
+    """Read finished imports into the baselines that follow new data, in one workspace or in
+    all of them (periodic). Each baseline is updated as the analyst who created it, so row-level
+    security applies. Returns how many imports were read."""
+    with new_session() as db:
+        targets = baseline.following(db, uuid.UUID(workspace_id) if workspace_id else None)
+    read = 0
+    more = False
+    for baseline_id, user_id in targets:
+        with new_session(user_id) as db:
+            result = baseline.follow(db, baseline_id)
+        read += result.imports
+        more = more or result.more
+    if more and workspace_id:
+        follow_baselines.delay(workspace_id)
+    return read
 
 
 @celery_app.task(name="cartographer.load_ip_reference")  # type: ignore[untyped-decorator]

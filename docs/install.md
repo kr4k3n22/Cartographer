@@ -685,17 +685,17 @@ they are unreferenced and take only disk space.
 | --- | --- |
 | The UI opens on the server but not from another machine | `CARTOGRAPHER_BIND_ADDRESS` is `127.0.0.1` (the default). See [section 6](#6-serve-it-over-https), "Reaching it from another machine". |
 | `set CARTOGRAPHER_DB_PASSWORD in .env` | `.env` is missing a required value (run `scripts/init-env.sh`), or you ran Compose from another folder. |
-| A container stays `unhealthy` | `docker compose logs <service>`. `cartographer-migrate` must show `exited (0)` before the API starts. |
-| Web page says the API is unreachable | `docker compose ps` and `docker compose logs cartographer-api`. |
+| A container stays `unhealthy` | Read its logs with `docker compose logs <service>`. `cartographer-migrate` must show `exited (0)` before the API starts. |
+| The status page says the API is not answering | Check that the API container is up with `docker compose ps`, then read `docker compose logs cartographer-api`. |
 | No setup token in the logs | An administrator already exists. If you never finished setup, `docker compose run --rm cartographer-migrate` prints a new token. |
-| Build fails with certificate errors | A TLS-inspecting proxy; pass its CA as a build secret ([section 2](#2-get-the-code-and-build-the-images)). |
-| Build fails with `429 Too Many Requests` | Docker Hub rate limit. Wait a minute and retry, or sign in with `docker login`. |
-| Captures fail with "packet analyzer is not reachable" | `docker compose ps cartographer-packets`, then its logs. |
+| Build fails with certificate errors | A proxy on your network is inspecting TLS. Pass its CA certificate as a build secret ([section 2](#2-get-the-code-and-build-the-images)). |
+| Build fails with `429 Too Many Requests` | Docker Hub is rate limiting you. Wait a minute and try again, or sign in with `docker login`. |
+| Captures fail with "packet analyzer is not reachable" | Check that `cartographer-packets` is running with `docker compose ps cartographer-packets`, then read its logs. |
 | Discovery says the scanner is not available | Start with `--profile discovery`, and check `docker compose logs cartographer-scanner`. |
 | Discovery refuses a target the workspace allows | The range is outside `CARTOGRAPHER_SCANNER_ALLOWED`. The scanner's own list always wins. |
-| Real Nmap files fail to import as "unsafe XML" | Upgrade. Older versions refused the `<!DOCTYPE nmaprun>` line Nmap writes. |
+| Real Nmap files fail to import as "unsafe XML" | You are on an older version. Upgrade, because older versions refused the `<!DOCTYPE nmaprun>` line Nmap writes. |
 | A forwarder gets 401 | Wrong or revoked token, or it is missing `Bearer `. Replace the token on Live sources. |
-| A forwarder gets 413 | Batch over 8 MiB. Lower the forwarder's batch size. |
+| A forwarder gets 413 | The batch was over 8 MiB. Lower the forwarder's batch size. |
 | A forwarder gets 411 | The forwarder sent chunked transfer without `Content-Length`; most do this only when compression is set up wrongly. |
 | Batches arrive but nothing shows | Live sources shows the parse error. Zeek must write JSON, and Sysmon batches must contain the events in [section 12](#12-live-feeds-sysmon). |
 | No JA3 or JA4 in baselines | The sensor's Zeek needs the packages in [section 10](#10-tls-fingerprints-ja3-and-ja4); uploaded captures never have them. |

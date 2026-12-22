@@ -45,7 +45,7 @@ def normalize(kind: str, value: str) -> str:
     """The canonical form of an indicator value, or IndicatorError if it is not valid."""
     v = value.strip()
     if not v:
-        raise IndicatorError("Empty value.")
+        raise IndicatorError("The indicator value is empty.")
     if len(v) > 2000:
         raise IndicatorError("Value is longer than 2,000 characters.")
     if kind in ("ipv4", "ipv6"):

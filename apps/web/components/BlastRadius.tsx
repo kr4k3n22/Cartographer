@@ -95,7 +95,7 @@ export function BlastSection({
         ))}
       </fieldset>
       {kinds.size === 0 && <p className="small muted">Choose at least one kind of path.</p>}
-      {q.isLoading && <p className="small muted">Working it out…</p>}
+      {q.isLoading && <p className="small muted">Working out what these assets could reach…</p>}
       {q.error && <p className="error small" role="alert">{q.error.message}</p>}
       {r && (
         <>

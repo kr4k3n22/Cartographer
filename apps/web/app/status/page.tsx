@@ -28,7 +28,7 @@ export default async function StatusPage() {
       </p>
       <h2>Service status</h2>
       {readiness === null ? (
-        <p role="status">API unreachable.</p>
+        <p role="status">The API is not answering. Check that the cartographer-api container is running.</p>
       ) : (
         <table>
           <thead>

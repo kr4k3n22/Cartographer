@@ -56,10 +56,14 @@ def run(body: DeviceIdentifyRequest, access: CanEdit, db: Db) -> DeviceIdentifyR
     start = _utc(body.start) if body.start else None
     end = _utc(body.end) if body.end else None
     if (start is None) != (end is None):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Give both start and end.")
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "Give both a start and an end time."
+        )
     if start and end:
         if start >= end:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "start must be before end.")
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT, "The start time must be before the end time."
+            )
         if (end - start).days > MAX_WINDOW_DAYS:
             raise HTTPException(
                 status.HTTP_422_UNPROCESSABLE_CONTENT,

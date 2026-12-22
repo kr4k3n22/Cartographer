@@ -30,7 +30,7 @@ function messageFrom(body: unknown, status: number): string {
         .join("; ");
     }
   }
-  return `Request failed (${status})`;
+  return `The request failed (HTTP ${status}).`;
 }
 
 export async function api<T>(
@@ -1037,11 +1037,79 @@ export interface Baseline {
     truncated_facets?: string[];
     training_days?: number;
     ip_reference?: { id: string; filename: string; loaded_at: string }[];
+    counts_paired_once?: boolean;
+    updates?: number;
+    imports_read?: number;
+    last_update_at?: string;
   };
   created_at: string;
   created_by: string;
   created_by_name: string;
   computed_at: string | null;
+  /** Keeps reading imports that finish after it was computed (ADR 0038). */
+  follows_new_data: boolean;
+}
+
+/** One import a following baseline read, and what it changed. */
+export interface BaselineUpdate {
+  job_id: string;
+  evidence_id: string;
+  filename: string;
+  live_source: string;
+  created_at: string;
+  added: number;
+  changed: number;
+  removed: number;
+  unpaired: number;
+}
+
+// --- live traffic -------------------------------------------------------------------------------
+
+export interface LivePair {
+  orig_h: string;
+  resp_h: string;
+  orig_asset_id: string | null;
+  orig_asset_name: string;
+  resp_asset_id: string | null;
+  resp_asset_name: string;
+  connections: number;
+  answered: number;
+  bytes: number;
+  services: string[];
+  first_seen: string;
+  last_seen: string;
+  /** Connections per slice of the window, oldest first. */
+  activity: number[];
+  /** Whether the chosen baseline had this pair before the window; null without a baseline. */
+  known: boolean | null;
+}
+
+export interface LiveBatch {
+  job_id: string;
+  evidence_id: string;
+  filename: string;
+  live_source: string;
+  folder: boolean;
+  finished_at: string;
+  records: number;
+}
+
+export interface LiveTraffic {
+  now: string;
+  newest_record: string | null;
+  newest_batch: string | null;
+  window_start: string | null;
+  window_end: string | null;
+  slice_seconds: number;
+  pairs: LivePair[];
+  pairs_total: number;
+  connections: Conversation[];
+  connections_total: number;
+  batches: LiveBatch[];
+  matched_records: number;
+  baseline_id: string | null;
+  baseline_name: string;
+  baseline_follows: boolean;
 }
 
 export interface BaselineEntry {

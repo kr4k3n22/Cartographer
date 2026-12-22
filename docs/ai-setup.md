@@ -168,9 +168,11 @@ What happens:
 Running it again replaces the pending suggestions from the earlier run. Accepted and rejected
 ones stay.
 
-On a CPU this is slow: 10 to 30 minutes per part with a 9B model on a 4-core server. For
-CPU-only installs, set `CARTOGRAPHER_AI_TIMEOUT=1800` in `.env` and turn thinking off (below).
-With a GPU that holds the model, a part takes well under a minute.
+On a CPU this is slow: a 9B model on a 4-core server writes about 4 tokens a second, so a part
+at the 16K setting (up to 6,144 tokens of answer) can take over 30 minutes. For CPU-only
+installs, set `CARTOGRAPHER_AI_TIMEOUT=3600` in `.env` and turn thinking off (below), or set the
+context window to 8192 for shorter parts. With a GPU that holds the model, a part takes well
+under a minute.
 
 ### Context window and part size
 

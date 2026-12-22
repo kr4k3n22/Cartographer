@@ -61,7 +61,7 @@ function Pairs({ title, note, list, show }: {
           </tr>
         </thead>
         <tbody>
-          {list.items.length === 0 && <tr><td colSpan={9} className="muted">None.</td></tr>}
+          {list.items.length === 0 && <tr><td colSpan={9} className="muted">No pairs fall in this group.</td></tr>}
           {list.items.map((p) => (
             <tr key={`${p.orig_h}>${p.resp_h}:${p.resp_p}/${p.proto}`}>
               <td className="mono">{p.orig_h}</td>

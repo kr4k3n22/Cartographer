@@ -121,7 +121,7 @@ export function RoleSuggestions({ workspaceId, canEdit }: { workspaceId: string;
         {run.data && <span className="small muted">Assessed {run.data.assessed} assets, {run.data.pending} suggestions to review.</span>}
         {error && <span className="error" role="alert">{error}</span>}
       </div>
-      {pending.data && items.length === 0 && <p className="muted small">No suggestions waiting.</p>}
+      {pending.data && items.length === 0 && <p className="muted small">No suggestions are waiting for review.</p>}
       {items.map((a) => (
         <div key={a.id} className="card stack" style={{ gap: 6 }}>
           <div className="row">

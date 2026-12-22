@@ -59,7 +59,9 @@ def run(body: RoleAssessRequest, access: CanEdit, db: Db) -> RoleAssessResult:
     else:
         start, end = roles.default_window(db, access.id, now)
     if start >= end:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "start must be before end.")
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "The start time must be before the end time."
+        )
     if (end - start).days > MAX_WINDOW_DAYS:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,

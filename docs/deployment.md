@@ -1,4 +1,4 @@
-# Deployment (through M5 and the AI gateway)
+# Deployment reference
 
 For a step-by-step install, including the optional tools and forwarders, start with
 [install.md](install.md). This page is reference material on how the stack behaves.
@@ -188,7 +188,22 @@ Either source works on its own. When both are imported, Sysmon network events ar
 Zeek's record of the same connection (ADR 0031) when protocol, addresses and ports agree and the
 start times are within `CARTOGRAPHER_FLOW_MATCH_SECONDS` (default 5). Keep host clocks in sync
 (NTP) with the sensor; skew beyond the window means no match. Matched connections are counted
-once across sources, and Zeek sessions show the process behind them as an inference.
+once across sources, and Zeek sessions show the process behind them as an inference. Baselines,
+hunting views, the overview and server roles count them once too.
+
+## Watching traffic live and keeping a baseline current
+
+The Traffic page's **Live** tab shows the newest stretch of connection records (the last 5
+minutes to 24 hours recorded), refreshed every 5 seconds: each pair of devices with its services,
+counts and activity over the window, and the individual connections, newest first. Click a
+connection count to see that pair's connections, and a connection to open its detail (process
+behind it, packets, protocol events). On the map, tick **Live** under Observed traffic to show
+the newest records and refresh every 10 seconds.
+
+A baseline built with **Keep learning from new data** reads every import that finishes after it
+was computed, a batch at a time, within about a minute (ADR 0038). The worker checks every
+`CARTOGRAPHER_BASELINE_FOLLOW_SECONDS` (60) and shortly after each import. Choose it in the Live
+tab's **Compare with baseline** menu to see which pairs it had not seen before the window.
 
 ## ASN and country data (optional)
 

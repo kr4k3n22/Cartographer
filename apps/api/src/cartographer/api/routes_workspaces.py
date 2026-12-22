@@ -199,7 +199,9 @@ def set_member(user_id: uuid.UUID, body: MemberSet, access: CanManage, db: Db) -
 def remove_member(user_id: uuid.UUID, access: CanManage, db: Db) -> None:
     membership = db.get(WorkspaceMembership, (access.id, user_id))
     if membership is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not a member.")
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND, "That user is not a member of this workspace."
+        )
     user = db.get(User, user_id)
     if user is not None and user.is_service:
         raise HTTPException(
