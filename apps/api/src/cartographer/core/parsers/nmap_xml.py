@@ -68,9 +68,23 @@ def _host(el: Element, scan_start: datetime | None, warnings: list[str]) -> Pars
     # What Nmap's version detection said about the device itself, kept for device
     # identification (ADR 0033): os type, device type, host name and CPE names per port.
     hints: list[dict[str, Any]] = []
+    # TTLs of the replies (privileged scans record reason_ttl). ARP replies and localhost carry
+    # 0 and are left out. Device identification reads the initial TTL from these (ADR 0037).
+    ttls: dict[tuple[str, int], int] = {}
+
+    def reply_ttl(node: Element | None) -> None:
+        if node is None:
+            return
+        ttl = _int(node.get("reason_ttl"))
+        reason = cap(node.get("reason"), 32)
+        if ttl and 0 < ttl <= 255 and reason and reason != "arp-response" and len(ttls) < 10:
+            ttls[(reason, ttl)] = ttls.get((reason, ttl), 0) + 1
+
+    reply_ttl(status)
     counts: dict[str, int] = {}
     for port in el.findall("ports/port"):
         st = port.find("state")
+        reply_ttl(st)
         port_state = cap(st.get("state") if st is not None else "", 32)
         counts[port_state] = counts.get(port_state, 0) + 1
         number = _int(port.get("portid"))
@@ -119,6 +133,8 @@ def _host(el: Element, scan_start: datetime | None, warnings: list[str]) -> Pars
     }
     if hints:
         data["service_hints"] = hints[:200]
+    if ttls:
+        data["reply_ttls"] = [{"reason": r, "ttl": t, "count": n} for (r, t), n in ttls.items()]
     return ParsedHost(
         label=label,
         observed_at=_time(el.get("starttime")) or scan_start,

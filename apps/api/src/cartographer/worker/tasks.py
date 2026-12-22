@@ -13,6 +13,7 @@ from cartographer.core import (
     ip_reference,
     jobs,
     mapai,
+    vulns,
 )
 from cartographer.core.db import new_session
 from cartographer.core.models import AiMapRun, ScanJob, User
@@ -84,6 +85,13 @@ def load_ip_reference(set_id: str, user_id: str) -> str:
     """Load an operator-supplied ASN/country file as the administrator who chose it."""
     with new_session(uuid.UUID(user_id)) as db:
         return ip_reference.load(db, uuid.UUID(set_id)).status
+
+
+@celery_app.task(name="cartographer.load_vuln_set")  # type: ignore[untyped-decorator]
+def load_vuln_set(set_id: str, user_id: str) -> str:
+    """Load an operator-supplied NVD feed or KEV catalog as the administrator who chose it."""
+    with new_session(uuid.UUID(user_id)) as db:
+        return vulns.load(db, uuid.UUID(set_id)).status
 
 
 @celery_app.task(name="cartographer.run_scan", bind=True, max_retries=240)  # type: ignore[untyped-decorator]

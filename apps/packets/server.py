@@ -28,10 +28,15 @@ SCRATCH_DIR = Path(os.environ.get("CARTOGRAPHER_SCRATCH_DIR", "/scratch"))
 ZEEK = os.environ.get("CARTOGRAPHER_ZEEK_BIN", "zeek")
 TIMEOUT = int(os.environ.get("CARTOGRAPHER_ZEEK_TIMEOUT", "3600"))
 MAX_JOBS = int(os.environ.get("CARTOGRAPHER_PACKET_JOBS", "1"))
-LOGS = ("conn", "dns", "http", "ssl", "dhcp", "smb_mapping", "smb_files", "weird")
+LOGS = ("conn", "dns", "http", "ssl", "dhcp", "smb_mapping", "smb_files", "tcp_syn", "weird")
 # mac-logging adds MAC addresses to conn.log; dhcp/software logs the DHCP vendor class (option
-# 60) as client_software, which device identification reads (ADR 0033).
-SCRIPTS = ("policy/protocols/conn/mac-logging", "policy/protocols/dhcp/software")
+# 60) as client_software, which device identification reads (ADR 0033). tcp-syn.zeek logs SYN
+# and SYN-ACK header values for operating system hints (ADR 0037).
+SCRIPTS = (
+    "policy/protocols/conn/mac-logging",
+    "policy/protocols/dhcp/software",
+    str(Path(__file__).resolve().parent / "tcp-syn.zeek"),
+)
 
 slots = threading.BoundedSemaphore(MAX_JOBS)
 

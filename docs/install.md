@@ -420,6 +420,45 @@ two. Only tactic and technique IDs, names, sub-technique parents and platforms a
 the data falls under MITRE's ATT&CK terms of use. To update, load the newer file; it becomes
 active and the older set is switched off but kept until you delete it.
 
+### Vulnerability data: NVD and CISA KEV (same folder)
+
+The Vulnerabilities page and the asset panel compare the software versions Cartographer has
+recorded with CVE data you load. Version scan banners and CPEs, Zeek SSH banners and an
+identified iOS version all count. Cartographer downloads nothing. On a machine with internet
+access:
+
+1. Download the NVD CVE JSON 2.0 feeds from nvd.nist.gov (Vulnerabilities, Data Feeds):
+   `nvdcve-2.0-YYYY.json.gz` for each year you care about, plus
+   `nvdcve-2.0-modified.json.gz`. NVD data is a US government public service. Cartographer shows
+   NVD's notice next to it.
+2. Download the CISA KEV catalog `known_exploited_vulnerabilities.json` from cisa.gov or the
+   `cisagov/kev-data` repository on GitHub. It is CC0.
+3. Copy the files into the reference folder. Leave the `.gz` files compressed.
+4. Under "Vulnerability data" on the reference admin page, press Load next to each file. Load
+   the yearly feeds first, the modified feed next, and the KEV catalog last. When a CVE is in
+   more than one feed, the most recently loaded file wins. The page shows the status while a
+   file loads.
+
+To update, load the newer files and delete the old sets on the same page.
+
+A match means the recorded version is listed as affected. It does not confirm the host is
+vulnerable. Linux distributions backport fixes without changing the upstream version, and
+Cartographer flags banners that look like distribution packages. Some CVEs only apply with
+another product or platform present, and those are marked. Confirm on the host before you
+treat a match as a finding.
+
+### Device fingerprint files (same folder, optional)
+
+Device identification reads these if they are present. No load step is needed, and a changed
+file is picked up on the next run:
+
+- `oui.csv`, `mam.csv`, `oui36.csv`: newer IEEE MAC registry exports from
+  standards-oui.ieee.org. They take precedence over the copy bundled with netaddr.
+- `ja4db.json` (the ja4db export) or `ja4.csv` (columns `ja4,application,os,device`): JA4 TLS
+  client fingerprints mapped to software and systems. None ships with Cartographer, because the
+  public ja4db does not state a licence for its data. Use a list you have the right to use. Only
+  the JA4 field is read. JA4S, JA4H and the other JA4+ methods are ignored.
+
 ## 10. TLS fingerprints (JA3 and JA4)
 
 Cartographer reads these fields from Zeek's `ssl.log`:

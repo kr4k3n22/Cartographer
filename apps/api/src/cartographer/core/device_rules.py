@@ -51,6 +51,11 @@ PARENTS: dict[str, dict[str, str]] = {
         "webOS": "Linux", "ChromeOS": "Linux", "Roku OS": "Linux", "Ubuntu": "Linux",
         "Debian": "Linux", "Raspberry Pi OS": "Debian", "Fedora": "Linux",
         "Embedded Linux": "Linux", "iPadOS": "iOS", "Windows Server": "Windows",
+        # Xbox system software is built on Windows; Apple's systems and the PlayStation's are
+        # BSD-derived, which is as far as a TCP fingerprint can see (ADR 0037).
+        "Xbox system software": "Windows", "macOS": "BSD family", "iOS": "BSD family",
+        "tvOS": "BSD family", "PlayStation system software": "BSD family",
+        "FreeBSD": "BSD family",
     },
     "device_class": {
         "laptop": "computer", "server": "computer", "phone": "mobile", "tablet": "mobile",
@@ -497,6 +502,68 @@ OUI_VENDOR: tuple[Rule, ...] = (
     _r("oui.huawei", r"Huawei", 0.5, vendor="Huawei"),
     _r("oui.oneplus", r"OnePlus", 0.8, vendor="OnePlus", device_class="phone"),
     _r("oui.motorola", r"Motorola Mobility", 0.8, vendor="Motorola", device_class="phone"),
+    # Added in ADR 0037. Patterns are checked against the names as the IEEE lists them.
+    _r("oui.nvidia", r"^NVIDIA", 0.6, "NVIDIA makes the Shield TV and Jetson boards, and network cards.", vendor="NVIDIA"),
+    _r("oui.valve", r"^Valve Corporation", 1.0, "Valve makes the Steam Deck.", vendor="Valve", device_class="game_console"),
+    _r("oui.meta", r"Meta Platforms Technologies|Oculus VR", 1.0, "Meta's Quest headsets.", vendor="Meta", device_class="game_console"),
+    _r("oui.garmin", r"Garmin International", 1.0, vendor="Garmin", device_class="iot"),
+    _r("oui.ecobee", r"^ecobee", 1.2, vendor="ecobee", device_class="iot", model="thermostat"),
+    _r("oui.wyze", r"Wyze Labs", 1.0, "Wyze mostly sells cameras.", vendor="Wyze", device_class="camera"),
+    _r("oui.arlo", r"^Arlo Technology", 1.2, vendor="Arlo", device_class="camera"),
+    _r("oui.ring", r"^Ring LLC", 1.2, "Ring doorbells and cameras.", vendor="Ring", device_class="camera"),
+    _r("oui.ezviz", r"Ezviz", 1.2, vendor="EZVIZ", device_class="camera"),
+    _r("oui.reolink", r"Reolink", 1.2, vendor="Reolink", device_class="camera"),
+    _r("oui.axis", r"Axis Communications", 1.2, vendor="Axis", device_class="camera"),
+    _r("oui.belkin", r"^Belkin", 0.6, "Belkin makes Wemo plugs and network gear.", vendor="Belkin"),
+    _r("oui.bose", r"^Bose Corporation", 1.0, vendor="Bose", device_class="smart_speaker"),
+    _r("oui.soundunited", r"Sound United", 1.0, "Denon and Marantz receivers and speakers.", vendor="Sound United", device_class="media_player"),
+    _r("oui.yamaha", r"^YAMAHA CORPORATION", 0.8, "Yamaha receivers and speakers.", vendor="Yamaha", device_class="media_player"),
+    _r("oui.panasonic.av", r"Panasonic Corporation AVC", 0.8, "Panasonic's TV and AV business.", vendor="Panasonic", device_class="tv"),
+    _r("oui.panasonic", r"^Panasonic", 0.5, vendor="Panasonic"),
+    _r("oui.sharp", r"^SHARP Corporation", 0.6, vendor="Sharp"),
+    _r("oui.tpvision", r"TP Vision", 1.2, "TP Vision makes Philips-branded TVs.", vendor="Philips", device_class="tv"),
+    _r("oui.uei", r"Universal Electronics", 0.6, "Remotes and set-top box parts.", device_class="media_player"),
+    _r("oui.eero", r"^eero", 1.2, vendor="eero", device_class="access_point"),
+    _r("oui.irobot", r"iRobot", 1.2, vendor="iRobot", device_class="iot", model="robot vacuum"),
+    _r("oui.roborock", r"Roborock", 1.2, vendor="Roborock", device_class="iot", model="robot vacuum"),
+    _r("oui.dreame", r"Dreame Technology", 1.2, vendor="Dreame", device_class="iot", model="robot vacuum"),
+    _r("oui.fitbit", r"^Fitbit", 1.0, vendor="Fitbit", device_class="iot"),
+    _r("oui.withings", r"^Withings", 1.0, vendor="Withings", device_class="iot"),
+    _r("oui.netatmo", r"^Netatmo", 1.0, vendor="Netatmo", device_class="iot"),
+    _r("oui.lutron", r"Lutron Electronics", 1.0, vendor="Lutron", device_class="iot"),
+    _r("oui.smartthings", r"SmartThings", 1.0, vendor="Samsung SmartThings", device_class="iot"),
+    _r("oui.simplisafe", r"^SimpliSafe", 1.0, vendor="SimpliSafe", device_class="iot"),
+    _r("oui.peloton", r"Peloton Interactive", 1.0, vendor="Peloton", device_class="iot"),
+    _r("oui.tesla", r"^Tesla,? ?Inc", 1.0, "Tesla vehicles and Powerwall gateways.", vendor="Tesla", device_class="iot"),
+    _r("oui.gopro", r"^GoPro", 1.0, vendor="GoPro", device_class="camera"),
+    _r("oui.dji", r"DJI TECHNOLOGY", 1.0, vendor="DJI", device_class="camera"),
+    _r("oui.fortinet", r"^Fortinet", 1.2, vendor="Fortinet", device_class="network"),
+    _r("oui.paloalto", r"^Palo Alto Networks", 1.2, vendor="Palo Alto Networks", device_class="network"),
+    _r("oui.juniper", r"^Juniper Networks", 1.0, vendor="Juniper", device_class="network"),
+    _r("oui.aruba", r"^Aruba", 1.0, vendor="Aruba", device_class="access_point"),
+    _r("oui.ruckus", r"Ruckus Wireless", 1.0, vendor="Ruckus", device_class="access_point"),
+    _r("oui.zyxel", r"Zyxel", 0.8, vendor="Zyxel", device_class="network"),
+    _r("oui.dlink", r"D-Link", 0.6, vendor="D-Link", device_class="network"),
+    _r("oui.linksys", r"Linksys", 0.8, vendor="Linksys", device_class="router"),
+    _r("oui.avm", r"^AVM (?:Audiovisuelles|GmbH)", 1.0, "AVM makes FRITZ!Box routers.", vendor="AVM", device_class="router"),
+    _r("oui.sagemcom", r"Sagemcom", 1.0, "ISP-supplied routers.", vendor="Sagemcom", device_class="router"),
+    _r("oui.arris", r"^ARRIS Group", 0.8, "Cable modems, routers and set-top boxes.", vendor="ARRIS", device_class="network"),
+    _r("oui.xerox", r"^XEROX|^Xerox Corp", 1.0, vendor="Xerox", device_class="printer"),
+    _r("oui.lexmark", r"LEXMARK", 1.2, vendor="Lexmark", device_class="printer"),
+    _r("oui.kyocera", r"^KYOCERA CORPORATION|^KYOCERA Corporation", 0.8, vendor="Kyocera", device_class="printer"),
+    _r("oui.ricoh", r"^RICOH COMPANY", 1.0, vendor="Ricoh", device_class="printer"),
+    _r("oui.zebra", r"Zebra Technologies", 0.8, "Label printers and handheld scanners.", vendor="Zebra"),
+    _r("oui.wd", r"Western Digital", 0.8, vendor="Western Digital", device_class="storage"),
+    _r("oui.supermicro", r"Super Micro Computer", 1.0, vendor="Supermicro", device_class="server"),
+    _r("oui.proxmox", r"Proxmox Server Solutions", 1.4, vendor="Proxmox", device_class="virtual_machine"),
+    _r("oui.parallels", r"^Parallels", 1.4, vendor="Parallels", device_class="virtual_machine"),
+    _r("oui.xen", r"^Xensource", 1.4, vendor="Xen", device_class="virtual_machine"),
+    _r("oui.oppo", r"OPPO MOBILE", 0.8, vendor="OPPO", device_class="phone"),
+    _r("oui.vivo", r"vivo Mobile Communication", 0.8, vendor="vivo", device_class="phone"),
+    _r("oui.realme", r"^Realme", 0.8, vendor="realme", device_class="phone"),
+    _r("oui.nothing", r"Nothing Technology", 0.8, vendor="Nothing", device_class="phone"),
+    _r("oui.huaweidevice", r"Huawei Device Co", 0.6, "Huawei's consumer devices arm.", vendor="Huawei", device_class="mobile"),
+    _r("oui.honor", r"Honor Device", 0.8, vendor="Honor", device_class="mobile"),
 )  # fmt: skip
 
 # MAC prefixes outside the IEEE vendor names that still say something.
@@ -507,3 +574,48 @@ MAC_PREFIX: dict[str, tuple[float, dict[str, str], str]] = {
     "00:0c:29": (1.4, {"device_class": "virtual_machine", "vendor": "VMware"}, "VMware MAC range"),
     "08:00:27": (1.4, {"device_class": "virtual_machine", "vendor": "Oracle VirtualBox"}, "VirtualBox MAC range"),
 }  # fmt: skip
+
+
+# TCP/IP stack hints (ADR 0037). A host sets the TTL of its packets to an initial value (64,
+# 128 or 255) that each router on the way lowers by one, so the received TTL rounds up to the
+# operating system's default. The SYN or SYN-ACK window size, window scale and the timestamps
+# option add to that. These are weak hints, weighted below banners and user agents: settings
+# can be changed, and a NAT or proxy in the path rewrites them.
+LINUX_WINDOWS = frozenset({5840, 14600, 28960, 29200, 43690, 64240, 65160})
+MAX_HOPS = 30
+
+
+def initial_ttl(ttl: int) -> int | None:
+    """The default the sender most likely used, or None if the hop count would be implausible."""
+    if not 0 < ttl <= 255:
+        return None
+    start = next(i for i in (32, 64, 128, 255) if ttl <= i)
+    return start if start - ttl <= MAX_HOPS else None
+
+
+def tcp_stack(
+    ttl: int, win: int | None = None, scale: int | None = None, ts_opt: bool | None = None
+) -> tuple[str, float, dict[str, str], str] | None:
+    """(rule id, weight, claims, note) for one TTL, or one SYN/SYN-ACK header signature."""
+    start = initial_ttl(ttl)
+    if start == 128:
+        if scale == 8 and ts_opt is False:
+            return ("tcp.windows", 1.1, {"os": "Windows"},
+                    "Initial TTL 128 with window scale 8 and no TCP timestamps is how the "
+                    "Windows TCP stack opens connections.")  # fmt: skip
+        return ("tcp.ttl128", 0.8, {"os": "Windows"},
+                "Initial TTL 128 is the Windows default (Xbox consoles run Windows too).")  # fmt: skip
+    if start == 255:
+        return ("tcp.ttl255", 0.5, {"device_class": "network"},
+                "Initial TTL 255 is the default on most routers and switches, and on some "
+                "embedded and Solaris systems.")  # fmt: skip
+    if start == 64 and ts_opt:
+        if scale == 7 and win in LINUX_WINDOWS:
+            return ("tcp.linux", 0.9, {"os": "Linux"},
+                    "Initial TTL 64, window scale 7, timestamps and a window of "
+                    f"{win} match the Linux TCP stack (Android included).")  # fmt: skip
+        if scale == 6 and win == 65535:
+            return ("tcp.bsd", 0.8, {"os": "BSD family"},
+                    "Initial TTL 64, window 65535, scale 6 and timestamps match a BSD-derived "
+                    "stack: Apple macOS, iOS and tvOS, FreeBSD, or a PlayStation.")  # fmt: skip
+    return None

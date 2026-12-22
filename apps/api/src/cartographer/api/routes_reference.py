@@ -13,7 +13,7 @@ from cartographer.api.schemas import (
     IpReferenceUpdate,
     ReferenceFileOut,
 )
-from cartographer.core import audit, ip_reference, jobs
+from cartographer.core import audit, ip_reference, jobs, vulns
 from cartographer.core.models import IpReferenceSet
 
 router = APIRouter(tags=["reference data"])
@@ -26,6 +26,17 @@ def _get(db: Db, set_id: uuid.UUID) -> IpReferenceSet:
     return ref
 
 
+def _other_label(name: str) -> str:
+    if not name.lower().endswith((".json", ".json.gz")):
+        return "not a supported format"
+    kind = vulns.kind_of(ip_reference.reference_dir() / name)
+    if kind:
+        return vulns.KINDS[kind] + ", see vulnerability data"
+    if name.lower().startswith(("ja4", "oui", "mam")):
+        return "device fingerprint data, read automatically"
+    return "ATT&CK bundle, see ATT&CK data"
+
+
 @router.get("/admin/ip-reference", response_model=IpReferenceOverview)
 def overview(actor: SystemAdmin, db: Db) -> IpReferenceOverview:
     files = [
@@ -33,12 +44,7 @@ def overview(actor: SystemAdmin, db: Db) -> IpReferenceOverview:
             name=f.name,
             size=f.size,
             file_format=f.file_format,
-            format_label=ip_reference.FORMATS.get(
-                f.file_format or "",
-                "ATT&CK bundle, see ATT&CK data"
-                if f.name.lower().endswith(".json")
-                else "not a supported format",
-            ),
+            format_label=ip_reference.FORMATS.get(f.file_format or "", _other_label(f.name)),
         )
         for f in ip_reference.list_files()
     ]

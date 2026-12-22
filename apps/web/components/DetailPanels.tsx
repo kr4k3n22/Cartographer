@@ -3,6 +3,7 @@
 import { DeviceProfile } from "@/components/DeviceProfile";
 import { ReferencedByList } from "@/components/investigate/parts";
 import { AssetRole } from "@/components/RoleAssessments";
+import { AssetVulnerabilities } from "@/components/Vulnerabilities";
 import { AssetDevice } from "@/components/DeviceIdentity";
 import { BlastSection, ExplainSelection } from "@/components/BlastRadius";
 import type { BlastRadius } from "@/lib/blast";
@@ -449,6 +450,9 @@ export function AssetPanel({
 
       <h3>What this device is</h3>
       <AssetDevice workspaceId={workspaceId} assetId={a.id} canEdit={canEdit} />
+
+      <h3>Known vulnerabilities (matched by version)</h3>
+      <AssetVulnerabilities workspaceId={workspaceId} assetId={a.id} />
 
       <h3>Identifiers</h3>
       {a.identifiers.length === 0 && <p className="muted small">None recorded. Unknown values stay unknown.</p>}

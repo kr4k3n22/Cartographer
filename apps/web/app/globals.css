@@ -286,6 +286,13 @@
   .ai-facts li { margin: 0 0 4px; }
   .device-tag { display: inline-flex; align-items: center; gap: 4px; }
   .device-tag .inferred-icon { color: var(--muted); }
+  .kev-tag {
+    display: inline-block; margin-left: 6px; padding: 0 5px; border-radius: 4px; font-size: 11px; font-weight: 600;
+    color: var(--danger); background: var(--danger-soft);
+  }
+  .sev { white-space: nowrap; }
+  .sev-critical, .sev-high { color: var(--danger); }
+  .sev-medium { color: var(--warn); }
   .asset-node .badges { grid-column: 1 / -1; display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
   .asset-node[data-state="suspected_compromise"] .glyph { background: var(--warn-soft); color: var(--warn); }
   .asset-node[data-state="confirmed_compromise"] .glyph { background: var(--danger-soft); color: var(--danger); }

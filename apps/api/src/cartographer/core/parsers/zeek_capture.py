@@ -226,6 +226,17 @@ def _summary(log: str, r: dict[str, Any]) -> tuple[str, dict[str, Any]]:
         }
         outcome = {True: "auth ok", False: "auth failed"}.get(d["auth_success"], "auth unknown")
         return f"SSH {d['client'] or '?'} → {d['server'] or '?'} {outcome}", d
+    if log == "tcp_syn":
+        # Header values from Cartographer's tcp-syn.zeek: the sender's TTL as received and its
+        # TCP options. Used for operating system hints (ADR 0037).
+        d = {"host": _ip(r.get("host")), "is_orig": bool(r.get("is_orig")),
+             "ttl": _int(r.get("ttl")), "df": bool(r.get("df")),
+             "win_size": _int(r.get("win_size")), "win_scale": _int(r.get("win_scale")),
+             "mss": _int(r.get("mss")), "sack_ok": bool(r.get("sack_ok")),
+             "ts_opt": bool(r.get("ts_opt"))}  # fmt: skip
+        kind = "SYN" if d["is_orig"] else "SYN-ACK"
+        return (f"{kind} from {d['host'] or '?'} TTL {d['ttl']} window {d['win_size']}"
+                f" scale {d['win_scale']} MSS {d['mss']}"), d  # fmt: skip
     if log == "smb_mapping":
         d = {"path": cap(r.get("path"), 500), "share_type": cap(r.get("share_type"), 32)}
         return f"SMB tree connect {d['path']}", d
@@ -420,6 +431,7 @@ def ingest(
             "dce_rpc",
             "rdp",
             "ssh",
+            "tcp_syn",
         ):
             counts["protocol_events"] += 1
             if counts["protocol_events"] > MAX_EVENTS:

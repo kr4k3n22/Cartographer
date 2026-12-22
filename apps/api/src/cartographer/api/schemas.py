@@ -3138,3 +3138,107 @@ class AiMapAccept(Model):
 
 class AiMapReject(Model):
     note: Annotated[str, StringConstraints(max_length=2000)] = ""
+
+
+# --- known vulnerabilities (ADR 0037) ---------------------------------------------------------
+
+
+class VulnSetOut(Model):
+    id: uuid.UUID
+    kind: str
+    filename: str
+    sha256: str
+    size: int
+    status: str
+    error: str
+    records: int
+    data_version: str
+    loaded_at: datetime
+
+
+class VulnFileOut(Model):
+    name: str
+    size: int
+    kind: str | None
+    kind_label: str
+
+
+class VulnDataOverview(Model):
+    folder: str
+    files: list[VulnFileOut]
+    sets: list[VulnSetOut]
+    notice: str
+
+
+class VulnSetLoad(Model):
+    filename: str = Field(min_length=1, max_length=255)
+
+
+class VulnStatus(Model):
+    nvd_sets: int
+    nvd_records: int
+    kev_sets: int
+    kev_records: int
+    notice: str
+
+
+class SoftwareSource(Model):
+    source: str
+    observed: str
+    evidence_id: str
+
+
+class SoftwareOut(Model):
+    part: str
+    vendor: str
+    product: str
+    version: str
+    sources: list[SoftwareSource]
+    backport_possible: bool
+    inferred: bool
+
+
+class KevOut(Model):
+    name: str
+    date_added: str
+    due_date: str
+    required_action: str
+    ransomware: str
+
+
+class VulnMatchOut(Model):
+    cve_id: str
+    software: int
+    matched_by: str
+    conditional: bool
+    all_versions: bool
+    summary: str
+    published: str
+    cvss_score: float | None
+    cvss_version: str
+    severity: str
+    kev: KevOut | None
+
+
+class AssetVulnsOut(Model):
+    asset_id: uuid.UUID
+    status: VulnStatus
+    software: list[SoftwareOut]
+    matches: list[VulnMatchOut]
+
+
+class WorkspaceVulnRow(Model):
+    asset_id: uuid.UUID
+    asset_name: str
+    asset_type: str
+    software: int
+    matches: int
+    kev: int
+    top_score: float | None
+    top: list[VulnMatchOut]
+
+
+class WorkspaceVulnsOut(Model):
+    status: VulnStatus
+    assets_checked: int
+    rows: list[WorkspaceVulnRow]

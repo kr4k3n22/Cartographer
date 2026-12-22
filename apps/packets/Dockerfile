@@ -6,7 +6,7 @@ RUN groupadd --system --gid 10001 cartographer \
  && useradd --system --uid 10001 --gid cartographer --no-create-home --shell /usr/sbin/nologin cartographer \
  && mkdir -p /scratch && chown 10001:10001 /scratch
 WORKDIR /app
-COPY server.py ./
+COPY server.py tcp-syn.zeek ./
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 USER 10001:10001
 EXPOSE 8100

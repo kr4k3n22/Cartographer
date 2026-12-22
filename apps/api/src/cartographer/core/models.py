@@ -1292,6 +1292,93 @@ class AttackSet(Base):
     )
 
 
+class VulnSet(Base):
+    """A vulnerability data file the operator placed in the reference folder and loaded: an NVD
+    CVE JSON 2.0 feed or the CISA Known Exploited Vulnerabilities catalog (ADR 0037).
+    Instance-wide reference data. Cartographer never downloads one."""
+
+    __tablename__ = "vuln_sets"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    kind: Mapped[str] = mapped_column(String(8), nullable=False)
+    filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    size: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), server_default="queued", nullable=False)
+    error: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    records: Mapped[int] = mapped_column(Integer, server_default=text("0"), nullable=False)
+    data_version: Mapped[str] = mapped_column(String(64), server_default="", nullable=False)
+    loaded_at: Mapped[datetime] = _created()
+    loaded_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    __table_args__ = (
+        CheckConstraint("kind IN ('nvd', 'kev')", name="ck_vuln_set_kind"),
+        CheckConstraint(
+            "status IN ('queued', 'loading', 'ready', 'failed')", name="ck_vuln_set_status"
+        ),
+    )
+
+
+class VulnCve(Base):
+    __tablename__ = "vuln_cves"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    set_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("vuln_sets.id", ondelete="CASCADE"), nullable=False
+    )
+    cve_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    published: Mapped[str] = mapped_column(String(32), server_default="", nullable=False)
+    last_modified: Mapped[str] = mapped_column(String(32), server_default="", nullable=False)
+    summary: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    cvss_version: Mapped[str] = mapped_column(String(8), server_default="", nullable=False)
+    cvss_score: Mapped[float | None] = mapped_column(Float)
+    severity: Mapped[str] = mapped_column(String(16), server_default="", nullable=False)
+    __table_args__ = (Index("ix_vuln_cves_cve", "cve_id"), Index("ix_vuln_cves_set", "set_id"))
+
+
+class VulnCpeRange(Base):
+    """One vulnerable CPE match criterion of a CVE: a product and the versions affected."""
+
+    __tablename__ = "vuln_cpe_ranges"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    set_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("vuln_sets.id", ondelete="CASCADE"), nullable=False
+    )
+    cve_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    part: Mapped[str] = mapped_column(String(1), nullable=False)
+    vendor: Mapped[str] = mapped_column(String(100), nullable=False)
+    product: Mapped[str] = mapped_column(String(100), nullable=False)
+    version: Mapped[str] = mapped_column(String(64), server_default="", nullable=False)
+    version_update: Mapped[str] = mapped_column(String(64), server_default="", nullable=False)
+    start_including: Mapped[str] = mapped_column(String(64), server_default="", nullable=False)
+    start_excluding: Mapped[str] = mapped_column(String(64), server_default="", nullable=False)
+    end_including: Mapped[str] = mapped_column(String(64), server_default="", nullable=False)
+    end_excluding: Mapped[str] = mapped_column(String(64), server_default="", nullable=False)
+    # The CVE's configuration also needs another condition (an AND with a platform or a
+    # second product), which Cartographer does not check.
+    conditional: Mapped[bool] = mapped_column(server_default=text("false"), nullable=False)
+    __table_args__ = (
+        Index("ix_vuln_cpe_product", "vendor", "product"),
+        Index("ix_vuln_cpe_ranges_set", "set_id"),
+    )
+
+
+class VulnKev(Base):
+    """An entry of the CISA Known Exploited Vulnerabilities catalog (CC0-1.0)."""
+
+    __tablename__ = "vuln_kev"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    set_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("vuln_sets.id", ondelete="CASCADE"), nullable=False
+    )
+    cve_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    vendor_project: Mapped[str] = mapped_column(String(200), server_default="", nullable=False)
+    product: Mapped[str] = mapped_column(String(200), server_default="", nullable=False)
+    name: Mapped[str] = mapped_column(String(300), server_default="", nullable=False)
+    date_added: Mapped[str] = mapped_column(String(10), server_default="", nullable=False)
+    due_date: Mapped[str] = mapped_column(String(10), server_default="", nullable=False)
+    required_action: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    ransomware: Mapped[str] = mapped_column(String(16), server_default="", nullable=False)
+    __table_args__ = (Index("ix_vuln_kev_cve", "cve_id"), Index("ix_vuln_kev_set", "set_id"))
+
+
 # --- audit ----------------------------------------------------------------------------------
 
 

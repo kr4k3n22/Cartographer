@@ -36,6 +36,7 @@ from cartographer.api import (
     routes_sigma,
     routes_traffic,
     routes_users,
+    routes_vulns,
     routes_workspaces,
 )
 from cartographer.api.health import router as health_router
@@ -76,6 +77,7 @@ def create_app() -> FastAPI:
         routes_detections,
         routes_roles,
         routes_devices,
+        routes_vulns,
         routes_hunting,
         routes_hunts,
         routes_discovery,
