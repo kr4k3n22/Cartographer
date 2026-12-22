@@ -410,8 +410,12 @@ previous="$(compose exec -T cartographer-postgres psql -U cartographer -d postgr
 compose exec -T cartographer-postgres dropdb -U cartographer "$previous"
 echo "ok: backup and restore round trip"
 
-# The newest revision in the repository; revision ids start with a zero-padded number.
-head=$(sed -n 's/^revision: str = "\(.*\)"$/\1/p' apps/api/migrations/versions/*.py | sort | tail -n 1)
+# The head revision: the one no other migration revises. Numbers alone are not enough, because
+# a branch merged out of order is re-chained after a higher-numbered revision.
+revisions=$(sed -n 's/^revision: str = "\(.*\)"$/\1/p' apps/api/migrations/versions/*.py | sort)
+parents=$(sed -n 's/^down_revision: str | None = "\(.*\)"$/\1/p' apps/api/migrations/versions/*.py | sort -u)
+head=$(comm -23 <(printf '%s\n' "$revisions") <(printf '%s\n' "$parents"))
+[ "$(printf '%s\n' "$head" | wc -l)" -eq 1 ] || fail "expected one migration head, found: $head"
 [ "$(compose exec -T cartographer-postgres psql -U cartographer -d cartographer -qtAc \
   "SELECT version_num FROM alembic_version")" = "$head" ] || fail "migrations not applied (expected $head)"
 echo "ok: migrations at head"

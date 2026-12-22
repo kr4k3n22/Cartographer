@@ -12,11 +12,13 @@ from sqlalchemy.orm import Session
 from cartographer.api.deps import CanEdit, CanRead, Db, WorkspaceAccess
 from cartographer.api.schemas import (
     AccountSeenOut,
+    BaselineChange,
     BaselineComparison,
     BaselineCreate,
     BaselineEntryOut,
     BaselineOut,
     BaselineRef,
+    BaselineUpdateOut,
     DeviationOut,
     DeviationPage,
     DeviceProfile,
@@ -34,7 +36,11 @@ from cartographer.core.models import (
     BaselineEntry,
     BaselineStatus,
     BaselineSuppression,
+    BaselineUpdate,
+    EvidenceItem,
     IdentifierKind,
+    ImportJob,
+    IngestSource,
     User,
 )
 
@@ -127,10 +133,19 @@ def list_baselines(access: CanRead, db: Db) -> list[BaselineOut]:
     status_code=status.HTTP_201_CREATED,
 )
 def create_baseline(body: BaselineCreate, access: CanEdit, db: Db) -> BaselineOut:
-    start, end = _utc(body.train_start), _utc(body.train_end)
+    start = _utc(body.train_start)
+    if body.follows_new_data:
+        # Reads everything from the start on; the end moves with the newest record read.
+        end = datetime.now(UTC)
+    elif body.train_end is None:
+        raise _unprocessable("A fixed baseline needs train_end.")
+    else:
+        end = _utc(body.train_end)
     if start >= end:
-        raise _unprocessable("train_start must be before train_end.")
-    if end - start > MAX_TRAINING:
+        raise _unprocessable("train_start must be before train_end (or before now).")
+    if not body.follows_new_data and end - start > MAX_TRAINING:
+        # A following baseline grows past any limit anyway; its start only sets where it
+        # begins reading.
         raise _unprocessable("A training window can be at most 366 days.")
     item = Baseline(
         workspace_id=access.id,
@@ -139,6 +154,7 @@ def create_baseline(body: BaselineCreate, access: CanEdit, db: Db) -> BaselineOu
         train_start=start,
         train_end=end,
         created_by=access.actor.id,
+        follows_new_data=body.follows_new_data,
     )
     db.add(item)
     db.flush()
@@ -191,6 +207,74 @@ def retry_baseline(baseline_id: uuid.UUID, access: CanEdit, db: Db) -> BaselineO
     jobs.enqueue_baseline(item.id, access.actor.id)
     db.refresh(item)
     return _out(db, [item])[0]
+
+
+@router.patch("/workspaces/{workspace_id}/baselines/{baseline_id}", response_model=BaselineOut)
+def change_baseline(
+    baseline_id: uuid.UUID, body: BaselineChange, access: CanEdit, db: Db
+) -> BaselineOut:
+    """Stop following new data (the baseline keeps what it has read and stays fixed from then
+    on), or start following. Starting recomputes the baseline from its start time, so the
+    imports it has read are known exactly; until then it is queued."""
+    item = _get(db, access.id, baseline_id)
+    if body.follows_new_data == item.follows_new_data:
+        return _out(db, [item])[0]
+    if item.status == BaselineStatus.RUNNING:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Wait until the baseline is computed.")
+    prior = audit.snapshot(item)
+    item.follows_new_data = body.follows_new_data
+    if body.follows_new_data:
+        item.status = BaselineStatus.QUEUED
+        item.error = ""
+    db.flush()
+    _log(db, access, "baseline.following_changed", "baseline", item.id, prior,
+         audit.snapshot(item))  # fmt: skip
+    db.commit()
+    if body.follows_new_data:
+        jobs.enqueue_baseline(item.id, access.actor.id)
+    db.refresh(item)
+    return _out(db, [item])[0]
+
+
+@router.get(
+    "/workspaces/{workspace_id}/baselines/{baseline_id}/updates",
+    response_model=list[BaselineUpdateOut],
+)
+def baseline_updates(
+    baseline_id: uuid.UUID,
+    access: CanRead,
+    db: Db,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> list[BaselineUpdateOut]:
+    """The imports a following baseline read after it was computed, newest first."""
+    item = _get(db, access.id, baseline_id)
+    rows = db.execute(
+        select(BaselineUpdate, EvidenceItem.id, EvidenceItem.filename, IngestSource.name)
+        .join(ImportJob, ImportJob.id == BaselineUpdate.job_id)
+        .join(EvidenceItem, EvidenceItem.id == ImportJob.evidence_id)
+        .outerjoin(IngestSource, IngestSource.id == EvidenceItem.ingest_source_id)
+        .where(
+            BaselineUpdate.workspace_id == access.id,
+            BaselineUpdate.baseline_id == item.id,
+            BaselineUpdate.initial.is_(False),
+        )
+        .order_by(BaselineUpdate.created_at.desc(), BaselineUpdate.id.desc())
+        .limit(limit)
+    ).all()
+    return [
+        BaselineUpdateOut(
+            job_id=u.job_id,
+            evidence_id=evidence_id,
+            filename=filename,
+            live_source=source or "",
+            created_at=u.created_at,
+            added=u.added,
+            changed=u.changed,
+            removed=u.removed,
+            unpaired=u.unpaired,
+        )
+        for u, evidence_id, filename, source in rows
+    ]
 
 
 @router.delete(

@@ -794,6 +794,63 @@ class TrafficSource(Model):
     batches: int = 1
 
 
+class LivePair(Model):
+    """Connections from one address to another in the live window, as the sources recorded
+    them. ``known`` compares the pair with a chosen baseline: true when the baseline had the
+    originator talk to the responder before the window, false when it did not, null when no
+    baseline was chosen."""
+
+    orig_h: str
+    resp_h: str
+    orig_asset_id: uuid.UUID | None
+    orig_asset_name: str
+    resp_asset_id: uuid.UUID | None
+    resp_asset_name: str
+    connections: int
+    answered: int
+    bytes: int
+    services: list[str]
+    first_seen: datetime
+    last_seen: datetime
+    # Connections per slice of the window, oldest first.
+    activity: list[int]
+    known: bool | None = None
+
+
+class LiveBatch(Model):
+    """One finished import in scope that brought connection records."""
+
+    job_id: uuid.UUID
+    evidence_id: uuid.UUID
+    filename: str
+    live_source: str
+    folder: bool
+    finished_at: datetime
+    records: int
+
+
+class LiveTraffic(Model):
+    """The newest stretch of connection records. The window ends at the newest record in
+    scope, which can be well before now when nothing new has arrived; ``newest_record`` and
+    ``newest_batch`` say how fresh the data is."""
+
+    now: datetime
+    newest_record: datetime | None
+    newest_batch: datetime | None
+    window_start: datetime | None
+    window_end: datetime | None
+    slice_seconds: float
+    pairs: list[LivePair]
+    pairs_total: int
+    connections: list[ConversationOut]
+    connections_total: int
+    batches: list[LiveBatch]
+    matched_records: int
+    baseline_id: uuid.UUID | None = None
+    baseline_name: str = ""
+    baseline_follows: bool = False
+
+
 class TrafficSummary(Model):
     """Counts over the selected sources and time range. `conversations` counts source records
     (an aggregated export row counts as many records as it stands for); `rows` counts stored
@@ -1107,7 +1164,30 @@ class BaselineCreate(Model):
     name: Name
     description: Text = ""
     train_start: datetime
-    train_end: datetime
+    # Required for a fixed baseline. A following baseline starts at train_start and reads
+    # everything from there on, so its end is now (ADR 0038).
+    train_end: datetime | None = None
+    follows_new_data: bool = False
+
+
+class BaselineChange(Model):
+    """Stop or start following new data. Starting recomputes the baseline from its start."""
+
+    follows_new_data: bool
+
+
+class BaselineUpdateOut(Model):
+    """One import a following baseline read, and what it changed."""
+
+    job_id: uuid.UUID
+    evidence_id: uuid.UUID
+    filename: str
+    live_source: str
+    created_at: datetime
+    added: int
+    changed: int
+    removed: int
+    unpaired: int
 
 
 class BaselineOut(Model):
@@ -1123,6 +1203,7 @@ class BaselineOut(Model):
     created_by: uuid.UUID
     created_by_name: str = ""
     computed_at: datetime | None
+    follows_new_data: bool = False
 
 
 class BaselineEntryOut(Model):

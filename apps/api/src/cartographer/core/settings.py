@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     # Seconds between a Sysmon connection and the network sensor's record of it for the two to
     # be matched (ADR 0031).
     flow_match_seconds: float = Field(default=5.0, gt=0, le=120)
+    # How often the worker checks for imports that following baselines have not read yet
+    # (ADR 0038). Imports also trigger a check shortly after they finish.
+    baseline_follow_seconds: int = Field(default=60, ge=10, le=86400)
     # Largest single upload accepted, in bytes (default 1 GiB).
     max_upload_bytes: int = Field(default=1024**3, gt=0)
     # Largest batch a live ingest source may send in one request (the web proxy cuts at 10 MB).

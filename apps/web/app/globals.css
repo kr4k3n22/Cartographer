@@ -749,3 +749,16 @@
   .rep-figure { break-inside: avoid; }
   @page { margin: 16mm 14mm; }
 }
+
+/* Live traffic (ADR 0038) */
+@layer components {
+  .spark { display: inline-flex; align-items: flex-end; gap: 1px; height: 18px; vertical-align: middle; }
+  .spark span { width: 3px; min-height: 0; background: var(--accent); opacity: 0.75; border-radius: 1px 1px 0 0; }
+  .spark span.zero { height: 1px !important; background: var(--border); opacity: 1; }
+  table.data tr.arrived td { animation: row-arrived 2.4s ease-out; }
+  table.data tr.arrived td:first-child { box-shadow: inset 2px 0 0 var(--accent); }
+  .live-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); margin-right: 6px; vertical-align: middle; }
+  .live-dot.stale { background: var(--muted); }
+  .traffic-edge.quiet { animation: none; }
+}
+@keyframes row-arrived { from { background: var(--accent-soft); } to { background: transparent; } }

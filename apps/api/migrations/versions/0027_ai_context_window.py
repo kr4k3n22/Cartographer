@@ -4,7 +4,7 @@ Map proposals size their parts and answers from the model's context window, and 
 schema only when the provider takes one.
 
 Revision ID: 0027_ai_context_window
-Revises: 0026_ai_map_proposals
+Revises: 0030_following_baselines
 Create Date: 2026-12-20 06:10:00
 """
 
@@ -14,7 +14,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0027_ai_context_window"
-down_revision: str | None = "0026_ai_map_proposals"
+down_revision: str | None = "0030_following_baselines"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
