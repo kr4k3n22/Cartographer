@@ -9,8 +9,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0029_vulnerabilities"
-# Until PRs 28 and 29 merge, this follows 0026. Re-chain onto 0028_blast_assessments then.
-down_revision: str | None = "0026_ai_map_proposals"
+down_revision: str | None = "0028_blast_assessments"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
