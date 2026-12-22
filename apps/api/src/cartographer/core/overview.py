@@ -130,7 +130,11 @@ def _assets(db: Session, ws: uuid.UUID, start: datetime, end: datetime) -> dict[
 
 def _communications(db: Session, ws: uuid.UUID, start: datetime, end: datetime) -> dict[str, Any]:
     in_window = and_(
-        Conversation.workspace_id == ws, Conversation.ts >= start, Conversation.ts < end
+        Conversation.workspace_id == ws,
+        Conversation.ts >= start,
+        Conversation.ts < end,
+        # A connection Sysmon and the sensor both recorded counts once (ADR 0031).
+        Conversation.matched_conversation_id.is_(None),
     )
     pair = tuple_(Conversation.orig_h, Conversation.resp_h)
     pairs = db.scalar(select(func.count(distinct(pair))).where(in_window)) or 0
@@ -268,7 +272,12 @@ def _collection(db: Session, ws: uuid.UUID, start: datetime, end: datetime) -> d
     day = func.date_trunc("day", Conversation.ts, "UTC")
     rows = db.execute(
         select(day, func.coalesce(func.sum(Conversation.record_count), 0))
-        .where(Conversation.workspace_id == ws, Conversation.ts >= start, Conversation.ts < end)
+        .where(
+            Conversation.workspace_id == ws,
+            Conversation.ts >= start,
+            Conversation.ts < end,
+            Conversation.matched_conversation_id.is_(None),
+        )
         .group_by(day)
     ).all()
     last = db.scalar(select(func.max(Conversation.ts)).where(Conversation.workspace_id == ws))

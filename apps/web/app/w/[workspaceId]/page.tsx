@@ -76,6 +76,8 @@ export default function MapPage() {
   const [highlightedHop, setHighlightedHop] = useState<string | null>(null);
   const [pickFrom, setPickFrom] = useState<string | null>(null);
   const [win, setWin] = useState<TimeWindow>(initial.window);
+  // Live: the map shows the newest stretch of records and refreshes while it is on.
+  const [liveMinutes, setLiveMinutes] = useState<number | null>(null);
   const [newMapName, setNewMapName] = useState<string | null>(null);
   const [preview, setPreview] = useState<{ kind: LayoutKind; result: LayoutResult } | null>(null);
   const [mapFilter, setMapFilter] = useState<MapFilter>(() => ({
@@ -118,14 +120,28 @@ export default function MapPage() {
   // The window is rounded to the second so a drag does not create a new query per pixel.
   const winKey = win ? [Math.round(win.start / 1000), Math.round(win.end / 1000)] : null;
   const activity = useQuery({
-    queryKey: ["map-activity", ws.id, mapId, winKey],
+    queryKey: ["map-activity", ws.id, mapId, liveMinutes ? `live:${liveMinutes}` : winKey],
     queryFn: () =>
       api<MapActivity>(`${base}/maps/${mapId}/activity`, {
-        query: win ? { start: new Date(win.start).toISOString(), end: new Date(win.end).toISOString() } : {},
+        query: liveMinutes
+          ? { last_minutes: liveMinutes }
+          : win
+            ? { start: new Date(win.start).toISOString(), end: new Date(win.end).toISOString() }
+            : {},
       }),
     enabled: !!mapId && showTraffic,
     placeholderData: keepPreviousData,
+    refetchInterval: liveMinutes && showTraffic ? 10_000 : false,
   });
+  const liveWin: TimeWindow =
+    liveMinutes && activity.data?.window_start && activity.data.window_end
+      ? { start: Date.parse(activity.data.window_start), end: Date.parse(activity.data.window_end) }
+      : null;
+  const chooseWindow = useCallback((w: TimeWindow) => {
+    // Choosing a period by hand leaves the live view.
+    setLiveMinutes(null);
+    setWin(w);
+  }, []);
 
   const layout = useMutation({
     mutationFn: (body: LayoutBody) => api(`${base}/maps/${mapId}/layout`, { method: "PUT", body }),
@@ -322,6 +338,7 @@ export default function MapPage() {
       paths: (paths.data ?? []).filter((p) => !hiddenPaths.has(p.id)),
       highlightedHop,
       activity: showTraffic ? (activity.data ?? null) : null,
+      live: liveMinutes !== null,
       showRelationships,
       editingId,
       pickedAsset: tool === "path" ? pickFrom : null,
@@ -329,7 +346,7 @@ export default function MapPage() {
       onText: (a, text) => patchAnnotation.mutate({ a, body: { body: text } }),
       onEditDone: () => setEditingId(null),
     }),
-    [annotations.data, hiddenLayers, paths.data, hiddenPaths, highlightedHop, showTraffic, activity.data, showRelationships, editingId, tool, pickFrom, patchAnnotation, showAi, aiPending],
+    [annotations.data, hiddenLayers, paths.data, hiddenPaths, highlightedHop, showTraffic, activity.data, liveMinutes, showRelationships, editingId, tool, pickFrom, patchAnnotation, showAi, aiPending],
   );
 
   const onSelect = useCallback((id: string | null) => {
@@ -579,6 +596,29 @@ export default function MapPage() {
               <VisibilityRow visible={showTraffic} onToggle={() => setShowTraffic((v) => !v)}>
                 <span className="legend-line traffic" aria-hidden="true" />Observed traffic
               </VisibilityRow>
+              {showTraffic && (
+                <li className="row small" style={{ paddingLeft: 26 }}>
+                  <label className="row grow" title="Show the newest stretch of records and refresh every 10 seconds">
+                    <input
+                      type="checkbox"
+                      checked={liveMinutes !== null}
+                      onChange={(e) => setLiveMinutes(e.target.checked ? 15 : null)}
+                    />
+                    Live
+                  </label>
+                  {liveMinutes !== null && (
+                    <select
+                      aria-label="Live window"
+                      value={liveMinutes}
+                      onChange={(e) => setLiveMinutes(Number(e.target.value))}
+                    >
+                      <option value={5}>last 5 min</option>
+                      <option value={15}>last 15 min</option>
+                      <option value={60}>last hour</option>
+                    </select>
+                  )}
+                </li>
+              )}
               {aiPending.length > 0 && (
                 <VisibilityRow visible={showAi} onToggle={() => setShowAi((v) => !v)}>
                   <span className="legend-line ai" aria-hidden="true" />
@@ -797,7 +837,7 @@ export default function MapPage() {
               onPickAsset={onPickAsset}
             />
             {showTraffic && activity.data && activity.data.range_start && (
-              <TimeScrubber activity={activity.data} win={win} onWindow={setWin} />
+              <TimeScrubber activity={activity.data} win={liveMinutes ? liveWin : win} onWindow={chooseWindow} />
             )}
             {showTraffic && activity.data && !activity.data.range_start && (
               <div className="map-hint bottom" role="status">
@@ -920,6 +960,10 @@ export default function MapPage() {
             sourceName={assetName(selectedAct.source_asset_id)}
             targetName={assetName(selectedAct.target_asset_id)}
             sourceIp={detail.data?.assets.find((a) => a.id === selectedAct.source_asset_id)?.primary_ip ?? null}
+            targetIp={detail.data?.assets.find((a) => a.id === selectedAct.target_asset_id)?.primary_ip ?? null}
+            windowStart={activity.data?.window_start ?? null}
+            windowEnd={activity.data?.window_end ?? null}
+            live={liveMinutes !== null}
           />
         )}
       </aside>

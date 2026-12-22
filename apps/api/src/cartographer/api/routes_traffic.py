@@ -559,6 +559,7 @@ def list_conversations(
     port: Annotated[int | None, Query(ge=0, le=65535)] = None,
     offset: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    newest_first: bool = False,
 ) -> Page[ConversationOut]:
     query = _conversations(access.id, scope, _host(host), _host(peer))
     if proto is not None:
@@ -566,7 +567,15 @@ def list_conversations(
     if port is not None:
         query = query.where(Conversation.resp_p == port)
     total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
-    rows = db.scalars(query.order_by(Conversation.ts, Conversation.uid).offset(offset).limit(limit))
+    order = (
+        (Conversation.ts.desc(), Conversation.uid)
+        if newest_first
+        else (
+            Conversation.ts,
+            Conversation.uid,
+        )
+    )
+    rows = db.scalars(query.order_by(*order).offset(offset).limit(limit))
     return Page(
         items=[ConversationOut.model_validate(r) for r in rows],
         total=total,

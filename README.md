@@ -4,74 +4,45 @@ Cartographer is a self-hosted network intelligence platform for defensive analys
 evidence-linked model of an unfamiliar network from manual notes, packet captures, logs, exports
 and authorized scans, and keeps track of where every fact came from.
 
-Cartographer is under active development and has not reached 1.0. The milestones and what is
-left are in [ROADMAP.md](ROADMAP.md).
-
-## What it does today
-
-**Manual mapping.** You can sign in, create workspaces, and record assets, segments and
-relationships by hand. They go on an editable map, assets can be searched, and every change is
-recorded in the audit log. Analysts can keep notes on each device, with the author, time and edit
-history kept.
-
-**Evidence and imports.** Every file you upload is stored unchanged and identified by its SHA-256
-hash. Nmap XML and inventory CSV files are parsed into observations, and an analyst accepts, links
-or rejects each one before it changes the inventory. Evidence can be marked as derived from other
-evidence so the same records are not counted twice.
-
-**Packet captures and logs.** Zeek reads pcap and pcapng files and turns them into sessions and
-DNS, HTTP, TLS, DHCP and SMB events. These show on the Traffic tab, with a tcpdump and a
-Wireshark filter for each session. Zeek logs (TSV or JSON, gzipped or not) and flow CSV exports
-from Splunk or firewalls go into the same tables. Column mappings can be saved and reused, and
-there is a library of Splunk export queries. The Traffic tab can also compare two time windows.
-
-**Live sources.** Zeek sensors and Windows hosts running Sysmon can push logs as they are
-written, each with its own token. Sysmon process, connection, credential-access and DNS events
-show on the Traffic tab. Setup is described in [docs/deployment.md](docs/deployment.md).
-
-**Building the map.** By default, every import builds the map on its own. Hosts are placed in
-segment boxes (an inferred /24 where no segment is recorded), gateways are inferred from next-hop
-MAC addresses when the records include them, and observed connections are drawn. Anything
-inferred is marked that way (ADR 0032).
-
-**Duplicates.** The Resolution tab lists assets that look like the same device, with the evidence
-for and against. An analyst can merge them, mark them as not the same, split them, or undo a merge.
-
-**Baselines, detections and hunting.** The Baselines tab learns what normal looked like over a
-training window and lists what a later window does differently. These differences are labelled
-as inference and linked to the evidence behind them. The Detections tab runs ATT&CK-mapped rules
-for living-off-the-land and credential-access activity over the stored Sysmon and Zeek records,
-and shows the process chain behind each match. The Hunting page groups connection records into
-leads: admin protocols used between hosts, internet-facing hosts and edge devices, rare
-destinations, connections that repeat on a steady schedule, and how much of ATT&CK the rules and
-views cover. Hunt notebooks hold a hypothesis, notes, saved views and a conclusion, and entries
-cannot be edited once written.
-
-**Device roles.** Each device gets a server score and a list of likely roles (web, database,
-VoIP and so on) based on the services it answered. An analyst accepts or rejects each suggestion
-on the Review tab.
-
-**Device identification.** Fixed rules over the stored records suggest what each device is: its
-device class, operating system, vendor and model. They draw on MAC vendors, DHCP names, mDNS
-announcements, user agents, looked-up names, open ports and scan banners. Each suggestion shows its
-evidence and a confidence level and stays marked as inferred. An analyst can accept it on the
-Review tab, which sets the asset type as their own decision (ADR 0033).
-
-**Reference data.** Operators can load their own ASN or country database so baselines can show
-networks and countries. None is shipped with Cartographer and nothing is downloaded.
-
-**Active discovery (optional).** Nmap runs from a scanner image the operator builds. It only
-scans ranges a workspace administrator has authorized, only for people who were granted scanning,
-and only with an authorization reference. Results are handled the same way as an uploaded scan.
-
-**AI features (optional, off by default).** An operator-run relay forwards requests to a model
-with an OpenAI-compatible API. That can be Ollama or another self-hosted server, or a paid
-provider if you opt in explicitly. The AI can explain Sysmon command lines and suggest map
-structure. Its answers are labelled as suggestions and every request is logged (ADR 0015).
-
-**Display.** The interface has ten color themes, each with a light and a dark version, picked
-under Appearance and saved in the browser. Times are stored in UTC and shown in the time zone set
-on your account, which defaults to the browser's.
+**Status: M4 plus live ingestion.** You can sign in, create workspaces, record assets,
+segments and relationships by hand, lay them out on an editable map, search, and review an audit
+log. Evidence files are stored unchanged by SHA-256; Nmap XML and inventory CSV files are parsed
+into observations that an analyst accepts, links or rejects before they touch the inventory.
+Packet captures (pcap and pcapng) are reconstructed by Zeek into sessions and DNS, HTTP, TLS, DHCP
+and SMB events, shown on the Traffic tab with tcpdump and Wireshark filters for each session.
+Zeek logs (TSV or JSON, gzip or plain) and flow CSV exports from Splunk or firewalls are imported
+into the same tables, with reusable column mappings and a library of Splunk export queries. Evidence
+can be marked as derived from other evidence so records are not counted twice, and the Traffic tab
+compares two time windows. The Resolution tab lists assets that look like duplicates, with the
+evidence for and against, and lets an analyst merge, mark as not the same, split and undo. Zeek
+sensors and Windows hosts running Sysmon can push logs as they are written, each with its own
+token, and Sysmon process, connection, credential-access and DNS events appear on the Traffic tab
+(see [docs/deployment.md](docs/deployment.md)). Analysts can keep notes on each device, with
+author, time and edit history. The Traffic tab's Live view shows the newest connections between
+devices as live and folder sources deliver them, pair by pair and one by one, and the map can
+follow along. The Baselines tab learns what normal looked like over a training window, or keeps
+learning from each new batch, and lists what a later window does differently, labelled as
+inference and linked to the evidence. The Detections tab runs ATT&CK-mapped rules for living-off-the-land and credential
+access activity over the stored Sysmon and Zeek records and shows the process chain behind each
+match. Operators can load their own ASN or country database to add networks and countries to
+baselines; none is shipped or downloaded. Each device gets a
+server score and likely roles (web, database, VoIP and so on) from the services it answered,
+which an analyst accepts or rejects on the Review tab. The Hunting page groups connection
+records into leads: admin protocol use between hosts, internet-facing hosts and edge devices,
+rare destinations, connections on a steady clock, and ATT&CK coverage of the rules and views.
+Hunt notebooks keep a hypothesis, notes, saved views and a conclusion, with append-only entries. The
+interface has ten color themes, each
+with light and dark palettes, chosen under Appearance and kept in the browser. Times are shown
+in the time zone chosen on the account (the browser's by default) and stored in UTC. Optional
+active discovery runs Nmap from a scanner image the operator builds, only inside ranges a
+workspace administrator authorized, for people granted scanning, with an authorization reference;
+results are handled like an uploaded scan. Every import builds the map on its own by default:
+hosts are placed in segment boxes (inferred /24s where none is recorded), gateways are inferred
+from next-hop MAC addresses when the records carry them, and observed connections are drawn,
+with everything inferred marked as such (ADR 0032). AI features are optional and off by default: an
+operator-run relay forwards to an OpenAI-compatible model (Ollama or another self-hosted server,
+or a paid provider with an explicit opt-in), and the first feature explains Sysmon command lines
+as labelled, logged suggestions (ADR 0015). See [ROADMAP.md](ROADMAP.md).
 
 ## Quick start
 

@@ -200,6 +200,8 @@ def observe(
         Conversation.workspace_id == ws,
         Conversation.ts >= start,
         Conversation.ts < end,
+        # A connection Sysmon and the sensor both recorded counts once (ADR 0031).
+        Conversation.matched_conversation_id.is_(None),
     )
     answered = Conversation.conn_state.in_(ANSWERED)
     for ip, port, proto, clients, sessions, evidence in db.execute(
