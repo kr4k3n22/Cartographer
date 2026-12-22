@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
+import { BlastPathsSection } from "@/components/BlastPaths";
 import { Time } from "@/components/Time";
 import { aiHost, aiPending, api, label, type AiRequest, type AiStatus } from "@/lib/api";
 import {
@@ -107,7 +108,8 @@ export function BlastSection({
           </div>
           <p className="small muted" style={{ margin: 0 }}>
             This is potential reach worked out from records, not movement anyone observed. Admin connections are
-            observed; shared accounts are inferred from Sysmon process starts.
+            observed; shared accounts are inferred from Sysmon process starts; directory rights come from BloodHound
+            collector files and say what an account may do, not what it did.
           </p>
           {byHop(r).map(([hop, list]) => (
             <div key={hop} className="stack" style={{ gap: 4 }}>
@@ -138,6 +140,7 @@ export function BlastSection({
             <p className="small muted">No other asset is reachable from the records in this window.</p>
           )}
           {r.notes.map((n, i) => <p key={i} className="small muted" style={{ margin: 0 }}>{n}</p>)}
+          <BlastPathsSection workspaceId={workspaceId} assetIds={assetIds} depth={depth} days={days} kinds={[...kinds]} />
           <p className="small" style={{ margin: 0 }}>
             <Link href={`/w/${workspaceId}/graph?${assetIds.map((id) => `n=${encodeURIComponent(`asset:${id}`)}`).join("&")}`}>
               Open in investigation graph

@@ -1624,6 +1624,72 @@ class AiMapSuggestion(Base):
     )
 
 
+class BlastAssessment(Base):
+    """Lateral movement paths worked out from a blast radius at one moment (ADR 0036): the
+    starting assets, the window, the paths with their techniques, evidence and rule confidence,
+    and, when asked, the facts sent to the model and its checked answer. A snapshot, so what an
+    analyst reviewed stays readable after new records arrive."""
+
+    __tablename__ = "blast_assessments"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    seeds: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(UUID(as_uuid=True)), nullable=False)
+    depth: Mapped[int] = mapped_column(Integer, nullable=False)
+    days: Mapped[int] = mapped_column(Integer, nullable=False)
+    kinds: Mapped[list[str]] = mapped_column(ARRAY(String(16)), nullable=False)
+    window_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    window_end: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # Reached assets with name, type, criticality, assessment state and hop, by id.
+    assets: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    paths: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
+    notes: Mapped[list[str]] = mapped_column(JSONB, server_default="[]", nullable=False)
+    facts: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, server_default="[]", nullable=False)
+    request_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("ai_requests.id", ondelete="SET NULL")
+    )
+    # {"paths": {key: {...}}, "summary": {...} | null, "discarded": [...], "problem": ""}
+    ai_result: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}", nullable=False)
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime] = _created()
+    __table_args__ = (
+        CheckConstraint("depth BETWEEN 1 AND 3", name="ck_blast_assessment_depth"),
+        CheckConstraint("days BETWEEN 1 AND 92", name="ck_blast_assessment_days"),
+        Index("ix_blast_assessment_ws", "workspace_id", "created_at"),
+    )
+
+
+class BlastPathReview(Base):
+    """An analyst's decision on one path of an assessment. Accepting saves the path as an
+    adversary path with status "hypothesis"; rejecting keeps the note."""
+
+    __tablename__ = "blast_path_reviews"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    assessment_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("blast_assessments.id", ondelete="CASCADE"), nullable=False
+    )
+    path_key: Mapped[str] = mapped_column(String(8), nullable=False)
+    state: Mapped[str] = mapped_column(String(16), nullable=False)
+    adversary_path_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("adversary_paths.id", ondelete="SET NULL")
+    )
+    note: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    reviewed_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    reviewed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    __table_args__ = (
+        CheckConstraint("state IN ('accepted', 'rejected')", name="ck_blast_review_state"),
+        CheckConstraint("length(note) <= 2000", name="ck_blast_review_note"),
+        UniqueConstraint("assessment_id", "path_key", name="uq_blast_review_path"),
+        Index("ix_blast_review_ws", "workspace_id"),
+    )
+
+
 # --- map overlays: analyst drawings and adversary paths ------------------------------------
 
 

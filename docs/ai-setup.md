@@ -275,6 +275,16 @@ What the small models still get wrong: they list one or two clients per server r
 client, they sometimes misread a port in their reason text, and their segment roles vary between
 runs ("iot" one time, "dmz" the next). Review each suggestion against its cited facts.
 
+## Lateral movement paths
+
+**Keep for review** in the blast radius panel can also ask the model for a second opinion on the
+paths (ADR 0036). The request holds the first 12 paths as up to 160 short numbered facts, usually
+2,000 to 6,000 tokens, and the answer is a JSON object of up to 4,000 tokens. Any context window
+of 16K or more fits it, and the model you use for map proposals is enough. A model that follows a JSON schema well matters more here than a large one:
+the API drops any part of the answer that cites facts it was not sent or names a technique ID it
+does not know, and lists what it dropped. The rule-based paths, techniques and confidence work
+with AI turned off.
+
 ## What gets logged
 
 - **Request log.** Each workspace's **AI** page lists every request. For each one it shows:
