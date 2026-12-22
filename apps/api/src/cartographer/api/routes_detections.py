@@ -101,7 +101,9 @@ def run_detections(
     """Records in [start, end) that match the detection rules."""
     start, end = _utc(start), _utc(end)
     if start >= end:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "start must be before end.")
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "The start time must be before the end time."
+        )
     if end - start > MAX_WINDOW:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, "A window can be at most 92 days."

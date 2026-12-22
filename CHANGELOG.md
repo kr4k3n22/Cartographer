@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Changed
+- Rewrote copy that read as terse or machine-written. The README's status paragraph is now a
+  "What it does today" section split by area, the roadmap states are brought up to date, and the
+  install guide's troubleshooting table uses full sentences. In the app, empty states and short
+  messages now say what is missing (for example "No ASN or country file is loaded" instead of
+  "Nothing loaded", and "The API is not answering" instead of "API unreachable"). The map's AI
+  button reads **Ask the model to suggest structure** and uses a plain grid icon instead of the
+  sparkles icon. A few short API error messages were written out in full ("The start time must
+  be before the end time."). No behavior changed.
+
 ### Fixed
 - The asset panel gave the split form and the edit form the same React key, which React warned
   about in development.

@@ -356,7 +356,7 @@ def baseline_deviations(
     item = _ready(db, access.id, baseline_id)
     start, end = _utc(start), _utc(end)
     if start >= end:
-        raise _unprocessable("start must be before end.")
+        raise _unprocessable("The start time must be before the end time.")
     if end - start > MAX_WINDOW:
         raise _unprocessable("A comparison window can be at most 92 days.")
     for f in facet or []:
@@ -524,7 +524,7 @@ def device_profile(
     if asset is None or asset.workspace_id != access.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Asset not found.")
     if start and end and _utc(start) >= _utc(end):
-        raise _unprocessable("start must be before end.")
+        raise _unprocessable("The start time must be before the end time.")
     if baseline_id is not None:
         chosen: Baseline | None = _ready(db, access.id, baseline_id)
     else:

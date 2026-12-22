@@ -30,7 +30,7 @@ function messageFrom(body: unknown, status: number): string {
         .join("; ");
     }
   }
-  return `Request failed (${status})`;
+  return `The request failed (HTTP ${status}).`;
 }
 
 export async function api<T>(

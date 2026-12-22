@@ -102,7 +102,7 @@ def scope_params(
 ) -> Scope:
     start, end = _utc(start), _utc(end)
     if start is not None and end is not None and start >= end:
-        raise _unprocessable("start must be before end.")
+        raise _unprocessable("The start time must be before the end time.")
     return Scope(evidence_id, start, end, include_derived, ingest_source_id)
 
 

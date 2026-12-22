@@ -90,7 +90,7 @@ def apply(
                 raise ReviewInvalidError("Choose the asset to link to.")
             asset = db.get(Asset, asset_id)
             if asset is None or asset.workspace_id != actor.workspace_id:
-                raise ReviewInvalidError("Unknown asset.")
+                raise ReviewInvalidError("That asset is not in this workspace.")
             outcome = "linked"
         else:
             reported = obs.data.get("reported_type") or "unknown"

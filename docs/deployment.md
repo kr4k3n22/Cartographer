@@ -1,4 +1,4 @@
-# Deployment (through M5 and the AI gateway)
+# Deployment reference
 
 For a step-by-step install, including the optional tools and forwarders, start with
 [install.md](install.md). This page is reference material on how the stack behaves.

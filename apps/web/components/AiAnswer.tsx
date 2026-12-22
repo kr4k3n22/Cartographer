@@ -31,7 +31,7 @@ export function AiAnswer({ r, showInput = false }: { r: AiRequest; showInput?: b
       {showInput && (
         <details>
           <summary className="muted">What was sent</summary>
-          <p className="muted" style={{ margin: "4px 0" }}>Instructions:</p>
+          <p className="muted" style={{ margin: "4px 0" }}>What the model was told:</p>
           <pre className="small" style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{r.system_prompt}</pre>
           <p className="muted" style={{ margin: "4px 0" }}>Data (SHA-256 {r.input_sha256.slice(0, 16)}…):</p>
           <pre className="small" style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{r.input_text}</pre>

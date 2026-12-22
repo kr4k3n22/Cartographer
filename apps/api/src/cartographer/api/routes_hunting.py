@@ -40,7 +40,9 @@ def window(
     end = _utc(end)
     start = _utc(start) if start is not None else end - DEFAULT_WINDOW
     if start >= end:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "start must be before end.")
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "The start time must be before the end time."
+        )
     if end - start > MAX_WINDOW:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, "A window can be at most 92 days."
